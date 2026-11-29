@@ -11,12 +11,15 @@ import net.runelite.api.NPC;
 import net.runelite.api.Skill;
 import net.runelite.api.WorldView;
 import net.runelite.api.events.ClientTick;
+import net.runelite.api.events.GameObjectSpawned;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.NpcDespawned;
 import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.events.StatChanged;
+import net.runelite.api.events.WorldEntityDespawned;
+import net.runelite.api.events.WorldEntitySpawned;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -56,6 +59,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 	private FishModels fishModels;
 	private SeaSpotFish seaSpotFish;
 	private RiverSpotFish riverSpotFish;
+	private ShoalFish shoalFish;
 	// Last Fishing XP seen, or -1, to tell each catch's drop.
 	private int fishingXp = -1;
 
@@ -83,11 +87,18 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		fishModels = new FishModels(client);
 		seaSpotFish = new SeaSpotFish(client, fishModels);
 		riverSpotFish = new RiverSpotFish(client, fishModels);
+		shoalFish = new ShoalFish(client, fishModels);
+		shoalFish.setShown(config.shoalFish());
+		shoalFish.setSeeThrough(seeThroughWater());
 		riverSettings();
 		riverSpotFish.warmUp();
 		seaSpotFish.setSeeThrough(seeThroughWater());
 		riverSpotFish.setSeeThrough(seeThroughWater());
-		clientThread.invoke(this::addSpotFish);
+		clientThread.invoke(() ->
+		{
+			addSpotFish();
+			shoalFish.findAll();
+		});
 		log.debug("Lively Fishing Spots started");
 	}
 
@@ -96,9 +107,10 @@ public class LivelyFishingSpotsPlugin extends Plugin
 	{
 		SeaSpotFish fish = seaSpotFish;
 		RiverSpotFish riverFish = riverSpotFish;
+		ShoalFish shoals = shoalFish;
 		FishModels models = fishModels;
 		// Nothing to clear if starting up failed partway.
-		if (fish == null || riverFish == null || models == null)
+		if (fish == null || riverFish == null || shoals == null || models == null)
 		{
 			return;
 		}
@@ -106,6 +118,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		{
 			fish.clear();
 			riverFish.clear();
+			shoals.clear();
 			models.clear();
 		});
 		log.debug("Lively Fishing Spots stopped");
@@ -124,6 +137,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		{
 			// The spots will be new ones.
 			riverSpotFish.clear();
+			shoalFish.clear();
 		}
 		if (event.getGameState() == GameState.LOGGED_IN)
 		{
@@ -133,6 +147,8 @@ public class LivelyFishingSpotsPlugin extends Plugin
 				seaSpotFish.reload(top.npcs());
 				// Rivers and lakes are kept, moved to the new scene coordinates.
 				riverSpotFish.reload(top);
+				// Shoals keep their fish, moved with the scene.
+				shoalFish.reload();
 			}
 			else
 			{
@@ -155,8 +171,10 @@ public class LivelyFishingSpotsPlugin extends Plugin
 			{
 				seaSpotFish.setSeeThrough(on);
 				riverSpotFish.setSeeThrough(on);
+				shoalFish.setSeeThrough(on);
 				seaSpotFish.clear();
 				riverSpotFish.clear();
+				shoalFish.removeFish();
 				fishModels.clear();
 				addSpotFish();
 			});
@@ -203,13 +221,33 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		RiverSpotFish.probe.add(Probe.SPOTS, started);
 	}
 
+	@Subscribe
+	public void onWorldEntitySpawned(WorldEntitySpawned event)
+	{
+		shoalFish.entitySpawned(event.getWorldEntity());
+	}
+
+	@Subscribe
+	public void onWorldEntityDespawned(WorldEntityDespawned event)
+	{
+		shoalFish.entityDespawned(event.getWorldEntity());
+		freeModels();
+	}
+
+	@Subscribe
+	public void onGameObjectSpawned(GameObjectSpawned event)
+	{
+		shoalFish.objectSpawned(event.getGameObject());
+	}
+
 	/**
-	 * Drops the models of every kind no sea spot, river or lake shows.
+	 * Drops the models of every kind no sea spot, shoal, river or lake shows.
 	 */
 	private void freeModels()
 	{
 		Set<Integer> swimming = new HashSet<>();
 		seaSpotFish.addKinds(swimming);
+		shoalFish.addKinds(swimming);
 		riverSpotFish.addKinds(swimming);
 		fishModels.keepOnly(swimming);
 	}
@@ -236,6 +274,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		fishModels.makeQueued();
 		started = probe.add(Probe.MODELS, started);
 		seaSpotFish.swim();
+		shoalFish.swim();
 		started = probe.add(Probe.SEA, started);
 		riverSpotFish.swim();
 		probe.add(Probe.RIVERS, started);
@@ -255,6 +294,10 @@ public class LivelyFishingSpotsPlugin extends Plugin
 				riverSettings();
 				refresh();
 			});
+		}
+		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && "shoalFish".equals(key))
+		{
+			clientThread.invoke(() -> shoalFish.setShown(config.shoalFish()));
 		}
 		// Sea fish on or off: the sea spots' fish go, then come back at the spots in sight if on.
 		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && "seaFish".equals(key))
@@ -335,6 +378,11 @@ public class LivelyFishingSpotsPlugin extends Plugin
 	SeaSpotFish seaSpotFish()
 	{
 		return seaSpotFish;
+	}
+
+	ShoalFish shoalFish()
+	{
+		return shoalFish;
 	}
 
 	RiverSpotFish riverSpotFish()

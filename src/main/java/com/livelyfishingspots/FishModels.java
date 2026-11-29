@@ -50,7 +50,8 @@ final class FishModels
 	static final Map<Integer, Integer> ONE_SIDED_DEPTH = new HashMap<>(Map.of(ItemID.BRUT_SPAWNING_TROUT, 100,
 		ItemID.BRUT_SPAWNING_SALMON, 100, ItemID.RAW_LOBSTER, 40));
 	// Kinds squashed side to side, percent of their width (the debug plugin may tune it).
-	static final Map<Integer, Integer> THICKNESS = new HashMap<>(Map.of(ItemID.RAW_SHARK, 60));
+	static final Map<Integer, Integer> THICKNESS = new HashMap<>(Map.of(ItemID.RAW_SHARK, 60, ItemID.BURNT_GIANT_KRILL, 70,
+		ItemID.RAW_HADDOCK, 70, ItemID.RAW_YELLOWFIN, 70, ItemID.RAW_HALIBUT, 70, ItemID.RAW_BLUEFIN, 70, ItemID.RAW_MARLIN, 70));
 	// Kinds that keep their untipped height when tipped, so a long nose doesn't lift out.
 	private static final Set<Integer> KEEP_HEIGHT = Set.of(ItemID.RAW_SWORDFISH);
 	// Hue range (of 64) and least saturation (of 8) counted as green, never lightened.
@@ -178,6 +179,16 @@ final class FishModels
 	// stand-ins, keep their looks and models apart from the sea's.
 	static final int SHORE_SHRIMP = ItemID.RAW_GIANT_KRILL;
 	static final int SHORE_ANCHOVIES = ItemID.GIANT_KRILL;
+	// Sailing shoal giant krill: the raw giant krill model, under the burnt one's id.
+	static final int SHOAL_KRILL = ItemID.BURNT_GIANT_KRILL;
+	// The Sailing fish models lie flat at a slant: turned about the vertical first (degrees), head along -x like
+	// the cod's.
+	static final Map<Integer, Integer> PRE_TURN = new HashMap<>(Map.of(SHOAL_KRILL, -45, ItemID.RAW_HADDOCK, -45,
+		ItemID.RAW_YELLOWFIN, -50, ItemID.RAW_HALIBUT, -50, ItemID.RAW_BLUEFIN, -50, ItemID.RAW_MARLIN, 24));
+	// Sailing shoal fish: leaning in coarser steps, and their tails bent sideways (wagging and through turns) in steps
+	// of TAIL_STEP degrees at the tip, the step held in a model's frame (0 to 7 one way, 8 to 15 for -8 to -1).
+	static final Set<Integer> SHOAL_KINDS = PRE_TURN.keySet();
+	static final int TAIL_STEP = 5;
 	// Giant krill (shore shrimps and anchovies).
 	private static final Look KRILL = new Look(new int[]{90, -75, 25, 17, 50, 0, 16, 90, 0, 40, 60, 30, 7, 0, 1500,
 		0, 0, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100});
@@ -239,6 +250,13 @@ final class FishModels
 		Map.entry(ItemID.RAW_SWORDFISH, new Look(new int[]{-90, 19, 45, 17, 16, 2, 25, -90, 0, 40, 60, 30, 10, 10, 1500,
 			35, 100, 100, 0, 120, 66, 80, -10, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100})),
 		Map.entry(ItemID.RAW_BASS, BASS),
+		// Sailing shoal fish, from the cod's look: turned head along -x first (PRE_TURN).
+		Map.entry(SHOAL_KRILL, shoalLook(-90, 26, 8, 25)),
+		Map.entry(ItemID.RAW_HADDOCK, shoalLook(-90, 35, 10, 25)),
+		Map.entry(ItemID.RAW_YELLOWFIN, shoalLook(-90, 45, 14, 20)),
+		Map.entry(ItemID.RAW_HALIBUT, shoalLook(0, 45, 12, 20)),
+		Map.entry(ItemID.RAW_BLUEFIN, shoalLook(-90, 55, 16, 30)),
+		Map.entry(ItemID.RAW_MARLIN, shoalLook(-90, 60, 16, 25)),
 		Map.entry(ItemID.RAW_SHARK, new Look(new int[]{-90, 37, 67, 30, 29, 3, 45, -90, 0, 40, 60, 30, 3, 17, 2500,
 			10, 60, 0, 5, 85, 54, 98, 0, 40, 75, 0, 0, 0, 6, 0, 15, 81, 55, 80, 36, 200})));
 
@@ -316,7 +334,8 @@ final class FishModels
 	private ModelData loadItem(int item)
 	{
 		boolean oneShrimp = item == SHORE_SHRIMP || item == SHORE_ANCHOVIES;
-		ItemComposition fish = client.getItemDefinition(oneShrimp ? ItemID.RAW_SHRIMP : item);
+		ItemComposition fish = client.getItemDefinition(oneShrimp ? ItemID.RAW_SHRIMP
+			: item == SHOAL_KRILL ? ItemID.RAW_GIANT_KRILL : item);
 		ModelData model = client.loadModelData(fish.getInventoryModel());
 		if (model != null && ONE_SIDED.contains(item))
 		{
@@ -330,6 +349,11 @@ final class FishModels
 		if (oneShrimp)
 		{
 			onePiece(model);
+		}
+		Integer turn = PRE_TURN.get(item);
+		if (turn != null)
+		{
+			turn(model, turn);
 		}
 		Integer thickness = THICKNESS.get(item);
 		if (thickness != null && thickness != 100)
@@ -404,6 +428,47 @@ final class FishModels
 			x[v] = keep ? x[v] - midX : 0;
 			y[v] = keep ? y[v] : midY;
 			z[v] = keep ? z[v] - midZ : 0;
+		}
+	}
+
+	/**
+	 * Bends a model's rear half sideways, the tail tip turned by degrees, the head half left straight; its head is
+	 * towards (headX, headZ).
+	 */
+	private static void bendTail(ModelData model, int degrees, double headX, double headZ)
+	{
+		int count = model.getVerticesCount();
+		float[] x = model.getVerticesX();
+		float[] z = model.getVerticesZ();
+		boolean longX = spread(x, count) >= spread(z, count);
+		float[] length = longX ? x : z;
+		float[] across = longX ? z : x;
+		// Distance behind the middle grows towards the tail.
+		double back = (longX ? headX : headZ) < 0 ? 1 : -1;
+		double middle = (min(length, count) + max(length, count)) / 2.0;
+		double half = Math.max(1, spread(length, count) / 2.0);
+		double slope = Math.tan(Math.toRadians(degrees)) / (2 * half);
+		for (int i = 0; i < count; i++)
+		{
+			double behind = Math.max(0, (length[i] - middle) * back);
+			across[i] += (float) (behind * behind * slope);
+		}
+	}
+
+	/**
+	 * Turns a model about the vertical, degrees.
+	 */
+	private static void turn(ModelData model, int degrees)
+	{
+		double cos = Math.cos(Math.toRadians(degrees));
+		double sin = Math.sin(Math.toRadians(degrees));
+		float[] x = model.getVerticesX();
+		float[] z = model.getVerticesZ();
+		for (int i = 0; i < model.getVerticesCount(); i++)
+		{
+			float x0 = x[i];
+			x[i] = (float) (x0 * cos - z[i] * sin);
+			z[i] = (float) (x0 * sin + z[i] * cos);
 		}
 	}
 
@@ -1020,7 +1085,8 @@ final class FishModels
 	 */
 	static double pitchStep(int item)
 	{
-		return item == ItemID.RAW_DARK_CRAB ? CRAB_PITCH_STEP : ShoreFish.isLobster(item) ? BED_PITCH_STEP : PITCH_STEP;
+		return item == ItemID.RAW_DARK_CRAB || SHOAL_KINDS.contains(item) ? CRAB_PITCH_STEP
+			: ShoreFish.isLobster(item) ? BED_PITCH_STEP : PITCH_STEP;
 	}
 
 	/**
@@ -1055,7 +1121,7 @@ final class FishModels
 	 */
 	private static long key(int item, int size, int pitch, int bank, int frame)
 	{
-		return (((item * 1000L + size) * 64 + pitch + 32) * 32 + bank + 16) * 8 + frame;
+		return (((item * 1000L + size) * 64 + pitch + 32) * 32 + bank + 16) * 16 + frame;
 	}
 
 	/**
@@ -1063,7 +1129,7 @@ final class FishModels
 	 */
 	private static int itemOf(long key)
 	{
-		return (int) (key / 8 / 32 / 64 / 1000);
+		return (int) (key / 16 / 32 / 64 / 1000);
 	}
 
 	/**
@@ -1151,6 +1217,10 @@ final class FishModels
 		double step = pitchStep(item);
 		standUp(model, look.roll, look.tilt, pitch * step, bank * step, look.tipPivot * 100.0 / size,
 			look.tipPivotUp * 100.0 / size, Math.sin(turn), -Math.cos(turn), KEEP_HEIGHT.contains(item));
+		if (SHOAL_KINDS.contains(item) && frame != 0)
+		{
+			bendTail(model, (frame < 8 ? frame : frame - 16) * TAIL_STEP, Math.sin(turn), -Math.cos(turn));
+		}
 		int scale = size * 128 / 100;
 		model.scale(scale, scale, scale);
 		// Lit as any item, then lightened where its look asks.
@@ -1216,6 +1286,47 @@ final class FishModels
 	{
 		Look tuned = TUNED.get(item);
 		return tuned != null ? tuned : LOOKS.getOrDefault(item, ANGLERFISH);
+	}
+
+	/**
+	 * The cod's look with its own roll, size, sink and least lightness, for the Sailing shoal fish.
+	 */
+	private static Look shoalLook(int roll, int size, int sink, int lightest)
+	{
+		int[] values = COD_VALUES.clone();
+		values[0] = roll;
+		values[2] = size;
+		values[4] = sink;
+		values[15] = lightest;
+		return new Look(values);
+	}
+
+	/**
+	 * For the debug plugin: sets a Sailing shoal kind's look (the cod's with these replaced), its pre-turn and thickness,
+	 * dropping its models only if any changed. Whether any did.
+	 */
+	boolean tuneShoal(int item, int preTurn, int roll, int tilt, int turn, int size, int lightest, int thickness)
+	{
+		int[] values = COD_VALUES.clone();
+		values[0] = roll;
+		values[1] = tilt;
+		values[2] = size;
+		values[4] = LOOKS.getOrDefault(item, ANGLERFISH).sink;
+		values[7] = turn;
+		values[15] = lightest;
+		Look was = look(item);
+		boolean same = was.roll == roll && was.tilt == tilt && was.size == size && was.turn == turn
+			&& was.lightest == lightest && PRE_TURN.getOrDefault(item, 0) == preTurn
+			&& THICKNESS.getOrDefault(item, 100) == thickness;
+		if (same)
+		{
+			return false;
+		}
+		TUNED.put(item, new Look(values));
+		PRE_TURN.put(item, preTurn);
+		THICKNESS.put(item, thickness);
+		remake(item);
+		return true;
 	}
 
 	/**

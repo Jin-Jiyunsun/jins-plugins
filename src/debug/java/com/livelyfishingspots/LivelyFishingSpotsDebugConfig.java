@@ -2,6 +2,7 @@ package com.livelyfishingspots;
 
 import java.util.Set;
 import net.runelite.api.gameval.AnimationID;
+import net.runelite.api.gameval.ItemID;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
@@ -247,6 +248,902 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 		closedByDefault = true
 	)
 	String debugLookKarambwanji = "debugLookKarambwanji";
+
+	@ConfigSection(
+		name = "Debug: shoal fish",
+		description = "Temporary tuning of the fish<br>swimming with the Sailing shoals",
+		position = 112,
+		closedByDefault = true
+	)
+	String debugLookShoal = "debugLookShoal";
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalSeparate",
+		name = "Separate",
+		description = "How hard fish steer away from<br>fish too close",
+		section = debugLookShoal,
+		position = 0
+	)
+	default int debugLookShoalSeparate()
+	{
+		return 100;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalAlign",
+		name = "Align",
+		description = "How hard fish steer the way<br>their neighbours swim",
+		section = debugLookShoal,
+		position = 1
+	)
+	default int debugLookShoalAlign()
+	{
+		return 75;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalCohere",
+		name = "Cohere",
+		description = "How hard fish steer towards<br>their neighbours' middle",
+		section = debugLookShoal,
+		position = 2
+	)
+	default int debugLookShoalCohere()
+	{
+		return 60;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalSeek",
+		name = "Seek shoal",
+		description = "How hard fish steer back towards<br>the shoal (more when far)",
+		section = debugLookShoal,
+		position = 3
+	)
+	default int debugLookShoalSeek()
+	{
+		return 400;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalFollow",
+		name = "Follow shoal",
+		description = "How hard fish steer the shoal's<br>way while it swims",
+		section = debugLookShoal,
+		position = 4
+	)
+	default int debugLookShoalFollow()
+	{
+		return 100;
+	}
+
+	@Range(min = 1, max = 100)
+	@ConfigItem(
+		keyName = "debugLookShoalSpace",
+		name = "Space",
+		description = "Fish closer than this push<br>apart, tenths of a body length",
+		section = debugLookShoal,
+		position = 5
+	)
+	default int debugLookShoalSpace()
+	{
+		return 12;
+	}
+
+	@Range(min = 1, max = 200)
+	@ConfigItem(
+		keyName = "debugLookShoalView",
+		name = "View",
+		description = "Fish within this count as<br>neighbours, tenths of a body<br>length",
+		section = debugLookShoal,
+		position = 6
+	)
+	default int debugLookShoalView()
+	{
+		return 30;
+	}
+
+	@Range(min = 32, max = 2048)
+	@ConfigItem(
+		keyName = "debugLookShoalRadius",
+		name = "Radius",
+		description = "Within this of the shoal fish<br>roam freely; beyond it they're<br>pulled back, local units",
+		section = debugLookShoal,
+		position = 7
+	)
+	default int debugLookShoalRadius()
+	{
+		return 200;
+	}
+
+	@Range(min = 0, max = 200)
+	@ConfigItem(
+		keyName = "debugLookShoalCruise",
+		name = "Cruise speed",
+		description = "How fast fish swim at a stop,<br>tenths of a local unit a<br>client tick",
+		section = debugLookShoal,
+		position = 8
+	)
+	default int debugLookShoalCruise()
+	{
+		return 50;
+	}
+
+	@Range(min = 0, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalSwell",
+		name = "Speed swell",
+		description = "How much a fish's speed<br>swells and eases",
+		section = debugLookShoal,
+		position = 9
+	)
+	default int debugLookShoalSwell()
+	{
+		return 70;
+	}
+
+	@Range(min = 0, max = 100)
+	@ConfigItem(
+		keyName = "debugLookShoalSlowest",
+		name = "Slowest",
+		description = "The slowest a fish ever goes,<br>tenths of a local unit a<br>client tick",
+		section = debugLookShoal,
+		position = 10
+	)
+	default int debugLookShoalSlowest()
+	{
+		return 50;
+	}
+
+	@Range(min = 1, max = 2000)
+	@ConfigItem(
+		keyName = "debugLookShoalTurn",
+		name = "Turn rate",
+		description = "How fast fish can turn,<br>degrees a second",
+		section = debugLookShoal,
+		position = 11
+	)
+	default int debugLookShoalTurn()
+	{
+		return 100;
+	}
+
+	@Range(min = 1, max = 100)
+	@ConfigItem(
+		keyName = "debugLookShoalArc",
+		name = "Turn arc",
+		description = "Tightest turn a fish makes, body<br>lengths across (radius), tenths",
+		section = debugLookShoal,
+		position = 12
+	)
+	default int debugLookShoalArc()
+	{
+		return 15;
+	}
+
+	@Range(min = -300, max = 300)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalLean",
+		name = "Lean",
+		description = "How far fish lean into turns<br>(negative leans out), up to 20<br>degrees",
+		section = debugLookShoal,
+		position = 13
+	)
+	default int debugLookShoalLean()
+	{
+		return 50;
+	}
+
+	@Range(min = -300, max = 300)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalBend",
+		name = "Bend",
+		description = "How far fish tails bend to follow<br>their turns (negative bends the<br>wrong way)",
+		section = debugLookShoal,
+		position = 14
+	)
+	default int debugLookShoalBend()
+	{
+		return 100;
+	}
+
+	@Range(min = 0, max = 35)
+	@ConfigItem(
+		keyName = "debugLookShoalTailWag",
+		name = "Tail wag",
+		description = "How far tails swing at full<br>pace, degrees at the tip",
+		section = debugLookShoal,
+		position = 15
+	)
+	default int debugLookShoalTailWag()
+	{
+		return 25;
+	}
+
+	@Range(min = 1, max = 200)
+	@ConfigItem(
+		keyName = "debugLookShoalWagTop",
+		name = "Wag top speed",
+		description = "Fastest a tail beats, as at this<br>speed, tenths of a local unit<br>a client tick",
+		section = debugLookShoal,
+		position = 16
+	)
+	default int debugLookShoalWagTop()
+	{
+		return 35;
+	}
+
+	@Range(min = 2, max = 32)
+	@ConfigItem(
+		keyName = "debugLookShoalWagFrames",
+		name = "Wag frames",
+		description = "Tail poses shown each beat;<br>fewer looks choppier",
+		section = debugLookShoal,
+		position = 17
+	)
+	default int debugLookShoalWagFrames()
+	{
+		return 8;
+	}
+
+	@Range(min = 0, max = 1000)
+	@ConfigItem(
+		keyName = "debugLookShoalModerate",
+		name = "Moderate depth",
+		description = "How much deeper fish swim when<br>the shoal is at moderate depth<br>(117 HD), local units",
+		section = debugLookShoal,
+		position = 18
+	)
+	default int debugLookShoalModerate()
+	{
+		return 60;
+	}
+
+	@Range(min = 0, max = 1000)
+	@ConfigItem(
+		keyName = "debugLookShoalDeep",
+		name = "Deep depth",
+		description = "How much deeper fish swim when<br>the shoal is deep (117 HD),<br>local units",
+		section = debugLookShoal,
+		position = 19
+	)
+	default int debugLookShoalDeep()
+	{
+		return 140;
+	}
+
+	@Range(min = 10, max = 400)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalAmount",
+		name = "Fish amount",
+		description = "How many fish swim with each<br>shoal, for shoals seen from now on",
+		section = debugLookShoal,
+		position = 20
+	)
+	default int debugLookShoalAmount()
+	{
+		return 100;
+	}
+
+	@ConfigSection(
+		name = "Debug: shoal giant krill look",
+		description = "Temporary tuning of the giant krill<br>model at the Sailing shoals",
+		position = 113,
+		closedByDefault = true
+	)
+	String debugLookShoalKrillLook = "debugLookShoalKrillLook";
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalKrillPreTurn",
+		name = "Pre-turn",
+		description = "Turns the model flat on the<br>water first, so its head points<br>along the cod's, degrees",
+		section = debugLookShoalKrillLook,
+		position = 0
+	)
+	default int debugLookShoalKrillPreTurn()
+	{
+		return -45;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalKrillRoll",
+		name = "Roll",
+		description = "Rolls it up off its side, degrees<br>(-90 upright, 0 left flat)",
+		section = debugLookShoalKrillLook,
+		position = 1
+	)
+	default int debugLookShoalKrillRoll()
+	{
+		return -90;
+	}
+
+	@Range(min = -90, max = 90)
+	@ConfigItem(
+		keyName = "debugLookShoalKrillTilt",
+		name = "Tilt",
+		description = "Tilts its head up, degrees",
+		section = debugLookShoalKrillLook,
+		position = 2
+	)
+	default int debugLookShoalKrillTilt()
+	{
+		return 0;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalKrillTurn",
+		name = "Turn",
+		description = "Turns it to face its way,<br>degrees",
+		section = debugLookShoalKrillLook,
+		position = 3
+	)
+	default int debugLookShoalKrillTurn()
+	{
+		return -90;
+	}
+
+	@Range(min = 5, max = 300)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalKrillSize",
+		name = "Size",
+		description = "Its size, of the item model",
+		section = debugLookShoalKrillLook,
+		position = 4
+	)
+	default int debugLookShoalKrillSize()
+	{
+		return 26;
+	}
+
+	@Range(min = 0, max = 127)
+	@ConfigItem(
+		keyName = "debugLookShoalKrillLightest",
+		name = "Lightest",
+		description = "Brightness: no face darker than<br>this lightness (of 127)",
+		section = debugLookShoalKrillLook,
+		position = 5
+	)
+	default int debugLookShoalKrillLightest()
+	{
+		return 25;
+	}
+
+	@Range(min = 10, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalKrillThickness",
+		name = "Thickness",
+		description = "How thick it is side to side,<br>of its model",
+		section = debugLookShoalKrillLook,
+		position = 6
+	)
+	default int debugLookShoalKrillThickness()
+	{
+		return 70;
+	}
+
+	@ConfigSection(
+		name = "Debug: shoal haddock look",
+		description = "Temporary tuning of the haddock<br>model at the Sailing shoals",
+		position = 114,
+		closedByDefault = true
+	)
+	String debugLookShoalHaddockLook = "debugLookShoalHaddockLook";
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalHaddockPreTurn",
+		name = "Pre-turn",
+		description = "Turns the model flat on the<br>water first, so its head points<br>along the cod's, degrees",
+		section = debugLookShoalHaddockLook,
+		position = 0
+	)
+	default int debugLookShoalHaddockPreTurn()
+	{
+		return -45;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalHaddockRoll",
+		name = "Roll",
+		description = "Rolls it up off its side, degrees<br>(-90 upright, 0 left flat)",
+		section = debugLookShoalHaddockLook,
+		position = 1
+	)
+	default int debugLookShoalHaddockRoll()
+	{
+		return -90;
+	}
+
+	@Range(min = -90, max = 90)
+	@ConfigItem(
+		keyName = "debugLookShoalHaddockTilt",
+		name = "Tilt",
+		description = "Tilts its head up, degrees",
+		section = debugLookShoalHaddockLook,
+		position = 2
+	)
+	default int debugLookShoalHaddockTilt()
+	{
+		return 0;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalHaddockTurn",
+		name = "Turn",
+		description = "Turns it to face its way,<br>degrees",
+		section = debugLookShoalHaddockLook,
+		position = 3
+	)
+	default int debugLookShoalHaddockTurn()
+	{
+		return -90;
+	}
+
+	@Range(min = 5, max = 300)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalHaddockSize",
+		name = "Size",
+		description = "Its size, of the item model",
+		section = debugLookShoalHaddockLook,
+		position = 4
+	)
+	default int debugLookShoalHaddockSize()
+	{
+		return 35;
+	}
+
+	@Range(min = 0, max = 127)
+	@ConfigItem(
+		keyName = "debugLookShoalHaddockLightest",
+		name = "Lightest",
+		description = "Brightness: no face darker than<br>this lightness (of 127)",
+		section = debugLookShoalHaddockLook,
+		position = 5
+	)
+	default int debugLookShoalHaddockLightest()
+	{
+		return 25;
+	}
+
+	@Range(min = 10, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalHaddockThickness",
+		name = "Thickness",
+		description = "How thick it is side to side,<br>of its model",
+		section = debugLookShoalHaddockLook,
+		position = 6
+	)
+	default int debugLookShoalHaddockThickness()
+	{
+		return 70;
+	}
+
+	@ConfigSection(
+		name = "Debug: shoal yellowfin look",
+		description = "Temporary tuning of the yellowfin<br>model at the Sailing shoals",
+		position = 115,
+		closedByDefault = true
+	)
+	String debugLookShoalYellowfinLook = "debugLookShoalYellowfinLook";
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalYellowfinPreTurn",
+		name = "Pre-turn",
+		description = "Turns the model flat on the<br>water first, so its head points<br>along the cod's, degrees",
+		section = debugLookShoalYellowfinLook,
+		position = 0
+	)
+	default int debugLookShoalYellowfinPreTurn()
+	{
+		return -50;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalYellowfinRoll",
+		name = "Roll",
+		description = "Rolls it up off its side, degrees<br>(-90 upright, 0 left flat)",
+		section = debugLookShoalYellowfinLook,
+		position = 1
+	)
+	default int debugLookShoalYellowfinRoll()
+	{
+		return -90;
+	}
+
+	@Range(min = -90, max = 90)
+	@ConfigItem(
+		keyName = "debugLookShoalYellowfinTilt",
+		name = "Tilt",
+		description = "Tilts its head up, degrees",
+		section = debugLookShoalYellowfinLook,
+		position = 2
+	)
+	default int debugLookShoalYellowfinTilt()
+	{
+		return 0;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalYellowfinTurn",
+		name = "Turn",
+		description = "Turns it to face its way,<br>degrees",
+		section = debugLookShoalYellowfinLook,
+		position = 3
+	)
+	default int debugLookShoalYellowfinTurn()
+	{
+		return -90;
+	}
+
+	@Range(min = 5, max = 300)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalYellowfinSize",
+		name = "Size",
+		description = "Its size, of the item model",
+		section = debugLookShoalYellowfinLook,
+		position = 4
+	)
+	default int debugLookShoalYellowfinSize()
+	{
+		return 45;
+	}
+
+	@Range(min = 0, max = 127)
+	@ConfigItem(
+		keyName = "debugLookShoalYellowfinLightest",
+		name = "Lightest",
+		description = "Brightness: no face darker than<br>this lightness (of 127)",
+		section = debugLookShoalYellowfinLook,
+		position = 5
+	)
+	default int debugLookShoalYellowfinLightest()
+	{
+		return 20;
+	}
+
+	@Range(min = 10, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalYellowfinThickness",
+		name = "Thickness",
+		description = "How thick it is side to side,<br>of its model",
+		section = debugLookShoalYellowfinLook,
+		position = 6
+	)
+	default int debugLookShoalYellowfinThickness()
+	{
+		return 70;
+	}
+
+	@ConfigSection(
+		name = "Debug: shoal halibut look",
+		description = "Temporary tuning of the halibut<br>model at the Sailing shoals",
+		position = 116,
+		closedByDefault = true
+	)
+	String debugLookShoalHalibutLook = "debugLookShoalHalibutLook";
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalHalibutPreTurn",
+		name = "Pre-turn",
+		description = "Turns the model flat on the<br>water first, so its head points<br>along the cod's, degrees",
+		section = debugLookShoalHalibutLook,
+		position = 0
+	)
+	default int debugLookShoalHalibutPreTurn()
+	{
+		return -50;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalHalibutRoll",
+		name = "Roll",
+		description = "Rolls it up off its side, degrees<br>(-90 upright, 0 left flat)",
+		section = debugLookShoalHalibutLook,
+		position = 1
+	)
+	default int debugLookShoalHalibutRoll()
+	{
+		return 0;
+	}
+
+	@Range(min = -90, max = 90)
+	@ConfigItem(
+		keyName = "debugLookShoalHalibutTilt",
+		name = "Tilt",
+		description = "Tilts its head up, degrees",
+		section = debugLookShoalHalibutLook,
+		position = 2
+	)
+	default int debugLookShoalHalibutTilt()
+	{
+		return 0;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalHalibutTurn",
+		name = "Turn",
+		description = "Turns it to face its way,<br>degrees",
+		section = debugLookShoalHalibutLook,
+		position = 3
+	)
+	default int debugLookShoalHalibutTurn()
+	{
+		return -90;
+	}
+
+	@Range(min = 5, max = 300)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalHalibutSize",
+		name = "Size",
+		description = "Its size, of the item model",
+		section = debugLookShoalHalibutLook,
+		position = 4
+	)
+	default int debugLookShoalHalibutSize()
+	{
+		return 45;
+	}
+
+	@Range(min = 0, max = 127)
+	@ConfigItem(
+		keyName = "debugLookShoalHalibutLightest",
+		name = "Lightest",
+		description = "Brightness: no face darker than<br>this lightness (of 127)",
+		section = debugLookShoalHalibutLook,
+		position = 5
+	)
+	default int debugLookShoalHalibutLightest()
+	{
+		return 20;
+	}
+
+	@Range(min = 10, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalHalibutThickness",
+		name = "Thickness",
+		description = "How thick it is side to side,<br>of its model",
+		section = debugLookShoalHalibutLook,
+		position = 6
+	)
+	default int debugLookShoalHalibutThickness()
+	{
+		return 70;
+	}
+
+	@ConfigSection(
+		name = "Debug: shoal bluefin look",
+		description = "Temporary tuning of the bluefin<br>model at the Sailing shoals",
+		position = 117,
+		closedByDefault = true
+	)
+	String debugLookShoalBluefinLook = "debugLookShoalBluefinLook";
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalBluefinPreTurn",
+		name = "Pre-turn",
+		description = "Turns the model flat on the<br>water first, so its head points<br>along the cod's, degrees",
+		section = debugLookShoalBluefinLook,
+		position = 0
+	)
+	default int debugLookShoalBluefinPreTurn()
+	{
+		return -50;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalBluefinRoll",
+		name = "Roll",
+		description = "Rolls it up off its side, degrees<br>(-90 upright, 0 left flat)",
+		section = debugLookShoalBluefinLook,
+		position = 1
+	)
+	default int debugLookShoalBluefinRoll()
+	{
+		return -90;
+	}
+
+	@Range(min = -90, max = 90)
+	@ConfigItem(
+		keyName = "debugLookShoalBluefinTilt",
+		name = "Tilt",
+		description = "Tilts its head up, degrees",
+		section = debugLookShoalBluefinLook,
+		position = 2
+	)
+	default int debugLookShoalBluefinTilt()
+	{
+		return 0;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalBluefinTurn",
+		name = "Turn",
+		description = "Turns it to face its way,<br>degrees",
+		section = debugLookShoalBluefinLook,
+		position = 3
+	)
+	default int debugLookShoalBluefinTurn()
+	{
+		return -90;
+	}
+
+	@Range(min = 5, max = 300)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalBluefinSize",
+		name = "Size",
+		description = "Its size, of the item model",
+		section = debugLookShoalBluefinLook,
+		position = 4
+	)
+	default int debugLookShoalBluefinSize()
+	{
+		return 55;
+	}
+
+	@Range(min = 0, max = 127)
+	@ConfigItem(
+		keyName = "debugLookShoalBluefinLightest",
+		name = "Lightest",
+		description = "Brightness: no face darker than<br>this lightness (of 127)",
+		section = debugLookShoalBluefinLook,
+		position = 5
+	)
+	default int debugLookShoalBluefinLightest()
+	{
+		return 30;
+	}
+
+	@Range(min = 10, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalBluefinThickness",
+		name = "Thickness",
+		description = "How thick it is side to side,<br>of its model",
+		section = debugLookShoalBluefinLook,
+		position = 6
+	)
+	default int debugLookShoalBluefinThickness()
+	{
+		return 70;
+	}
+
+	@ConfigSection(
+		name = "Debug: shoal marlin look",
+		description = "Temporary tuning of the marlin<br>model at the Sailing shoals",
+		position = 118,
+		closedByDefault = true
+	)
+	String debugLookShoalMarlinLook = "debugLookShoalMarlinLook";
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinPreTurn",
+		name = "Pre-turn",
+		description = "Turns the model flat on the<br>water first, so its head points<br>along the cod's, degrees",
+		section = debugLookShoalMarlinLook,
+		position = 0
+	)
+	default int debugLookShoalMarlinPreTurn()
+	{
+		return 24;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinRoll",
+		name = "Roll",
+		description = "Rolls it up off its side, degrees<br>(-90 upright, 0 left flat)",
+		section = debugLookShoalMarlinLook,
+		position = 1
+	)
+	default int debugLookShoalMarlinRoll()
+	{
+		return -90;
+	}
+
+	@Range(min = -90, max = 90)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinTilt",
+		name = "Tilt",
+		description = "Tilts its head up, degrees",
+		section = debugLookShoalMarlinLook,
+		position = 2
+	)
+	default int debugLookShoalMarlinTilt()
+	{
+		return 0;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinTurn",
+		name = "Turn",
+		description = "Turns it to face its way,<br>degrees",
+		section = debugLookShoalMarlinLook,
+		position = 3
+	)
+	default int debugLookShoalMarlinTurn()
+	{
+		return -90;
+	}
+
+	@Range(min = 5, max = 300)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinSize",
+		name = "Size",
+		description = "Its size, of the item model",
+		section = debugLookShoalMarlinLook,
+		position = 4
+	)
+	default int debugLookShoalMarlinSize()
+	{
+		return 60;
+	}
+
+	@Range(min = 0, max = 127)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinLightest",
+		name = "Lightest",
+		description = "Brightness: no face darker than<br>this lightness (of 127)",
+		section = debugLookShoalMarlinLook,
+		position = 5
+	)
+	default int debugLookShoalMarlinLightest()
+	{
+		return 25;
+	}
+
+	@Range(min = 10, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinThickness",
+		name = "Thickness",
+		description = "How thick it is side to side,<br>of its model",
+		section = debugLookShoalMarlinLook,
+		position = 6
+	)
+	default int debugLookShoalMarlinThickness()
+	{
+		return 70;
+	}
 
 	@ConfigSection(
 		name = "Debug: depth and 117 HD bed",
@@ -1210,6 +2107,258 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	default int debugLeapCarry()
 	{
 		return 90;
+	}
+
+	@Range(min = 1, max = 100)
+	@ConfigItem(
+		keyName = "debugLookShoalSteerEase",
+		name = "Steer ease",
+		description = "How quickly fish change their<br>mind about where to go; lower<br>holds a course, hundredths",
+		section = debugLookShoal,
+		position = 21
+	)
+	default int debugLookShoalSteerEase()
+	{
+		return 6;
+	}
+
+	@Range(min = 0, max = 500)
+	@ConfigItem(
+		keyName = "debugLookShoalDepthSpread",
+		name = "Depth spread",
+		description = "Most extra depth a fish keeps<br>below the shoal's, local units",
+		section = debugLookShoal,
+		position = 23
+	)
+	default int debugLookShoalDepthSpread()
+	{
+		return 40;
+	}
+
+	@Range(min = 0, max = 500)
+	@ConfigItem(
+		keyName = "debugLookShoalDepthDrift",
+		name = "Depth drift",
+		description = "How far a fish drifts deeper<br>and back, local units",
+		section = debugLookShoal,
+		position = 24
+	)
+	default int debugLookShoalDepthDrift()
+	{
+		return 15;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalOrbit",
+		name = "Orbit",
+		description = "At a stop, how hard fish stream<br>round the shoal along a circle",
+		section = debugLookShoal,
+		position = 25
+	)
+	default int debugLookShoalOrbit()
+	{
+		return 100;
+	}
+
+	@Range(min = 0, max = 2048)
+	@ConfigItem(
+		keyName = "debugLookShoalOrbitRadius",
+		name = "Orbit radius",
+		description = "How far out the circle fish<br>stream round is, local units",
+		section = debugLookShoal,
+		position = 26
+	)
+	default int debugLookShoalOrbitRadius()
+	{
+		return 350;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalTravelSeparate",
+		name = "Travel separate",
+		description = "Separate, while the shoal<br>swims",
+		section = debugLookShoal,
+		position = 27
+	)
+	default int debugLookShoalTravelSeparate()
+	{
+		return 150;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalTravelAlign",
+		name = "Travel align",
+		description = "Align, while the shoal swims",
+		section = debugLookShoal,
+		position = 28
+	)
+	default int debugLookShoalTravelAlign()
+	{
+		return 150;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalTravelCohere",
+		name = "Travel cohere",
+		description = "Cohere, while the shoal swims",
+		section = debugLookShoal,
+		position = 29
+	)
+	default int debugLookShoalTravelCohere()
+	{
+		return 30;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalTravelSeek",
+		name = "Travel seek",
+		description = "Seek shoal, while the shoal<br>swims",
+		section = debugLookShoal,
+		position = 30
+	)
+	default int debugLookShoalTravelSeek()
+	{
+		return 150;
+	}
+
+	@Range(min = 32, max = 2048)
+	@ConfigItem(
+		keyName = "debugLookShoalTravelRadius",
+		name = "Travel radius",
+		description = "Radius while the shoal swims,<br>and how far round it each<br>fish keeps its own spot",
+		section = debugLookShoal,
+		position = 31
+	)
+	default int debugLookShoalTravelRadius()
+	{
+		return 384;
+	}
+
+	@Range(min = 0, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalOrbitSpread",
+		name = "Orbit spread",
+		description = "How much further in or out each<br>fish's own circle may be, of the<br>orbit radius",
+		section = debugLookShoal,
+		position = 34
+	)
+	default int debugLookShoalOrbitSpread()
+	{
+		return 40;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalWhim",
+		name = "Wander",
+		description = "How hard each fish follows its own<br>wandering whim, at a stop",
+		section = debugLookShoal,
+		position = 35
+	)
+	default int debugLookShoalWhim()
+	{
+		return 50;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalTravelWhim",
+		name = "Travel wander",
+		description = "Wander, while the shoal swims",
+		section = debugLookShoal,
+		position = 36
+	)
+	default int debugLookShoalTravelWhim()
+	{
+		return 100;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalTail",
+		name = "Tail length",
+		description = "While the shoal swims, how far<br>behind it the school's teardrop<br>tail reaches, of its front's size",
+		section = debugLookShoal,
+		position = 37
+	)
+	default int debugLookShoalTail()
+	{
+		return 250;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalTravelSpot",
+		name = "Travel spot",
+		description = "While the shoal swims, how hard<br>each fish heads for its own spot<br>in the teardrop",
+		section = debugLookShoal,
+		position = 38
+	)
+	default int debugLookShoalTravelSpot()
+	{
+		return 200;
+	}
+
+	@Range(min = 0, max = 2000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalKrillCohere",
+		name = "Krill cohere",
+		description = "Krill cohesion, of the usual<br>(at stops and travelling)",
+		section = debugLookShoal,
+		position = 39
+	)
+	default int debugLookShoalKrillCohere()
+	{
+		return 200;
+	}
+
+	@ConfigItem(
+		keyName = "debugLookShoalForce",
+		name = "Every shoal's fish",
+		description = "Makes every shoal show this<br>kind of fish, for testing",
+		section = debugLookShoal,
+		position = 40
+	)
+	default ShoalKind debugLookShoalForce()
+	{
+		return ShoalKind.OWN;
+	}
+
+	/**
+	 * Kinds every shoal can be made to show.
+	 */
+	enum ShoalKind
+	{
+		OWN(0),
+		GIANT_KRILL(FishModels.SHOAL_KRILL),
+		HADDOCK(ItemID.RAW_HADDOCK),
+		YELLOWFIN(ItemID.RAW_YELLOWFIN),
+		HALIBUT(ItemID.RAW_HALIBUT),
+		BLUEFIN(ItemID.RAW_BLUEFIN),
+		MARLIN(ItemID.RAW_MARLIN);
+
+		final int item;
+
+		ShoalKind(int item)
+		{
+			this.item = item;
+		}
 	}
 
 	/**

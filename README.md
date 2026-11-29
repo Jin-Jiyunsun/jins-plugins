@@ -4,7 +4,8 @@
 <img width="800" height="590" alt="splash" src="https://github.com/user-attachments/assets/9bc74dba-ce3f-4f51-b6dc-e373c3ceac6c" />
 </p>
 
-Brings fishing spots to life: the spots at sea each have a small shoal of the fish you can catch at them, the rivers and lakes with lure and bait spots have trout, salmon and pike swimming
+Brings fishing spots to life: the spots at sea each have a small shoal of the fish you can catch at them, the Sailing
+trawling shoals have schools of their fish, the rivers and lakes with lure and bait spots have trout, salmon and pike swimming
 through and around them, barbarian fishing spots have leaping trout, salmon and sturgeon, and the coastal spots have the sea's fish
 swimming along the shore.
 
@@ -26,6 +27,9 @@ swimming along the shore.
   the river and its waterfalls, and even **leap** and land with a splash!
 - **Shore fish**: at coastal and island fishing spots, the sea's fish swim around the shore and join the rings as
   you fish.
+- **Sailing shoals**: each trawling shoal has a school of its own fish (giant krill, haddock, yellowfin,
+  halibut, bluefin or marlin, and a mix in the special shoals), streaming round it at its stops and
+  following it as it swims, at its depth.
 
 With 117 HD, since it has transparent water, fish swim deeper, and lobsters, shrimps and anchovies
 appear. Other renderers draw the water solid, so only fish at the surface are shown.
@@ -33,6 +37,7 @@ appear. Other renderers draw the water solid, so only fish at the surface are sh
 ## Settings
 
 - **Sea fish**: fish swimming round the fishing spots at sea, on or off.
+- **Shoal fish**: fish swimming with the Sailing shoals, on or off.
 - **River fish** and **Free roam fish**: fish swimming down the rivers, and fish roaming the lakes and
   shores, each on or off.
 - **Fish behaviour**: how fish swim in rivers, lakes and shores: Schooled (groups of fish swimming

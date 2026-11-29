@@ -231,6 +231,11 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 				{
 					tuneLooks();
 				}
+				// A forced kind starts the shoal fish again.
+				if ("debugLookShoalForce".equals(key))
+				{
+					main.shoalFish().removeFish();
+				}
 				// Shape and look changes rebuild the river shoals.
 				if (look || LivelyFishingSpotsDebugConfig.REBUILD.contains(key))
 				{
@@ -562,6 +567,31 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		main.fishModels().tuneLook(ItemID.TBWT_RAW_KARAMBWANJI, LOOK_PLACES, new int[]{config.debugLookKarambwanjiSink(), config.debugLookKarambwanjiRise(), config.debugLookKarambwanjiRoll(), config.debugLookKarambwanjiTilt(), config.debugLookKarambwanjiSize(), config.debugLookKarambwanjiTurn(), config.debugLookKarambwanjiLightest(), config.debugLookKarambwanjiWag(), config.debugLookKarambwanjiTip(), config.debugLookKarambwanjiPace(), config.debugLookKarambwanjiSurge(), config.debugLookKarambwanjiTipPivot(), config.debugLookKarambwanjiPivot(), config.debugLookKarambwanjiDipEvery(), config.debugLookKarambwanjiDipDepth(), config.debugLookKarambwanjiDipMillis(), config.debugLookKarambwanjiTipPivotUp()});
 		FishModels.THICKNESS.put(ItemID.RAW_SHARK, config.debugLookSharkThickness());
 		main.fishModels().remake(ItemID.RAW_SHARK);
+		// Sailing shoal fish, remade and put back on only when changed.
+		if (main.fishModels().tuneShoal(FishModels.SHOAL_KRILL, config.debugLookShoalKrillPreTurn(), config.debugLookShoalKrillRoll(), config.debugLookShoalKrillTilt(), config.debugLookShoalKrillTurn(), config.debugLookShoalKrillSize(), config.debugLookShoalKrillLightest(), config.debugLookShoalKrillThickness()))
+		{
+			main.shoalFish().retune(FishModels.SHOAL_KRILL);
+		}
+		if (main.fishModels().tuneShoal(ItemID.RAW_HADDOCK, config.debugLookShoalHaddockPreTurn(), config.debugLookShoalHaddockRoll(), config.debugLookShoalHaddockTilt(), config.debugLookShoalHaddockTurn(), config.debugLookShoalHaddockSize(), config.debugLookShoalHaddockLightest(), config.debugLookShoalHaddockThickness()))
+		{
+			main.shoalFish().retune(ItemID.RAW_HADDOCK);
+		}
+		if (main.fishModels().tuneShoal(ItemID.RAW_YELLOWFIN, config.debugLookShoalYellowfinPreTurn(), config.debugLookShoalYellowfinRoll(), config.debugLookShoalYellowfinTilt(), config.debugLookShoalYellowfinTurn(), config.debugLookShoalYellowfinSize(), config.debugLookShoalYellowfinLightest(), config.debugLookShoalYellowfinThickness()))
+		{
+			main.shoalFish().retune(ItemID.RAW_YELLOWFIN);
+		}
+		if (main.fishModels().tuneShoal(ItemID.RAW_HALIBUT, config.debugLookShoalHalibutPreTurn(), config.debugLookShoalHalibutRoll(), config.debugLookShoalHalibutTilt(), config.debugLookShoalHalibutTurn(), config.debugLookShoalHalibutSize(), config.debugLookShoalHalibutLightest(), config.debugLookShoalHalibutThickness()))
+		{
+			main.shoalFish().retune(ItemID.RAW_HALIBUT);
+		}
+		if (main.fishModels().tuneShoal(ItemID.RAW_BLUEFIN, config.debugLookShoalBluefinPreTurn(), config.debugLookShoalBluefinRoll(), config.debugLookShoalBluefinTilt(), config.debugLookShoalBluefinTurn(), config.debugLookShoalBluefinSize(), config.debugLookShoalBluefinLightest(), config.debugLookShoalBluefinThickness()))
+		{
+			main.shoalFish().retune(ItemID.RAW_BLUEFIN);
+		}
+		if (main.fishModels().tuneShoal(ItemID.RAW_MARLIN, config.debugLookShoalMarlinPreTurn(), config.debugLookShoalMarlinRoll(), config.debugLookShoalMarlinTilt(), config.debugLookShoalMarlinTurn(), config.debugLookShoalMarlinSize(), config.debugLookShoalMarlinLightest(), config.debugLookShoalMarlinThickness()))
+		{
+			main.shoalFish().retune(ItemID.RAW_MARLIN);
+		}
 	}
 
 	/**
@@ -650,6 +680,44 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		RiverSpotFish.INNER_LANE_SPEED = config.debugRiverInnerLaneSpeed() / 100.0;
 		RiverSpotFish.CIRCLE_CLEARANCE = config.debugRiverCircleClearance();
 		RiverSpotFish.SCATTER_RATE = 1.0 / (config.debugRiverScatterSeconds() * 50.0);
+		ShoalFish.SEPARATE = config.debugLookShoalSeparate() / 100.0;
+		ShoalFish.ALIGN = config.debugLookShoalAlign() / 100.0;
+		ShoalFish.COHERE = config.debugLookShoalCohere() / 100.0;
+		ShoalFish.SEEK = config.debugLookShoalSeek() / 100.0;
+		ShoalFish.FOLLOW = config.debugLookShoalFollow() / 100.0;
+		ShoalFish.SPACE = config.debugLookShoalSpace() / 10.0;
+		ShoalFish.VIEW = config.debugLookShoalView() / 10.0;
+		ShoalFish.RADIUS = config.debugLookShoalRadius();
+		ShoalFish.CRUISE = config.debugLookShoalCruise() / 10.0;
+		ShoalFish.SWELL = config.debugLookShoalSwell() / 100.0;
+		ShoalFish.SLOWEST = config.debugLookShoalSlowest() / 10.0;
+		ShoalFish.TURN = Math.toRadians(config.debugLookShoalTurn() / 50.0);
+		ShoalFish.ARC = config.debugLookShoalArc() / 10.0;
+		ShoalFish.LEAN = 170 * config.debugLookShoalLean() / 100.0;
+		ShoalFish.BEND = config.debugLookShoalBend() / 100.0;
+		ShoalFish.TAIL_WAG = config.debugLookShoalTailWag();
+		ShoalFish.WAG_TOP = config.debugLookShoalWagTop() / 10.0;
+		ShoalFish.WAG_FRAMES = config.debugLookShoalWagFrames();
+		ShoalFish.MODERATE_DEPTH = config.debugLookShoalModerate();
+		ShoalFish.DEEP_DEPTH = config.debugLookShoalDeep();
+		ShoalFish.AMOUNT = config.debugLookShoalAmount() / 100.0;
+		ShoalFish.FORCED = config.debugLookShoalForce().item;
+		ShoalFish.KRILL_COHERE = config.debugLookShoalKrillCohere() / 100.0;
+		ShoalFish.TRAVEL_SPOT = config.debugLookShoalTravelSpot() / 100.0;
+		ShoalFish.TAIL = config.debugLookShoalTail() / 100.0;
+		ShoalFish.TRAVEL_WHIM = config.debugLookShoalTravelWhim() / 100.0;
+		ShoalFish.ORBIT_SPREAD = config.debugLookShoalOrbitSpread() / 100.0;
+		ShoalFish.WHIM = config.debugLookShoalWhim() / 100.0;
+		ShoalFish.TRAVEL_SEPARATE = config.debugLookShoalTravelSeparate() / 100.0;
+		ShoalFish.TRAVEL_ALIGN = config.debugLookShoalTravelAlign() / 100.0;
+		ShoalFish.TRAVEL_COHERE = config.debugLookShoalTravelCohere() / 100.0;
+		ShoalFish.TRAVEL_SEEK = config.debugLookShoalTravelSeek() / 100.0;
+		ShoalFish.TRAVEL_RADIUS = config.debugLookShoalTravelRadius();
+		ShoalFish.ORBIT = config.debugLookShoalOrbit() / 100.0;
+		ShoalFish.ORBIT_RADIUS = config.debugLookShoalOrbitRadius();
+		ShoalFish.DEPTH_SPREAD = config.debugLookShoalDepthSpread();
+		ShoalFish.WANDER_DEPTH = config.debugLookShoalDepthDrift();
+		ShoalFish.STEER_EASE = config.debugLookShoalSteerEase() / 100.0;
 		RiverSpotFish.KARAMBWANJI_SCATTER_RATE = 1.0 / (config.debugLookKarambwanjiScatterSeconds() * 50.0);
 		RiverSpotFish.KARAMBWANJI_SPLIT_SHARE = config.debugLookKarambwanjiSplitShare() / 100.0;
 		RiverSpotFish.KARAMBWANJI_MERGE_WAIT = config.debugLookKarambwanjiMergeSeconds() * 50;

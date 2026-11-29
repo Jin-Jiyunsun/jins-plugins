@@ -46,8 +46,8 @@ class ShoalFish
 		ObjectID.SAILING_SHOAL_CLICKBOX_VIBRANT, new int[][]{
 			{ItemID.RAW_BLUEFIN, ItemID.RAW_MARLIN}, {50, 50}});
 	// Fish in a shoal, by its first kind (special shoals by theirs), scaled by AMOUNT (tuning spinner).
-	private static final Map<Integer, Integer> COUNTS = Map.of(FishModels.SHOAL_KRILL, 80, ItemID.RAW_HADDOCK, 64,
-		ItemID.RAW_YELLOWFIN, 52, ItemID.RAW_HALIBUT, 44, ItemID.RAW_BLUEFIN, 44, ItemID.RAW_MARLIN, 36);
+	private static final Map<Integer, Integer> COUNTS = Map.of(FishModels.SHOAL_KRILL, 120, ItemID.RAW_HADDOCK, 96,
+		ItemID.RAW_YELLOWFIN, 78, ItemID.RAW_HALIBUT, 66, ItemID.RAW_BLUEFIN, 66, ItemID.RAW_MARLIN, 54);
 	static double AMOUNT = 1;
 	// For the debug plugin: every shoal's fish this kind instead (0 for their own).
 	static int FORCED = 0;
@@ -60,7 +60,7 @@ class ShoalFish
 	static double ALIGN = 0.75;
 	static double COHERE = 0.6;
 	static double KRILL_COHERE = 2;
-	static double SEEK = 4;
+	static double SEEK = 7;
 	static double FOLLOW = 1;
 	static double SPACE = 1.2;
 	static double VIEW = 3;
@@ -75,23 +75,44 @@ class ShoalFish
 	static double TRAVEL_SEPARATE = 1.5;
 	static double TRAVEL_ALIGN = 1.5;
 	static double TRAVEL_COHERE = 0.3;
-	static double TRAVEL_SEEK = 1.5;
+	static double TRAVEL_SEEK = 2;
 	static int TRAVEL_RADIUS = 384;
 	// While the shoal swims, each fish heads for its own spot in a teardrop round it: a half circle SPOT of
 	// TRAVEL_RADIUS ahead and to the sides, narrowing to a point TAIL times as far behind (tuning spinner); as hard as
 	// TRAVEL_SPOT (tuning spinner), full once SPOT_NEAR (local units) from it. Spots drift this much (share) a client
 	// tick.
 	private static final double SPOT = 0.8;
-	static double TAIL = 2.5;
+	static double TAIL = 3.5;
 	static double TRAVEL_SPOT = 2;
 	private static final double SPOT_NEAR = 128;
+	// While the shoal swims, the pull back starts this far (local units) from a fish's spot (tuning spinner).
+	static double TRAVEL_LEASH = 128;
 	private static final double SPOT_DRIFT = 0.04;
-	// At a stop, streaming round the shoal: along a circle ORBIT_RADIUS (local units) out, each fish's own up to
-	// ORBIT_SPREAD further in or out and wobbling, all the same way, pulled back onto it the further off (tuning
-	// spinners).
+	// At a stop, streaming round the shoal along the stop's shape (below), sized by ORBIT_RADIUS (local units), each
+	// fish's own copy of it up to ORBIT_SPREAD bigger or smaller and wobbling, all the same way (tuning spinners).
 	static double ORBIT = 1;
 	static int ORBIT_RADIUS = 350;
 	static double ORBIT_SPREAD = 0.4;
+	// The shape streamed round, picked at random at each stop and turned any way: a circle, or these shares of the
+	// time a figure 8 or a 3:2 Lissajous loop, each this many times as wide as the circle (tuning spinners). Each fish
+	// steers for the spot ORBIT_LEAD (local units) on along the shape from the nearest point of it, found by looking
+	// ORBIT_LOOK steps of ORBIT_STEP (radians) back and twice that on.
+	static double FIGURE_EIGHT_SHARE = 0.5;
+	static double FIGURE_EIGHT_SIZE = 1;
+	static double LISSAJOUS_SHARE = 0.25;
+	static double LISSAJOUS_SIZE = 1;
+	private static final int CIRCLE = 0;
+	private static final int FIGURE_EIGHT = 1;
+	private static final int LISSAJOUS = 2;
+	// Fish hold a crossing shape (figure 8, Lissajous) this many times harder (tuning spinner), with this share of the
+	// usual spread and wander.
+	static double SHAPE_HOLD = 2;
+	private static final double SHAPE_CALM = 0.5;
+	private static final double ORBIT_LEAD = 128;
+	// While stopped, a new shape every this many client ticks too (0 for only on depth changes; tuning spinner).
+	static int SHAPE_EVERY = 0;
+	private static final int ORBIT_LOOK = 4;
+	private static final double ORBIT_STEP = 0.06;
 	// Each fish's own whim, a way to steer that wanders this much (radians) a client tick, and its weight at a stop
 	// and while the shoal swims (tuning spinners).
 	static double WHIM = 0.5;
@@ -138,10 +159,11 @@ class ShoalFish
 	private static final double BEND_FULL = 20;
 	static double TAIL_WAG = 25;
 	private static final int TAIL_MOST = 7;
-	// Tail wag: local units swum per beat, never faster than at WAG_TOP (local units per client tick), the speed at
-	// full swing, and WAG_FRAMES poses a beat for an old-school, stepped look (tuning spinners).
-	private static final double WAG_DISTANCE = 72;
-	static double WAG_TOP = 3.5;
+	// Tail wag: beats a second at SLOWEST, rising to WAG_FAST at WAG_TOP (local units per client tick) and no faster;
+	// the speed at full swing; and WAG_FRAMES poses a beat for an old-school, stepped look (tuning spinners).
+	static double WAG_SLOW = 2;
+	static double WAG_FAST = 4;
+	static double WAG_TOP = 8;
 	private static final double REFERENCE_SPEED = 3.2;
 	static int WAG_FRAMES = 8;
 
@@ -188,6 +210,18 @@ class ShoalFish
 		// (1 anticlockwise, -1 clockwise).
 		private double length = 64;
 		private final int way;
+		// At a stop: whether it was last tick, and the shape streamed round (CIRCLE, FIGURE_EIGHT or LISSAJOUS) and its
+		// turn (radians); a point on it, worked out by pathAt (local units from the middle).
+		private boolean stopped;
+		// Its ripples' depth animation last seen, and the client tick the shape was last picked.
+		private int depthAnimation = -1;
+		private int shapedAt;
+		private int shape;
+		private double shapeTurn;
+		private double pathX;
+		private double pathY;
+		// The gentle zone of the pull back this tick (local units from the middle).
+		private double free;
 
 		private Pack(WorldEntity entity, ThreadLocalRandom random)
 		{
@@ -226,6 +260,11 @@ class ShoalFish
 		// Its own spot round a swimming shoal, in the shoal's frame (ahead, left), as shares of TRAVEL_RADIUS.
 		private double spotAhead;
 		private double spotLeft;
+		// How far along the stop's shape it is (radians), and where it was last heading for there or at its spot, for the
+		// debug drawing (NaN if neither).
+		private double along;
+		private double aimX = Double.NaN;
+		private double aimY;
 		// Its neighbours, as last looked at: away from those too close, their ways and their middle, and how many.
 		private double awayX;
 		private double awayY;
@@ -622,6 +661,16 @@ class ShoalFish
 		NPC ripples = ripples(pack.entity.getWorldView());
 		boolean swimming = ripples == null || !atStop(ripples);
 		pack.moving += ((swimming ? 1 : 0) - pack.moving) * MOVING_EASE;
+		// A new shape to stream round on arriving at a stop, when its depth changes during one, and every SHAPE_EVERY.
+		int depthAnimation = ripples == null ? -1 : ripples.getAnimation();
+		boolean deepened = depthAnimation != pack.depthAnimation && pack.depthAnimation != -1 && depthAnimation != -1;
+		pack.depthAnimation = depthAnimation;
+		if (!swimming && (!pack.stopped || deepened || SHAPE_EVERY > 0 && cycle - pack.shapedAt >= SHAPE_EVERY))
+		{
+			pickShape(pack, random, pack.stopped);
+			pack.shapedAt = cycle;
+		}
+		pack.stopped = !swimming;
 		// Depth, only seen through 117 HD's water.
 		double wanted = seeThrough && ripples != null ? depth(ripples) : 0;
 		pack.depth += (wanted - pack.depth) * DEPTH_EASE;
@@ -640,6 +689,10 @@ class ShoalFish
 		double cohere = COHERE + (TRAVEL_COHERE - COHERE) * m;
 		double seekWeight = SEEK + (TRAVEL_SEEK - SEEK) * m;
 		double radius = RADIUS + (TRAVEL_RADIUS - RADIUS) * m;
+		// The gentle zone of the pull back at a stop, round the middle: reaching past the shape streamed round, so the
+		// pull doesn't drag fish off it.
+		double shapeReach = ORBIT_RADIUS * shapeSize(pack) * (1 + ORBIT_SPREAD) * 1.1;
+		pack.free = radius + Math.max(0, Math.max(ORBIT_RADIUS * 1.5, shapeReach) - radius) * Math.min(1, ORBIT);
 		for (Fish fish : pack.fish)
 		{
 			if (fish.changeTo >= 0 && cycle >= fish.changeAt)
@@ -651,35 +704,56 @@ class ShoalFish
 			double toX = pack.x - fish.x;
 			double toY = pack.y - fish.y;
 			double apart = Math.max(1, Math.hypot(toX, toY));
-			// At a stop the gentle zone reaches past the orbit, and while it swims past the teardrop's tail, so the pull
-			// back doesn't drag fish off them.
-			double free = radius
-				+ Math.max(0, ORBIT_RADIUS * 1.5 - radius) * (1 - pack.moving) * Math.min(1, ORBIT)
-				+ SPOT * TAIL * TRAVEL_RADIUS * pack.moving;
-			double seek = seekWeight * Math.min(SEEK_MOST, SEEK_LEAST + Math.max(0, apart - free) / radius);
-			// The way to steer: flocking, the shoal, and the shoal's way while it swims.
-			double steerX = toX / apart * seek + shoalWayX * FOLLOW * pack.moving;
-			double steerY = toY / apart * seek + shoalWayY * FOLLOW * pack.moving;
-			// While it swims, firmly towards the fish's own spot in the teardrop round it, so the school takes its shape.
+			// While it swims, the fish's own spot in the teardrop round it.
 			driftSpot(fish, random);
 			double spotX = pack.x + (fish.spotAhead * shoalWayX - fish.spotLeft * shoalWayY) * TRAVEL_RADIUS - fish.x;
 			double spotY = pack.y + (fish.spotAhead * shoalWayY + fish.spotLeft * shoalWayX) * TRAVEL_RADIUS - fish.y;
 			double fromSpot = Math.max(1, Math.hypot(spotX, spotY));
+			// The pull back: at a stop towards the middle, gently within the free zone; while it swims towards its spot,
+			// beyond TRAVEL_LEASH of it, so the leash has the teardrop's shape. Both harder the further out.
+			double home = seekWeight * (1 - pack.moving)
+				* Math.min(SEEK_MOST, SEEK_LEAST + Math.max(0, apart - pack.free) / radius);
+			double leash = seekWeight * pack.moving * Math.min(SEEK_MOST, Math.max(0, fromSpot - TRAVEL_LEASH) / radius);
+			// The way to steer: flocking, the shoal, and the shoal's way while it swims.
+			double steerX = toX / apart * home + spotX / fromSpot * leash + shoalWayX * FOLLOW * pack.moving;
+			double steerY = toY / apart * home + spotY / fromSpot * leash + shoalWayY * FOLLOW * pack.moving;
+			// While it swims, firmly towards its spot, so the school takes its shape.
 			double spot = TRAVEL_SPOT * pack.moving * Math.min(1, fromSpot / SPOT_NEAR);
+			if (pack.moving > 0.5)
+			{
+				fish.aimX = fish.x + spotX;
+				fish.aimY = fish.y + spotY;
+			}
 			steerX += spotX / fromSpot * spot;
 			steerY += spotY / fromSpot * spot;
-			// At a stop, streaming round the shoal: along its own circle, wobbling in and out, and back onto it.
-			double orbit = ORBIT * (1 - pack.moving);
+			// At a stop, streaming round the shoal: along its own copy of the stop's shape, wobbling bigger and smaller,
+			// towards a spot a little on from the nearest point of it.
+			// A crossing shape is held harder and more tightly, so it reads as one.
+			boolean crossing = pack.shape != CIRCLE;
+			double orbit = ORBIT * (1 - pack.moving) * (crossing ? SHAPE_HOLD : 1);
 			if (orbit > 0)
 			{
-				double circle = ORBIT_RADIUS * (1 + ORBIT_SPREAD * (0.6 * fish.orbit + 0.4 * wave(fish, 2, cycle)));
-				double off = Math.max(-1, Math.min(1, 2 * (apart - circle) / Math.max(1, circle)));
-				steerX += (-toY / apart * pack.way + toX / apart * off) * orbit;
-				steerY += (toX / apart * pack.way + toY / apart * off) * orbit;
+				double spread = ORBIT_SPREAD * (crossing ? SHAPE_CALM : 1);
+				double scale = 1 + spread * (0.6 * fish.orbit + 0.4 * wave(fish, 2, cycle));
+				fish.along = nearest(pack, fish, fish.along, scale, -ORBIT_LOOK, 2 * ORBIT_LOOK);
+				pathAt(pack, fish.along, scale);
+				double fromX = pack.pathX;
+				double fromY = pack.pathY;
+				pathAt(pack, fish.along + pack.way * ORBIT_STEP, scale);
+				double step = Math.max(1, Math.hypot(pack.pathX - fromX, pack.pathY - fromY));
+				pathAt(pack, fish.along + pack.way * ORBIT_STEP * ORBIT_LEAD / step, scale);
+				double aimX = pack.x + pack.pathX - fish.x;
+				double aimY = pack.y + pack.pathY - fish.y;
+				fish.aimX = pack.x + pack.pathX;
+				fish.aimY = pack.y + pack.pathY;
+				double aim = Math.max(1, Math.hypot(aimX, aimY));
+				steerX += aimX / aim * orbit;
+				steerY += aimY / aim * orbit;
 			}
 			// Its own whim, wandering.
 			fish.whim += random.nextDouble(-WHIM_TURN, WHIM_TURN);
-			double whim = WHIM + (TRAVEL_WHIM - WHIM) * pack.moving;
+			double whim = (WHIM + (TRAVEL_WHIM - WHIM) * pack.moving)
+				* (crossing ? 1 - (1 - SHAPE_CALM) * (1 - pack.moving) : 1);
 			steerX += Math.cos(fish.whim) * whim;
 			steerY += Math.sin(fish.whim) * whim;
 			if (fish.seen > 0)
@@ -715,14 +789,14 @@ class ShoalFish
 			fish.turning += (turned - fish.turning) * TURN_EASE;
 			double share = fish.turning / most;
 			share = Math.abs(share) < TURN_DEAD ? 0 : share - Math.signum(share) * TURN_DEAD;
-			// Speed: cruising at a stop; while the shoal swims, its speed, more with it ahead and less with it behind;
-			// faster still beyond radius.
+			// Speed: cruising at a stop; while the shoal swims, its speed, more with its spot ahead and less with it behind;
+			// faster still beyond the radius from the middle at a stop, or from its spot while it swims.
 			double cruise = CRUISE * fish.speed * (1 + SWELL * wave(fish, 0, cycle));
 			double ahead = (spotX * shoalWayX + spotY * shoalWayY) / radius;
 			double keep = shoalSpeed * (1 + AHEAD * Math.max(-1, Math.min(1, ahead))
 				+ TRAVEL_SWELL * SWELL * wave(fish, 0, cycle));
 			double want = cruise * (1 - pack.moving) + Math.max(keep, SLOWEST) * pack.moving
-				+ Math.max(0, apart - radius) * CATCH_UP;
+				+ Math.max(0, apart * (1 - pack.moving) + fromSpot * pack.moving - radius) * CATCH_UP;
 			want = Math.max(SLOWEST, Math.min(fastest, want));
 			fish.swim += (want - fish.swim) * SPEED_EASE;
 			fish.x += fish.swim * Math.cos(fish.facing);
@@ -734,12 +808,102 @@ class ShoalFish
 			fish.curve += (-BEND * BEND_FULL * share - fish.curve) * LEAN_EASE;
 			// The tail wags at its speed, capped, in stepped poses.
 			double effort = Math.min(WAG_TOP, fish.swim);
-			fish.wag = (fish.wag + 2 * Math.PI * effort / WAG_DISTANCE) % (2 * Math.PI);
+			double quick = Math.max(0, Math.min(1, (effort - SLOWEST) / Math.max(0.1, WAG_TOP - SLOWEST)));
+			double beats = WAG_SLOW + (WAG_FAST - WAG_SLOW) * quick;
+			fish.wag = (fish.wag + 2 * Math.PI * beats / 50) % (2 * Math.PI);
 			double pace = Math.min(1, Math.max(effort, SLOWEST) / REFERENCE_SPEED);
 			double pose = (Math.floor(fish.wag / (2 * Math.PI) * WAG_FRAMES) + 0.5) * 2 * Math.PI / WAG_FRAMES;
 			place(fish, water + pack.depth + WANDER_DEPTH * (1 + wave(fish, 1, cycle)) / 2);
 			lean(fish, fish.curve + TAIL_WAG * pace * Math.sin(pose));
 		}
+	}
+
+	/**
+	 * A shoal arriving at a stop picks the shape its fish stream round, turned any way, and each fish finds where it is
+	 * along it.
+	 */
+	private static void pickShape(Pack pack, ThreadLocalRandom random, boolean change)
+	{
+		// Changing mid stop, a different shape where the shares allow.
+		int was = pack.shape;
+		for (int tries = 0; tries < (change ? 8 : 1); tries++)
+		{
+			double roll = random.nextDouble();
+			pack.shape = roll < FIGURE_EIGHT_SHARE ? FIGURE_EIGHT
+				: roll < FIGURE_EIGHT_SHARE + LISSAJOUS_SHARE ? LISSAJOUS : CIRCLE;
+			if (pack.shape != was)
+			{
+				break;
+			}
+		}
+		pack.shapeTurn = random.nextDouble(2 * Math.PI);
+		int all = (int) Math.ceil(2 * Math.PI / ORBIT_STEP);
+		for (Fish fish : pack.fish)
+		{
+			fish.along = nearest(pack, fish, 0, 1, 0, all);
+		}
+	}
+
+	/**
+	 * How far along the stop's shape (scaled) the point nearest a fish is, looking from steps before a start to steps
+	 * after it, each ORBIT_STEP the shoal's way.
+	 */
+	private static double nearest(Pack pack, Fish fish, double start, double scale, int from, int to)
+	{
+		double best = start;
+		double bestSquared = Double.MAX_VALUE;
+		for (int k = from; k <= to; k++)
+		{
+			double along = start + pack.way * k * ORBIT_STEP;
+			pathAt(pack, along, scale);
+			double dx = pack.x + pack.pathX - fish.x;
+			double dy = pack.y + pack.pathY - fish.y;
+			double squared = dx * dx + dy * dy;
+			if (squared < bestSquared)
+			{
+				bestSquared = squared;
+				best = along;
+			}
+		}
+		return best % (2 * Math.PI);
+	}
+
+	/**
+	 * How wide the stop's shape is, of the circle.
+	 */
+	private static double shapeSize(Pack pack)
+	{
+		return pack.shape == FIGURE_EIGHT ? FIGURE_EIGHT_SIZE : pack.shape == LISSAJOUS ? LISSAJOUS_SIZE : 1;
+	}
+
+	/**
+	 * A point on the stop's shape, so far along (radians) and scaled, from the shoal's middle, into pathX and pathY: a
+	 * circle of ORBIT_RADIUS, a figure 8, or a 3:2 Lissajous loop, each shapeSize times as wide; turned by its turn.
+	 */
+	private static void pathAt(Pack pack, double along, double scale)
+	{
+		double half = ORBIT_RADIUS * shapeSize(pack) * scale;
+		double x;
+		double y;
+		if (pack.shape == FIGURE_EIGHT)
+		{
+			x = half * Math.cos(along);
+			y = half * Math.sin(along) * Math.cos(along);
+		}
+		else if (pack.shape == LISSAJOUS)
+		{
+			x = half * Math.sin(3 * along + Math.PI / 2);
+			y = half * Math.sin(2 * along);
+		}
+		else
+		{
+			x = half * Math.cos(along);
+			y = half * Math.sin(along);
+		}
+		double cos = Math.cos(pack.shapeTurn);
+		double sin = Math.sin(pack.shapeTurn);
+		pack.pathX = x * cos - y * sin;
+		pack.pathY = x * sin + y * cos;
 	}
 
 	/**
@@ -948,6 +1112,93 @@ class ShoalFish
 		{
 			pack.fish.forEach(fish -> fish.object.setActive(false));
 		}
+	}
+
+	/**
+	 * For the debug plugin's drawing: what each shoal and its fish are doing.
+	 */
+	interface Sketch
+	{
+		/**
+		 * A shoal: its middle and plane; where its pull back starts (a circle round the middle at a stop, the teardrop
+		 * grown by TRAVEL_LEASH while it swims); whether it's swimming; the stop's shape; and the teardrop of spots. All
+		 * as x, y pairs, local units.
+		 */
+		void shoal(double x, double y, int plane, double[] leash, boolean swimming, double[] shape, double[] drop);
+
+		/**
+		 * A fish: where it is, its facing (radians), and where it's heading for (NaN if nowhere).
+		 */
+		void fish(double x, double y, double facing, double aimX, double aimY);
+	}
+
+	/**
+	 * For the debug plugin: sketches every shoal and fish.
+	 */
+	void sketch(Sketch sketch)
+	{
+		WorldView top = client.getTopLevelWorldView();
+		if (top == null)
+		{
+			return;
+		}
+		for (Pack pack : packs.values())
+		{
+			double[] shape = new double[2 * 65];
+			for (int n = 0; n <= 64; n++)
+			{
+				pathAt(pack, 2 * Math.PI * n / 64, 1);
+				shape[2 * n] = pack.x + pack.pathX;
+				shape[2 * n + 1] = pack.y + pack.pathY;
+			}
+			double speed = Math.hypot(pack.vx, pack.vy);
+			double wayX = speed > 0.1 ? pack.vx / speed : 1;
+			double wayY = speed > 0.1 ? pack.vy / speed : 0;
+			double[] drop = drop(pack, wayX, wayY, 0);
+			double[] leash;
+			if (pack.stopped)
+			{
+				leash = new double[2 * 65];
+				for (int n = 0; n <= 64; n++)
+				{
+					leash[2 * n] = pack.x + pack.free * Math.cos(2 * Math.PI * n / 64);
+					leash[2 * n + 1] = pack.y + pack.free * Math.sin(2 * Math.PI * n / 64);
+				}
+			}
+			else
+			{
+				leash = drop(pack, wayX, wayY, TRAVEL_LEASH);
+			}
+			sketch.shoal(pack.x, pack.y, top.getPlane(), leash, !pack.stopped, shape, drop);
+			for (Fish fish : pack.fish)
+			{
+				sketch.fish(fish.x, fish.y, fish.facing, fish.aimX, fish.aimY);
+			}
+		}
+	}
+
+	/**
+	 * The teardrop of spots round a shoal heading (wayX, wayY), grown by so much (local units), as x, y pairs: its
+	 * front half circle from one side round to the other, then its tail's tip, then back to the start.
+	 */
+	private static double[] drop(Pack pack, double wayX, double wayY, double grown)
+	{
+		double front = SPOT * TRAVEL_RADIUS + grown;
+		double[] drop = new double[2 * 35];
+		for (int n = 0; n <= 32; n++)
+		{
+			double angle = Math.PI * n / 32;
+			double ahead = front * Math.sin(angle);
+			double left = -front * Math.cos(angle);
+			drop[2 * n] = pack.x + ahead * wayX - left * wayY;
+			drop[2 * n + 1] = pack.y + ahead * wayY + left * wayX;
+		}
+		double tail = SPOT * TAIL * TRAVEL_RADIUS + grown;
+		drop[66] = pack.x - tail * wayX;
+		drop[67] = pack.y - tail * wayY;
+		drop[68] = drop[0];
+		drop[69] = drop[1];
+		return drop;
 	}
 
 	/**

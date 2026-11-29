@@ -310,7 +310,7 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	)
 	default int debugLookShoalSeek()
 	{
-		return 400;
+		return 700;
 	}
 
 	@Range(min = 0, max = 1000)
@@ -477,13 +477,39 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	@ConfigItem(
 		keyName = "debugLookShoalWagTop",
 		name = "Wag top speed",
-		description = "Fastest a tail beats, as at this<br>speed, tenths of a local unit<br>a client tick",
+		description = "The speed at which tails reach<br>their fastest beat, tenths of a<br>local unit a client tick",
 		section = debugLookShoal,
 		position = 16
 	)
 	default int debugLookShoalWagTop()
 	{
-		return 35;
+		return 80;
+	}
+
+	@Range(min = 1, max = 100)
+	@ConfigItem(
+		keyName = "debugLookShoalWagSlow",
+		name = "Wag at slowest",
+		description = "Tail beats a second at the<br>slowest speed, tenths",
+		section = debugLookShoal,
+		position = 44
+	)
+	default int debugLookShoalWagSlow()
+	{
+		return 20;
+	}
+
+	@Range(min = 1, max = 100)
+	@ConfigItem(
+		keyName = "debugLookShoalWagFast",
+		name = "Wag at fastest",
+		description = "Tail beats a second at Wag top<br>speed and above, tenths",
+		section = debugLookShoal,
+		position = 45
+	)
+	default int debugLookShoalWagFast()
+	{
+		return 40;
 	}
 
 	@Range(min = 2, max = 32)
@@ -2228,7 +2254,7 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	)
 	default int debugLookShoalTravelSeek()
 	{
-		return 150;
+		return 200;
 	}
 
 	@Range(min = 32, max = 2048)
@@ -2297,7 +2323,7 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	)
 	default int debugLookShoalTail()
 	{
-		return 250;
+		return 350;
 	}
 
 	@Range(min = 0, max = 1000)
@@ -2328,12 +2354,109 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 		return 200;
 	}
 
+	@Range(min = 0, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalFigureEight",
+		name = "Figure 8 share",
+		description = "How often a stop's fish stream<br>in a figure 8 rather than a<br>circle (picked at each stop)",
+		section = debugLookShoal,
+		position = 40
+	)
+	default int debugLookShoalFigureEight()
+	{
+		return 50;
+	}
+
+	@Range(min = 10, max = 500)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalFigureEightSize",
+		name = "Figure 8 size",
+		description = "How wide a figure 8 is, of the<br>orbit circle",
+		section = debugLookShoal,
+		position = 41
+	)
+	default int debugLookShoalFigureEightSize()
+	{
+		return 100;
+	}
+
+	@Range(min = 0, max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalFigureEightHold",
+		name = "Shape hold",
+		description = "How much harder fish hold to a<br>figure 8 or Lissajous loop than<br>to a circle (with half the spread<br>and wander)",
+		section = debugLookShoal,
+		position = 42
+	)
+	default int debugLookShoalFigureEightHold()
+	{
+		return 200;
+	}
+
+	@Range(min = 0, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalLissajous",
+		name = "Lissajous share",
+		description = "How often a stop's fish stream<br>in a looping 3:2 Lissajous knot<br>(picked at each stop)",
+		section = debugLookShoal,
+		position = 46
+	)
+	default int debugLookShoalLissajous()
+	{
+		return 25;
+	}
+
+	@Range(min = 10, max = 500)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalLissajousSize",
+		name = "Lissajous size",
+		description = "How wide a Lissajous loop is,<br>of the orbit circle",
+		section = debugLookShoal,
+		position = 47
+	)
+	default int debugLookShoalLissajousSize()
+	{
+		return 100;
+	}
+
+	@Range(min = 0, max = 600)
+	@Units(Units.SECONDS)
+	@ConfigItem(
+		keyName = "debugLookShoalShapeEvery",
+		name = "New shape every",
+		description = "While stopped, also pick a new<br>shape this often (0: only when<br>the depth changes)",
+		section = debugLookShoal,
+		position = 48
+	)
+	default int debugLookShoalShapeEvery()
+	{
+		return 0;
+	}
+
+	@Range(min = 0, max = 2048)
+	@ConfigItem(
+		keyName = "debugLookShoalTravelLeash",
+		name = "Travel leash",
+		description = "While the shoal swims, how far a<br>fish strays from its spot before<br>it's pulled back, local units",
+		section = debugLookShoal,
+		position = 49
+	)
+	default int debugLookShoalTravelLeash()
+	{
+		return 128;
+	}
+
 	@ConfigItem(
 		keyName = "debugLookShoalForce",
 		name = "Every shoal's fish",
 		description = "Makes every shoal show this<br>kind of fish, for testing",
 		section = debugLookShoal,
-		position = 40
+		position = 43
 	)
 	default ShoalKind debugLookShoalForce()
 	{

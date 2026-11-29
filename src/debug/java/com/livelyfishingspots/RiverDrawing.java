@@ -17,6 +17,7 @@ import net.runelite.api.Perspective;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
 import net.runelite.api.RuneLiteObject;
+import net.runelite.api.WorldEntity;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
@@ -30,6 +31,8 @@ final class RiverDrawing
 {
 	private final Client client;
 	private final RiverSpotFish rivers;
+	// The Sailing shoals' fish, or null.
+	private ShoalFish shoals;
 	// Scratch for River.at.
 	private final double[] point = new double[5];
 	// The route being picked.
@@ -315,6 +318,8 @@ final class RiverDrawing
 	private static final double SCHOOL_PAD = 24;
 	// Debug: forks' picked tiles and paths, light blue.
 	private static final Color FORK_COLOUR = new Color(120, 200, 255);
+	// Length of a shoal fish's facing line, local units.
+	private static final double SHOAL_FISH_ARROW = 48;
 	private static final Color CURRENT_COLOUR = new Color(80, 220, 255);
 	// Debug: the room's hatching, teal lines going up to the right.
 	private static final TexturePaint HATCH = hatch();
@@ -507,6 +512,91 @@ final class RiverDrawing
 		marked = 0;
 	}
 
+	void setShoals(ShoalFish shoals)
+	{
+		this.shoals = shoals;
+	}
+
+	/**
+	 * Debug: the Sailing shoals. Path and room: the shoal's middle and where its pull back starts, cyan; the
+	 * stop's shape, green at a stop; the teardrop of spots, orange while it swims. Fish steering: each fish's facing,
+	 * white, and a line to where it's heading, yellow.
+	 */
+	private void drawShoals(Graphics2D graphics, WorldView view)
+	{
+		if (shoals == null || !drawPath && !drawFish)
+		{
+			return;
+		}
+		int[] height = new int[1];
+		shoals.sketch(new ShoalFish.Sketch()
+		{
+			@Override
+			public void shoal(double x, double y, int plane, double[] leash, boolean swimming, double[] shape, double[] drop)
+			{
+				height[0] = Perspective.getTileHeight(client, new LocalPoint((int) x, (int) y, view.getId()), plane);
+				if (!drawPath)
+				{
+					return;
+				}
+				graphics.setColor(Color.CYAN);
+				for (int n = 0; n + 1 < leash.length; n += 2)
+				{
+					markAt(leash[n], leash[n + 1], height[0]);
+				}
+				line(graphics, view);
+				markAt(x, y, height[0]);
+				project(view);
+				marked = 0;
+				if (screenX[0] != Integer.MIN_VALUE)
+				{
+					graphics.drawLine(screenX[0] - 6, screenY[0], screenX[0] + 6, screenY[0]);
+					graphics.drawLine(screenX[0], screenY[0] - 6, screenX[0], screenY[0] + 6);
+				}
+				graphics.setColor(swimming ? new Color(0, 160, 0, 90) : Color.GREEN);
+				for (int n = 0; n + 1 < shape.length; n += 2)
+				{
+					markAt(shape[n], shape[n + 1], height[0]);
+				}
+				line(graphics, view);
+				graphics.setColor(swimming ? Color.ORANGE : new Color(255, 160, 0, 90));
+				for (int n = 0; n + 1 < drop.length; n += 2)
+				{
+					markAt(drop[n], drop[n + 1], height[0]);
+				}
+				line(graphics, view);
+			}
+
+			@Override
+			public void fish(double x, double y, double facing, double aimX, double aimY)
+			{
+				if (!drawFish)
+				{
+					return;
+				}
+				markAt(x, y, height[0]);
+				markAt(x + Math.cos(facing) * SHOAL_FISH_ARROW, y + Math.sin(facing) * SHOAL_FISH_ARROW, height[0]);
+				if (!Double.isNaN(aimX))
+				{
+					markAt(aimX, aimY, height[0]);
+				}
+				project(view);
+				boolean seen = screenX[0] != Integer.MIN_VALUE;
+				if (seen && screenX[1] != Integer.MIN_VALUE)
+				{
+					graphics.setColor(Color.WHITE);
+					graphics.drawLine(screenX[0], screenY[0], screenX[1], screenY[1]);
+				}
+				if (seen && marked > 2 && screenX[2] != Integer.MIN_VALUE)
+				{
+					graphics.setColor(new Color(255, 230, 0, 110));
+					graphics.drawLine(screenX[0], screenY[0], screenX[2], screenY[2]);
+				}
+				marked = 0;
+			}
+		});
+	}
+
 	/**
 	 * Debug: ranges, banks, path and room, spots, fish steering, schools and picked points, each part shown by its
 	 * toggle.
@@ -520,6 +610,13 @@ final class RiverDrawing
 			return;
 		}
 		LocalPoint meAt = me.getLocalLocation();
+		// Aboard a boat the player's place is in the boat's own world view: the boat's in the world is wanted.
+		WorldView aboard = me.getWorldView();
+		if (aboard != null && aboard.getId() != view.getId())
+		{
+			WorldEntity boat = view.worldEntities().byIndex(aboard.getId());
+			meAt = boat == null ? null : boat.getLocalLocation();
+		}
 		if (drawRanges && meAt != null)
 		{
 			// The square rivers are mapped within round the player, as clip() cuts them: tile middles, so drawn half a
@@ -573,6 +670,7 @@ final class RiverDrawing
 				}
 			}
 		}
+		drawShoals(graphics, view);
 		int width = client.getCanvasWidth();
 		int height = client.getCanvasHeight();
 		for (Shoal shoal : rivers.shoals)

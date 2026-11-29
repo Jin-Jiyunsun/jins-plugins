@@ -161,6 +161,10 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 			rivers = now;
 			baker = now == null ? null : new RiverBaker(client, now, this::saveBaked);
 			drawing = now == null ? null : new RiverDrawing(client, now);
+			if (drawing != null)
+			{
+				drawing.setShoals(main.shoalFish());
+			}
 			riverDebugOverlay.setRivers(drawing, baker);
 			fishCountOverlay.setSources(main == null ? null : main.seaSpotFish(), now,
 				main == null ? null : main.fishModels());
@@ -702,6 +706,15 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		ShoalFish.DEEP_DEPTH = config.debugLookShoalDeep();
 		ShoalFish.AMOUNT = config.debugLookShoalAmount() / 100.0;
 		ShoalFish.FORCED = config.debugLookShoalForce().item;
+		ShoalFish.TRAVEL_LEASH = config.debugLookShoalTravelLeash();
+		ShoalFish.SHAPE_EVERY = config.debugLookShoalShapeEvery() * 50;
+		ShoalFish.WAG_SLOW = config.debugLookShoalWagSlow() / 10.0;
+		ShoalFish.WAG_FAST = config.debugLookShoalWagFast() / 10.0;
+		ShoalFish.SHAPE_HOLD = config.debugLookShoalFigureEightHold() / 100.0;
+		ShoalFish.LISSAJOUS_SHARE = config.debugLookShoalLissajous() / 100.0;
+		ShoalFish.LISSAJOUS_SIZE = config.debugLookShoalLissajousSize() / 100.0;
+		ShoalFish.FIGURE_EIGHT_SHARE = config.debugLookShoalFigureEight() / 100.0;
+		ShoalFish.FIGURE_EIGHT_SIZE = config.debugLookShoalFigureEightSize() / 100.0;
 		ShoalFish.KRILL_COHERE = config.debugLookShoalKrillCohere() / 100.0;
 		ShoalFish.TRAVEL_SPOT = config.debugLookShoalTravelSpot() / 100.0;
 		ShoalFish.TAIL = config.debugLookShoalTail() / 100.0;

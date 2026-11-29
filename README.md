@@ -25,7 +25,7 @@ swimming along the shore.
 - **Barbarian fishing**: at Otto's Grotto and Mount Quidamortem, leaping trout and salmon swim up
   the river and its waterfalls, and even **leap** and land with a splash!
 - **Shore fish**: at coastal and island fishing spots, the sea's fish swim around the shore and join the rings as
-  you fish.
+  you fish. Includes: Tuna, Sharks, Anglerfish, Karambwan and more!
 
 With 117 HD, since it has transparent water, fish swim deeper, and lobsters, shrimps and anchovies
 appear. Other renderers draw the water solid, so only fish at the surface are shown.

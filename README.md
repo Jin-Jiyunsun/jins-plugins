@@ -4,6 +4,7 @@ Outlines potions in your inventory when the stat they boost is low. The outline 
 
 - Set a threshold for each stat: Attack, Strength, Defence, Ranged and Magic by boost left, Prayer by points missing. All start off.
 - Each stat has its own colour, and each potion can have its own.
+- Potions that boost several stats, apart from Super combat, are only tagged once you give them a colour.
 - Show tags always, or only in combat.
 
 ## Disclaimer on AI & License

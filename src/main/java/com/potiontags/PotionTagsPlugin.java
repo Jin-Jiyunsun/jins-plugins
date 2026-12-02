@@ -219,9 +219,15 @@ public class PotionTagsPlugin extends Plugin
 			}
 
 			Color override = familyColors[family.ordinal()];
-			colors[family.ordinal()] = override != null
-				? override
-				: statColors[Integer.numberOfTrailingZeros(low)];
+			if (override != null)
+			{
+				colors[family.ordinal()] = override;
+			}
+			// Multi-stat pots are only tagged once given their own colour
+			else if (Integer.bitCount(family.stats) == 1)
+			{
+				colors[family.ordinal()] = statColors[Integer.numberOfTrailingZeros(low)];
+			}
 		}
 		tagColors = colors;
 		updateShowing();

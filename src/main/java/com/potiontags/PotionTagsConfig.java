@@ -176,7 +176,7 @@ public interface PotionTagsConfig extends Config
 	)
 	default Color attackColor()
 	{
-		return new Color(0x5255D3);
+		return new Color(0x4A51FF);
 	}
 
 	@ConfigItem(
@@ -188,7 +188,7 @@ public interface PotionTagsConfig extends Config
 	)
 	default Color strengthColor()
 	{
-		return new Color(0xD6D4D4);
+		return new Color(0xF4F4F4);
 	}
 
 	@ConfigItem(
@@ -200,7 +200,7 @@ public interface PotionTagsConfig extends Config
 	)
 	default Color defenceColor()
 	{
-		return new Color(0xD3B452);
+		return new Color(0xFFC000);
 	}
 
 	@ConfigItem(
@@ -212,7 +212,7 @@ public interface PotionTagsConfig extends Config
 	)
 	default Color rangedColor()
 	{
-		return new Color(0x52B0D3);
+		return new Color(0x7AD9FF);
 	}
 
 	@ConfigItem(
@@ -236,7 +236,7 @@ public interface PotionTagsConfig extends Config
 	)
 	default Color prayerColor()
 	{
-		return new Color(0x52D3A6);
+		return new Color(0x43FFBC);
 	}
 
 	@ConfigItem(
@@ -314,7 +314,7 @@ public interface PotionTagsConfig extends Config
 	@ConfigItem(
 		keyName = "combatPotionColour",
 		name = "Combat potion",
-		description = "Colour of Combat potion tags.<br>Unset uses the colour of the low stat.",
+		description = "Colour of Combat potion tags.<br>Unset means it isn't tagged.",
 		section = potionColoursSection,
 		position = 6
 	)
@@ -326,7 +326,7 @@ public interface PotionTagsConfig extends Config
 	@ConfigItem(
 		keyName = "zamorakBrewColour",
 		name = "Zamorak brew",
-		description = "Colour of Zamorak brew tags.<br>Unset uses the colour of the low stat.",
+		description = "Colour of Zamorak brew tags.<br>Unset means it isn't tagged.",
 		section = potionColoursSection,
 		position = 7
 	)
@@ -338,25 +338,25 @@ public interface PotionTagsConfig extends Config
 	@ConfigItem(
 		keyName = "superCombatColour",
 		name = "Super combat",
-		description = "Colour of Super combat tags.",
+		description = "Colour of Super combat tags.<br>Unset means it isn't tagged.",
 		section = potionColoursSection,
 		position = 8
 	)
 	default Color superCombatColor()
 	{
-		return new Color(0x3FBF1F);
+		return new Color(0x3CD018);
 	}
 
 	@ConfigItem(
 		keyName = "coxElderColour",
 		name = "CoX elder",
-		description = "Colour of CoX elder tags.",
+		description = "Colour of CoX elder tags.<br>Unset means it isn't tagged.",
 		section = potionColoursSection,
 		position = 9
 	)
 	default Color coxElderColor()
 	{
-		return new Color(0x3FBF1F);
+		return null;
 	}
 
 	@ConfigItem(
@@ -470,7 +470,7 @@ public interface PotionTagsConfig extends Config
 	@ConfigItem(
 		keyName = "nmzOverloadColour",
 		name = "NMZ overload",
-		description = "Colour of NMZ overload tags.<br>Unset uses the colour of the low stat.",
+		description = "Colour of NMZ overload tags.<br>Unset means it isn't tagged.",
 		section = potionColoursSection,
 		position = 19
 	)
@@ -482,7 +482,7 @@ public interface PotionTagsConfig extends Config
 	@ConfigItem(
 		keyName = "coxOverloadColour",
 		name = "CoX overload",
-		description = "Colour of CoX overload tags.<br>Unset uses the colour of the low stat.",
+		description = "Colour of CoX overload tags.<br>Unset means it isn't tagged.",
 		section = potionColoursSection,
 		position = 20
 	)
@@ -494,7 +494,7 @@ public interface PotionTagsConfig extends Config
 	@ConfigItem(
 		keyName = "smellingSaltsColour",
 		name = "Smelling salts",
-		description = "Colour of Smelling salts tags.<br>Unset uses the colour of the low stat.",
+		description = "Colour of Smelling salts tags.<br>Unset means it isn't tagged.",
 		section = potionColoursSection,
 		position = 21
 	)

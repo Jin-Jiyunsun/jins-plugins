@@ -1,2 +1,13 @@
-# Example
-An example greeter plugin
+# Potion Tags
+
+Outlines potions in your inventory when the stat they boost is low. The outline stays until you drink.
+
+- Set a threshold for each stat: Attack, Strength, Defence, Ranged and Magic by boost left, Prayer by points missing. All start off.
+- Each stat has its own colour, and each potion can have its own.
+- Show tags always, or only in combat.
+
+## Disclaimer on AI & License
+
+This plugin is developed with heavy AI assistance (Claude). Everything is tested in game by myself before shipping.
+
+BSD-2-Clause. See [LICENSE](LICENSE).

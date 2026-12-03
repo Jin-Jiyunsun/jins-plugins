@@ -39,7 +39,7 @@ final class FishModels
 
 	// Kinds whose models are reshaped by their look.
 	static final Set<Integer> RESHAPED = Set.of(ItemID.RAW_SWORDFISH, ItemID.TBWT_RAW_KARAMBWAN,
-		ItemID.RAW_SHARK);
+		ItemID.RAW_SHARK, ItemID.RAW_MARLIN);
 	// Wiggle frames made for swept arms, and waves along an arm.
 	static final int WIGGLE_FRAMES = 4;
 	private static final double WIGGLE_WAVES = 1.2;
@@ -61,7 +61,16 @@ final class FishModels
 	// Share of the length either side of a joint the bend eases over.
 	private static final double JOINT_EASE = 0.08;
 	// Kinds folded into a V at their joint, bending about the fold.
-	private static final Set<Integer> FOLDED = Set.of(ItemID.RAW_SHARK);
+	private static final Set<Integer> FOLDED = Set.of(ItemID.RAW_SHARK, ItemID.RAW_MARLIN);
+	// Sailing shoal kinds drawn arched, bent straight in turn: joint (percent along), bend (degrees), joint 2, bend 2,
+	// joint 3, bend 3.
+	static final Map<Integer, int[]> SHOAL_BENDS = new HashMap<>(Map.of(ItemID.RAW_MARLIN,
+		new int[]{62, 37, 48, 28, 34, 41}));
+	// And the tail fin's lower lobe swung back about the tail's root, then the fin squashed towards the centreline:
+	// root (percent along), swing (degrees), fin height (percent).
+	static final Map<Integer, int[]> SHOAL_LOBES = new HashMap<>(Map.of(ItemID.RAW_MARLIN, new int[]{64, 6, 86}));
+	// Where a Sailing shoal kind's tail bend (wag and turns) starts, percent of its length from the head; others 50.
+	static final Map<Integer, Integer> WAG_FROM = new HashMap<>(Map.of(ItemID.RAW_MARLIN, 35));
 
 	/**
 	 * How one kind looks and moves. Angles in degrees, distances in local units, shares in percent.
@@ -258,7 +267,7 @@ final class FishModels
 		Map.entry(ItemID.RAW_YELLOWFIN, shoalLook(-90, 45, 14, 20)),
 		Map.entry(ItemID.RAW_HALIBUT, shoalLook(0, 45, 12, 20)),
 		Map.entry(ItemID.RAW_BLUEFIN, shoalLook(-90, 55, 16, 30)),
-		Map.entry(ItemID.RAW_MARLIN, shoalLook(-90, 60, 16, 25)),
+		Map.entry(ItemID.RAW_MARLIN, shoalLook(ItemID.RAW_MARLIN, -90, -25, 60, 16, 25)),
 		Map.entry(ItemID.RAW_SHARK, new Look(new int[]{-90, 37, 67, 30, 29, 3, 45, -90, 0, 40, 60, 30, 3, 17, 2500,
 			10, 60, 0, 5, 85, 54, 98, 0, 40, 75, 0, 0, 0, 6, 0, 15, 81, 55, 80, 36, 200})));
 
@@ -457,10 +466,10 @@ final class FishModels
 	}
 
 	/**
-	 * Bends a model's rear half sideways, the tail tip turned by degrees, the head half left straight; its head is
-	 * towards (headX, headZ).
+	 * Bends a model sideways behind a point (share of its length from the head), the tail tip turned by degrees, the
+	 * head end left straight; its head is towards (headX, headZ).
 	 */
-	private static void bendTail(ModelData model, int degrees, double headX, double headZ)
+	private static void bendTail(ModelData model, int degrees, double headX, double headZ, double from)
 	{
 		int count = model.getVerticesCount();
 		float[] x = model.getVerticesX();
@@ -468,14 +477,15 @@ final class FishModels
 		boolean longX = spread(x, count) >= spread(z, count);
 		float[] length = longX ? x : z;
 		float[] across = longX ? z : x;
-		// Distance behind the middle grows towards the tail.
+		// Distance behind the start point grows towards the tail.
 		double back = (longX ? headX : headZ) < 0 ? 1 : -1;
-		double middle = (min(length, count) + max(length, count)) / 2.0;
-		double half = Math.max(1, spread(length, count) / 2.0);
-		double slope = Math.tan(Math.toRadians(degrees)) / (2 * half);
+		double whole = Math.max(1, spread(length, count));
+		double start = back > 0 ? min(length, count) + whole * from : max(length, count) - whole * from;
+		double span = Math.max(1, whole * (1 - from));
+		double slope = Math.tan(Math.toRadians(degrees)) / (2 * span);
 		for (int i = 0; i < count; i++)
 		{
-			double behind = Math.max(0, (length[i] - middle) * back);
+			double behind = Math.max(0, (length[i] - start) * back);
 			across[i] += (float) (behind * behind * slope);
 		}
 	}
@@ -761,6 +771,57 @@ final class FishModels
 			along[i] = (float) (at + a * Math.cos(turn) - b * Math.sin(turn));
 			across[i] = (float) (middle + a * Math.sin(turn) + b * Math.cos(turn));
 			thick[i] = (float) (thickMiddle + (thick[i] - thickMiddle) * size);
+		}
+	}
+
+	/**
+	 * Swings the points past a root (share of the length) and below the centreline there about the root by some
+	 * degrees in the model's flat plane, eased in from the centreline so the fin's base doesn't tear; then squashes
+	 * everything past the root towards the centreline to a height share, eased in just past the root.
+	 */
+	private static void tailFin(ModelData model, double root, int degrees, double height)
+	{
+		int count = model.getVerticesCount();
+		float[][] ways = bySpread(model);
+		float[] along = ways[0];
+		float[] across = ways[1];
+		float min = min(along, count);
+		double length = Math.max(1, max(along, count) - min);
+		double at = min + length * root;
+		double near = length * JOINT_EASE / 2;
+		float low = Float.MAX_VALUE;
+		float high = -Float.MAX_VALUE;
+		for (int i = 0; i < count; i++)
+		{
+			if (Math.abs(along[i] - at) <= near)
+			{
+				low = Math.min(low, across[i]);
+				high = Math.max(high, across[i]);
+			}
+		}
+		if (low > high)
+		{
+			return;
+		}
+		double middle = (low + high) / 2.0;
+		double depth = Math.max(1, middle - low);
+		for (int i = 0; i < count; i++)
+		{
+			if (along[i] < at - length * 0.01 || across[i] >= middle)
+			{
+				continue;
+			}
+			double turn = Math.toRadians(degrees) * Math.min(1, (middle - across[i]) / depth);
+			double a = along[i] - at;
+			double b = across[i] - middle;
+			along[i] = (float) (at + a * Math.cos(turn) - b * Math.sin(turn));
+			across[i] = (float) (middle + a * Math.sin(turn) + b * Math.cos(turn));
+		}
+		double ease = length * JOINT_EASE / 2;
+		for (int i = 0; i < count; i++)
+		{
+			double past = Math.max(0, Math.min(1, (along[i] - at) / ease));
+			across[i] = (float) (middle + (across[i] - middle) * (1 - past * (1 - height)));
 		}
 	}
 
@@ -1252,6 +1313,17 @@ final class FishModels
 			bendTail(model, look.joint2 / 100.0, look.bend2, FOLDED.contains(item),
 				look.tailSize / 100.0);
 		}
+		// A Sailing shoal kind's third bend; its first two are in its look.
+		int[] bends = SHOAL_BENDS.get(item);
+		if (reshaped && bends != null && bends[5] != 0)
+		{
+			bendTail(model, bends[4] / 100.0, bends[5], FOLDED.contains(item), 1);
+		}
+		int[] lobe = SHOAL_LOBES.get(item);
+		if (reshaped && lobe != null)
+		{
+			tailFin(model, lobe[0] / 100.0, lobe[1], lobe[2] / 100.0);
+		}
 		// Any kind may be stretched along its length.
 		if (look.stretch != 100)
 		{
@@ -1264,7 +1336,8 @@ final class FishModels
 			look.tipPivotUp * 100.0 / size, Math.sin(turn), -Math.cos(turn), KEEP_HEIGHT.contains(item));
 		if (SHOAL_KINDS.contains(item) && frame != 0)
 		{
-			bendTail(model, (frame < 8 ? frame : frame - 16) * tailStep(item), Math.sin(turn), -Math.cos(turn));
+			bendTail(model, (frame < 8 ? frame : frame - 16) * tailStep(item), Math.sin(turn), -Math.cos(turn),
+				WAG_FROM.getOrDefault(item, 50) / 100.0);
 		}
 		int scale = size * 128 / 100;
 		model.scale(scale, scale, scale);
@@ -1338,12 +1411,37 @@ final class FishModels
 	 */
 	private static Look shoalLook(int roll, int size, int sink, int lightest)
 	{
+		return shoalLook(0, roll, 0, size, sink, lightest);
+	}
+
+	/**
+	 * The same with its own tilt and, for a kind in SHOAL_BENDS, its first two bends.
+	 */
+	private static Look shoalLook(int item, int roll, int tilt, int size, int sink, int lightest)
+	{
 		int[] values = COD_VALUES.clone();
+		shoalBends(item, values);
+		values[1] = tilt;
 		values[0] = roll;
 		values[2] = size;
 		values[4] = sink;
 		values[15] = lightest;
 		return new Look(values);
+	}
+
+	/**
+	 * Sets a Sailing shoal kind's bends (SHOAL_BENDS) in its look's values, if it has any.
+	 */
+	private static void shoalBends(int item, int[] values)
+	{
+		int[] bends = SHOAL_BENDS.get(item);
+		if (bends != null)
+		{
+			values[20] = bends[0];
+			values[21] = bends[1];
+			values[33] = bends[2];
+			values[34] = bends[3];
+		}
 	}
 
 	/**
@@ -1359,9 +1457,11 @@ final class FishModels
 		values[4] = LOOKS.getOrDefault(item, ANGLERFISH).sink;
 		values[7] = turn;
 		values[15] = lightest;
+		shoalBends(item, values);
 		Look was = look(item);
 		boolean same = was.roll == roll && was.tilt == tilt && was.size == size && was.turn == turn
-			&& was.lightest == lightest && PRE_TURN.getOrDefault(item, 0) == preTurn
+			&& was.lightest == lightest && was.joint == values[20] && was.bend == values[21]
+			&& was.joint2 == values[33] && was.bend2 == values[34] && PRE_TURN.getOrDefault(item, 0) == preTurn
 			&& THICKNESS.getOrDefault(item, 100) == thickness;
 		if (same)
 		{

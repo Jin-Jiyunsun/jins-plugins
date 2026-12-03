@@ -23,9 +23,16 @@ import net.runelite.api.Client;
 import net.runelite.api.Menu;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
+import net.runelite.api.Model;
+import net.runelite.api.Perspective;
+import net.runelite.api.Player;
+import net.runelite.api.RuneLiteObject;
 import net.runelite.api.Tile;
+import net.runelite.api.WorldEntity;
 import net.runelite.api.WorldView;
+import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.events.ClientTick;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.gameval.ItemID;
@@ -109,6 +116,14 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 	// A river's route point, or a lake's spawn point, picked up to move, or null; and which.
 	private WorldPoint movingPoint;
 	private boolean movingSpawn;
+	// One still fish held above the player to tune a look: its kind (0 for none), height, facing (degrees), tail and
+	// lean steps.
+	private RuneLiteObject preview;
+	private int previewItem;
+	private int previewHeight;
+	private int previewFacing;
+	private int previewTail;
+	private int previewLean;
 
 	@Provides
 	LivelyFishingSpotsDebugConfig provideConfig(ConfigManager configManager)
@@ -123,6 +138,7 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 			.map(LivelyFishingSpotsPlugin.class::cast).findFirst().orElse(null);
 		debugPick = config.debugPick();
 		debugBake = config.debugRiverBake();
+		readPreview();
 		TickTimes.clear();
 		RiverSpotFish.probe = TickTimes.PROBE;
 		overlayManager.add(riverDebugOverlay);
@@ -145,6 +161,61 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		overlayManager.remove(riverDebugOverlay);
 		overlayManager.remove(fishCountOverlay);
 		rivers = null;
+		RuneLiteObject held = preview;
+		preview = null;
+		if (held != null)
+		{
+			clientThread.invoke(() -> held.setActive(false));
+		}
+	}
+
+	private void readPreview()
+	{
+		previewItem = config.debugPreviewFish().item;
+		previewHeight = config.debugPreviewHeight();
+		previewFacing = config.debugPreviewFacing();
+		previewTail = config.debugPreviewTail();
+		previewLean = config.debugPreviewLean();
+	}
+
+	/**
+	 * Holds the preview fish above the player (aboard a boat, above where the boat has them in the world), in the
+	 * look's current model.
+	 */
+	@Subscribe
+	public void onClientTick(ClientTick event)
+	{
+		WorldView top = client.getTopLevelWorldView();
+		Player me = client.getLocalPlayer();
+		boolean shown = previewItem != 0 && main != null && pluginManager.isPluginActive(main) && top != null
+			&& me != null;
+		LocalPoint at = shown ? me.getLocalLocation() : null;
+		WorldView aboard = shown ? me.getWorldView() : null;
+		if (at != null && aboard != null && aboard.getId() != top.getId())
+		{
+			WorldEntity boat = top.worldEntities().byIndex(aboard.getId());
+			at = boat == null ? null : boat.transformToMainWorld(at);
+		}
+		Model model = at == null ? null : main.fishModels().model(previewItem, FishModels.look(previewItem).size, 0,
+			previewLean, previewTail & 15);
+		if (model == null)
+		{
+			if (preview != null)
+			{
+				preview.setActive(false);
+			}
+			return;
+		}
+		if (preview == null)
+		{
+			preview = client.createRuneLiteObject();
+		}
+		LocalPoint place = new LocalPoint(at.getX(), at.getY(), top.getId());
+		preview.setModel(model);
+		preview.setLocation(place, top.getPlane());
+		preview.setZ(Perspective.getTileHeight(client, place, top.getPlane()) - previewHeight);
+		preview.setOrientation((previewFacing + FishModels.look(previewItem).turn) * 2048 / 360 & 2047);
+		preview.setActive(true);
 	}
 
 	/**
@@ -206,6 +277,11 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		if ("debugPick".equals(key))
 		{
 			debugPick = config.debugPick();
+			return;
+		}
+		if (key.startsWith("debugPreview"))
+		{
+			readPreview();
 			return;
 		}
 		boolean look = key.startsWith("debugLook");
@@ -592,7 +668,21 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		{
 			main.shoalFish().retune(ItemID.RAW_BLUEFIN);
 		}
-		if (main.fishModels().tuneShoal(ItemID.RAW_MARLIN, config.debugLookShoalMarlinPreTurn(), config.debugLookShoalMarlinRoll(), config.debugLookShoalMarlinTilt(), config.debugLookShoalMarlinTurn(), config.debugLookShoalMarlinSize(), config.debugLookShoalMarlinLightest(), config.debugLookShoalMarlinThickness()))
+		// The third bend, the lobe and where the wag starts aren't in the look, so a change to them alone remakes the
+		// models here.
+		int[] marlinBends = {config.debugLookShoalMarlinJoint(), config.debugLookShoalMarlinBend(), config.debugLookShoalMarlinJoint2(), config.debugLookShoalMarlinBend2(), config.debugLookShoalMarlinJoint3(), config.debugLookShoalMarlinBend3()};
+		int[] marlinWas = FishModels.SHOAL_BENDS.put(ItemID.RAW_MARLIN, marlinBends);
+		int[] marlinLobe = {config.debugLookShoalMarlinLobeRoot(), config.debugLookShoalMarlinLobeSwing(), config.debugLookShoalMarlinFinHeight()};
+		int[] lobeWas = FishModels.SHOAL_LOBES.put(ItemID.RAW_MARLIN, marlinLobe);
+		boolean reshapeChanged = marlinWas == null || marlinWas[4] != marlinBends[4] || marlinWas[5] != marlinBends[5]
+			|| lobeWas == null || !Arrays.equals(lobeWas, marlinLobe);
+		Integer wagWas = FishModels.WAG_FROM.put(ItemID.RAW_MARLIN, config.debugLookShoalMarlinWagFrom());
+		reshapeChanged |= wagWas == null || wagWas != config.debugLookShoalMarlinWagFrom();
+		if (reshapeChanged)
+		{
+			main.fishModels().remake(ItemID.RAW_MARLIN);
+		}
+		if (main.fishModels().tuneShoal(ItemID.RAW_MARLIN, config.debugLookShoalMarlinPreTurn(), config.debugLookShoalMarlinRoll(), config.debugLookShoalMarlinTilt(), config.debugLookShoalMarlinTurn(), config.debugLookShoalMarlinSize(), config.debugLookShoalMarlinLightest(), config.debugLookShoalMarlinThickness()) || reshapeChanged)
 		{
 			main.shoalFish().retune(ItemID.RAW_MARLIN);
 		}
@@ -710,6 +800,7 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		ShoalFish.SHAPE_EVERY = config.debugLookShoalShapeEvery() * 50;
 		ShoalFish.WAG_SLOW = config.debugLookShoalWagSlow() / 10.0;
 		ShoalFish.WAG_FAST = config.debugLookShoalWagFast() / 10.0;
+		ShoalFish.MARLIN_WAG_FAST = config.debugLookShoalMarlinWagFast() / 100.0;
 		ShoalFish.SHAPE_HOLD = config.debugLookShoalFigureEightHold() / 100.0;
 		ShoalFish.LISSAJOUS_SHARE = config.debugLookShoalLissajous() / 100.0;
 		ShoalFish.LISSAJOUS_SIZE = config.debugLookShoalLissajousSize() / 100.0;

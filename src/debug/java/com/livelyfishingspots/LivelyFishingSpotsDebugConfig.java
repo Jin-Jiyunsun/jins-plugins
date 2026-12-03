@@ -1114,7 +1114,7 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	)
 	default int debugLookShoalMarlinTilt()
 	{
-		return 0;
+		return -25;
 	}
 
 	@Range(min = -180, max = 180)
@@ -1169,6 +1169,156 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	default int debugLookShoalMarlinThickness()
 	{
 		return 70;
+	}
+
+	@Range(min = 0, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinJoint",
+		name = "Joint",
+		description = "Where the body bends straight,<br>of its length",
+		section = debugLookShoalMarlinLook,
+		position = 7
+	)
+	default int debugLookShoalMarlinJoint()
+	{
+		return 62;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinBend",
+		name = "Bend",
+		description = "How far it bends there,<br>degrees",
+		section = debugLookShoalMarlinLook,
+		position = 8
+	)
+	default int debugLookShoalMarlinBend()
+	{
+		return 37;
+	}
+
+	@Range(min = 0, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinJoint2",
+		name = "Joint 2",
+		description = "Where it bends a second time,<br>of its length",
+		section = debugLookShoalMarlinLook,
+		position = 9
+	)
+	default int debugLookShoalMarlinJoint2()
+	{
+		return 48;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinBend2",
+		name = "Bend 2",
+		description = "How far it bends there,<br>degrees",
+		section = debugLookShoalMarlinLook,
+		position = 10
+	)
+	default int debugLookShoalMarlinBend2()
+	{
+		return 28;
+	}
+
+	@Range(min = 0, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinJoint3",
+		name = "Joint 3",
+		description = "Where it bends a third time,<br>of its length",
+		section = debugLookShoalMarlinLook,
+		position = 11
+	)
+	default int debugLookShoalMarlinJoint3()
+	{
+		return 34;
+	}
+
+	@Range(min = -180, max = 180)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinBend3",
+		name = "Bend 3",
+		description = "How far it bends there,<br>degrees",
+		section = debugLookShoalMarlinLook,
+		position = 12
+	)
+	default int debugLookShoalMarlinBend3()
+	{
+		return 41;
+	}
+
+	@Range(min = 0, max = 100)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinLobeRoot",
+		name = "Lobe root",
+		description = "Where the tail fin's lower lobe<br>swings from, of its length",
+		section = debugLookShoalMarlinLook,
+		position = 13
+	)
+	default int debugLookShoalMarlinLobeRoot()
+	{
+		return 64;
+	}
+
+	@Range(min = -90, max = 90)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinLobeSwing",
+		name = "Lobe swing",
+		description = "How far the tail fin's lower lobe<br>swings back, degrees",
+		section = debugLookShoalMarlinLook,
+		position = 14
+	)
+	default int debugLookShoalMarlinLobeSwing()
+	{
+		return 6;
+	}
+
+	@Range(min = 10, max = 150)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinFinHeight",
+		name = "Fin height",
+		description = "How tall the tail fin is, of<br>its model's, squashed towards<br>the body's line",
+		section = debugLookShoalMarlinLook,
+		position = 15
+	)
+	default int debugLookShoalMarlinFinHeight()
+	{
+		return 86;
+	}
+
+	@Range(min = 0, max = 90)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinWagFrom",
+		name = "Wag from",
+		description = "Where its tail starts to bend<br>(wag and turns), of its length<br>from the head",
+		section = debugLookShoalMarlinLook,
+		position = 16
+	)
+	default int debugLookShoalMarlinWagFrom()
+	{
+		return 35;
+	}
+
+	@Range(min = 25, max = 150)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookShoalMarlinWagFast",
+		name = "Wag at fastest",
+		description = "How fast it wags at top speed,<br>of the other shoal fish's",
+		section = debugLookShoalMarlinLook,
+		position = 17
+	)
+	default int debugLookShoalMarlinWagFast()
+	{
+		return 85;
 	}
 
 	@ConfigSection(
@@ -2449,6 +2599,70 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	default int debugLookShoalTravelLeash()
 	{
 		return 128;
+	}
+
+	@ConfigItem(
+		keyName = "debugPreviewFish",
+		name = "Preview fish",
+		description = "Holds one still fish of this kind<br>above you, to tune its look<br>(Own shows none)",
+		section = debugLookShoal,
+		position = 50
+	)
+	default ShoalKind debugPreviewFish()
+	{
+		return ShoalKind.OWN;
+	}
+
+	@Range(min = 0, max = 1500)
+	@ConfigItem(
+		keyName = "debugPreviewHeight",
+		name = "Preview height",
+		description = "How high above you the<br>preview fish hangs",
+		section = debugLookShoal,
+		position = 51
+	)
+	default int debugPreviewHeight()
+	{
+		return 250;
+	}
+
+	@Range(min = 0, max = 359)
+	@ConfigItem(
+		keyName = "debugPreviewFacing",
+		name = "Preview facing",
+		description = "Which way the preview fish<br>faces, degrees",
+		section = debugLookShoal,
+		position = 52
+	)
+	default int debugPreviewFacing()
+	{
+		return 0;
+	}
+
+	@Range(min = -7, max = 7)
+	@ConfigItem(
+		keyName = "debugPreviewTail",
+		name = "Preview tail",
+		description = "The preview fish's tail bend,<br>in tail steps (giant krill<br>10 degrees, others 5)",
+		section = debugLookShoal,
+		position = 53
+	)
+	default int debugPreviewTail()
+	{
+		return 0;
+	}
+
+	@Range(min = -2, max = 2)
+	@ConfigItem(
+		keyName = "debugPreviewLean",
+		name = "Preview lean",
+		description = "The preview fish's lean, in<br>10-degree steps (giant krill<br>never lean)",
+		section = debugLookShoal,
+		position = 54
+	)
+	default int debugPreviewLean()
+	{
+		return 0;
 	}
 
 	@ConfigItem(

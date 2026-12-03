@@ -163,6 +163,8 @@ class ShoalFish
 	// the speed at full swing; and WAG_FRAMES poses a beat for an old-school, stepped look (tuning spinners).
 	static double WAG_SLOW = 2;
 	static double WAG_FAST = 4;
+	// Marlin wag at most this share of WAG_FAST (tuning spinner).
+	static double MARLIN_WAG_FAST = 0.85;
 	static double WAG_TOP = 8;
 	private static final double REFERENCE_SPEED = 3.2;
 	static int WAG_FRAMES = 8;
@@ -810,7 +812,8 @@ class ShoalFish
 			// The tail wags at its speed, capped, in stepped poses.
 			double effort = Math.min(WAG_TOP, fish.swim);
 			double quick = Math.max(0, Math.min(1, (effort - SLOWEST) / Math.max(0.1, WAG_TOP - SLOWEST)));
-			double beats = WAG_SLOW + (WAG_FAST - WAG_SLOW) * quick;
+			double fast = fish.item == ItemID.RAW_MARLIN ? WAG_FAST * MARLIN_WAG_FAST : WAG_FAST;
+			double beats = WAG_SLOW + (fast - WAG_SLOW) * quick;
 			fish.wag = (fish.wag + 2 * Math.PI * beats / 50) % (2 * Math.PI);
 			double pace = Math.min(1, Math.max(effort, SLOWEST) / REFERENCE_SPEED);
 			double pose = (Math.floor(fish.wag / (2 * Math.PI) * WAG_FRAMES) + 0.5) * 2 * Math.PI / WAG_FRAMES;

@@ -26,7 +26,7 @@ swimming along the shore.
 - **Barbarian fishing**: at Otto's Grotto and Mount Quidamortem, leaping trout and salmon swim up
   the river and its waterfalls, and even **leap** and land with a splash!
 - **Shore fish**: at coastal and island fishing spots, the sea's fish swim around the shore and join the rings as
-  you fish.
+  you fish. Includes: Tuna, Sharks, Anglerfish, Karambwan and more!
 - **Sailing shoals**: each trawling shoal has a school of its own fish (giant krill, haddock, yellowfin,
   halibut, bluefin or marlin, and a mix in the special shoals), streaming round it at its stops and
   following it as it swims, at its depth.

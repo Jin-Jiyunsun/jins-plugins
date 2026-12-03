@@ -14,6 +14,7 @@ interface Probe
 	String STARTING = "Starting rivers (game tick)";
 	String MODELS = "Making models";
 	String SEA = "Sea fish";
+	String SHOALS = "Shoal fish";
 	String RIVERS = "River fish, all";
 	String MAPPING = "  mapping, rings";
 	String FILLING = "  filling gaps";

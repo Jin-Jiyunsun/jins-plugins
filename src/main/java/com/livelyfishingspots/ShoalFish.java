@@ -113,6 +113,13 @@ class ShoalFish
 	static int SHAPE_EVERY = 0;
 	private static final int ORBIT_LOOK = 4;
 	private static final double ORBIT_STEP = 0.06;
+	// One, two and three ORBIT_STEPs' cos and sin, for stepping along a shape without trig at each point.
+	private static final double STEP_COS = Math.cos(ORBIT_STEP);
+	private static final double STEP_SIN = Math.sin(ORBIT_STEP);
+	private static final double STEP2_COS = Math.cos(2 * ORBIT_STEP);
+	private static final double STEP2_SIN = Math.sin(2 * ORBIT_STEP);
+	private static final double STEP3_COS = Math.cos(3 * ORBIT_STEP);
+	private static final double STEP3_SIN = Math.sin(3 * ORBIT_STEP);
 	// Each fish's own whim, a way to steer that wanders this much (radians) a client tick, and its weight at a stop
 	// and while the shoal swims (tuning spinners).
 	static double WHIM = 0.5;
@@ -213,13 +220,14 @@ class ShoalFish
 		private double length = 64;
 		private final int way;
 		// At a stop: whether it was last tick, and the shape streamed round (CIRCLE, FIGURE_EIGHT or LISSAJOUS) and its
-		// turn (radians); a point on it, worked out by pathAt (local units from the middle).
+		// turn's cos and sin; a point on it, worked out by pathAt (local units from the middle).
 		private boolean stopped;
 		// Its ripples' depth animation last seen, and the client tick the shape was last picked.
 		private int depthAnimation = -1;
 		private int shapedAt;
 		private int shape;
-		private double shapeTurn;
+		private double shapeCos = 1;
+		private double shapeSin;
 		private double pathX;
 		private double pathY;
 		// The gentle zone of the pull back this tick (local units from the middle).
@@ -275,6 +283,9 @@ class ShoalFish
 		private double middleX;
 		private double middleY;
 		private int seen;
+		// Its heading's cos and sin when its neighbours were last looked at.
+		private double headCos;
+		private double headSin;
 		// Body length and height (local units), lean and curve now (degrees) and the model's leaning and tail steps
 		// shown.
 		private double length;
@@ -364,8 +375,12 @@ class ShoalFish
 	 */
 	void objectSpawned(GameObject object)
 	{
+		if (!isClickbox(object.getId()))
+		{
+			return;
+		}
 		WorldView view = object.getWorldView();
-		if (view != null && isClickbox(object.getId()))
+		if (view != null)
 		{
 			clickboxes.put(view.getId(), object.getId());
 		}
@@ -643,7 +658,7 @@ class ShoalFish
 		// counts as no more than a shoal's top speed.
 		double mx = at.getX() - pack.x;
 		double my = at.getY() - pack.y;
-		double moved = Math.hypot(mx, my);
+		double moved = hypot(mx, my);
 		if (moved > JUMP)
 		{
 			shift(pack, mx, my);
@@ -659,7 +674,7 @@ class ShoalFish
 		pack.y = at.getY();
 		pack.vx += (mx - pack.vx) * VELOCITY_EASE;
 		pack.vy += (my - pack.vy) * VELOCITY_EASE;
-		double shoalSpeed = Math.hypot(pack.vx, pack.vy);
+		double shoalSpeed = hypot(pack.vx, pack.vy);
 		// At a stop while its ripples show the stop bar.
 		NPC ripples = ripples(pack.entity.getWorldView());
 		boolean swimming = ripples == null || !atStop(ripples);
@@ -706,12 +721,12 @@ class ShoalFish
 			// Back towards the shoal, gently within the radius and harder the further out.
 			double toX = pack.x - fish.x;
 			double toY = pack.y - fish.y;
-			double apart = Math.max(1, Math.hypot(toX, toY));
+			double apart = Math.max(1, hypot(toX, toY));
 			// While it swims, the fish's own spot in the teardrop round it.
 			driftSpot(fish, random);
 			double spotX = pack.x + (fish.spotAhead * shoalWayX - fish.spotLeft * shoalWayY) * TRAVEL_RADIUS - fish.x;
 			double spotY = pack.y + (fish.spotAhead * shoalWayY + fish.spotLeft * shoalWayX) * TRAVEL_RADIUS - fish.y;
-			double fromSpot = Math.max(1, Math.hypot(spotX, spotY));
+			double fromSpot = Math.max(1, hypot(spotX, spotY));
 			// The pull back: at a stop towards the middle, gently within the free zone; while it swims towards its spot,
 			// beyond TRAVEL_LEASH of it, so the leash has the teardrop's shape. Both harder the further out.
 			double home = seekWeight * (1 - pack.moving)
@@ -743,13 +758,13 @@ class ShoalFish
 				double fromX = pack.pathX;
 				double fromY = pack.pathY;
 				pathAt(pack, fish.along + pack.way * ORBIT_STEP, scale);
-				double step = Math.max(1, Math.hypot(pack.pathX - fromX, pack.pathY - fromY));
+				double step = Math.max(1, hypot(pack.pathX - fromX, pack.pathY - fromY));
 				pathAt(pack, fish.along + pack.way * ORBIT_STEP * ORBIT_LEAD / step, scale);
 				double aimX = pack.x + pack.pathX - fish.x;
 				double aimY = pack.y + pack.pathY - fish.y;
 				fish.aimX = pack.x + pack.pathX;
 				fish.aimY = pack.y + pack.pathY;
-				double aim = Math.max(1, Math.hypot(aimX, aimY));
+				double aim = Math.max(1, hypot(aimX, aimY));
 				steerX += aimX / aim * orbit;
 				steerY += aimY / aim * orbit;
 			}
@@ -763,18 +778,21 @@ class ShoalFish
 			{
 				// Krill keep together more.
 				double together = cohere * (fish.item == FishModels.SHOAL_KRILL ? KRILL_COHERE : 1);
-				// Pushed apart the harder the more crowded.
-				double crowded = Math.min(SEPARATE_MOST, Math.hypot(fish.awayX, fish.awayY));
-				steerX += unit(fish.awayX, fish.awayY, true) * separate * crowded
-					+ unit(fish.wayX, fish.wayY, true) * align
-					+ unit(fish.middleX - fish.x, fish.middleY - fish.y, true) * together;
-				steerY += unit(fish.awayX, fish.awayY, false) * separate * crowded
-					+ unit(fish.wayX, fish.wayY, false) * align
-					+ unit(fish.middleX - fish.x, fish.middleY - fish.y, false) * together;
+				// Pushed apart the harder the more crowded; each way made a unit long first (none if it has none).
+				double awayLength = hypot(fish.awayX, fish.awayY);
+				double away = awayLength < 1e-9 ? 0 : separate * Math.min(SEPARATE_MOST, awayLength) / awayLength;
+				double wayLength = hypot(fish.wayX, fish.wayY);
+				double alongside = wayLength < 1e-9 ? 0 : align / wayLength;
+				double inX = fish.middleX - fish.x;
+				double inY = fish.middleY - fish.y;
+				double inLength = hypot(inX, inY);
+				double inward = inLength < 1e-9 ? 0 : together / inLength;
+				steerX += fish.awayX * away + fish.wayX * alongside + inX * inward;
+				steerY += fish.awayY * away + fish.wayY * alongside + inY * inward;
 			}
 			// The way it wants to go eases to that, so it holds a course; it turns that way, only so fast, and no tighter
 			// than its body allows.
-			double steer = Math.hypot(steerX, steerY);
+			double steer = hypot(steerX, steerY);
 			if (steer > 0.01)
 			{
 				fish.wantX += (steerX / steer - fish.wantX) * STEER_EASE;
@@ -782,7 +800,7 @@ class ShoalFish
 			}
 			double most = turning(fish, fish.swim);
 			double turned = 0;
-			if (Math.hypot(fish.wantX, fish.wantY) > 0.01)
+			if (hypot(fish.wantX, fish.wantY) > 0.01)
 			{
 				double turn = Math.IEEEremainder(Math.atan2(fish.wantY, fish.wantX) - fish.facing, 2 * Math.PI);
 				turned = Math.max(-most, Math.min(most, turn));
@@ -794,10 +812,10 @@ class ShoalFish
 			share = Math.abs(share) < TURN_DEAD ? 0 : share - Math.signum(share) * TURN_DEAD;
 			// Speed: cruising at a stop; while the shoal swims, its speed, more with its spot ahead and less with it behind;
 			// faster still beyond the radius from the middle at a stop, or from its spot while it swims.
-			double cruise = CRUISE * fish.speed * (1 + SWELL * wave(fish, 0, cycle));
+			double swell = SWELL * wave(fish, 0, cycle);
+			double cruise = CRUISE * fish.speed * (1 + swell);
 			double ahead = (spotX * shoalWayX + spotY * shoalWayY) / radius;
-			double keep = shoalSpeed * (1 + AHEAD * Math.max(-1, Math.min(1, ahead))
-				+ TRAVEL_SWELL * SWELL * wave(fish, 0, cycle));
+			double keep = shoalSpeed * (1 + AHEAD * Math.max(-1, Math.min(1, ahead)) + TRAVEL_SWELL * swell);
 			double want = cruise * (1 - pack.moving) + Math.max(keep, SLOWEST) * pack.moving
 				+ Math.max(0, apart * (1 - pack.moving) + fromSpot * pack.moving - radius) * CATCH_UP;
 			want = Math.max(SLOWEST, Math.min(fastest, want));
@@ -840,7 +858,9 @@ class ShoalFish
 				break;
 			}
 		}
-		pack.shapeTurn = random.nextDouble(2 * Math.PI);
+		double turn = random.nextDouble(2 * Math.PI);
+		pack.shapeCos = Math.cos(turn);
+		pack.shapeSin = Math.sin(turn);
 		int all = (int) Math.ceil(2 * Math.PI / ORBIT_STEP);
 		for (Fish fish : pack.fish)
 		{
@@ -854,19 +874,39 @@ class ShoalFish
 	 */
 	private static double nearest(Pack pack, Fish fish, double start, double scale, int from, int to)
 	{
+		double half = ORBIT_RADIUS * shapeSize(pack) * scale;
+		double first = start + pack.way * from * ORBIT_STEP;
+		// The angle, twice it and three times it as cos and sin, each step turned on by the step's (the shoal's way).
+		double cos1 = Math.cos(first);
+		double sin1 = Math.sin(first);
+		double cos2 = pack.shape == LISSAJOUS ? Math.cos(2 * first) : 0;
+		double sin2 = pack.shape == LISSAJOUS ? Math.sin(2 * first) : 0;
+		double cos3 = pack.shape == LISSAJOUS ? Math.cos(3 * first) : 0;
+		double sin3 = pack.shape == LISSAJOUS ? Math.sin(3 * first) : 0;
 		double best = start;
 		double bestSquared = Double.MAX_VALUE;
 		for (int k = from; k <= to; k++)
 		{
-			double along = start + pack.way * k * ORBIT_STEP;
-			pathAt(pack, along, scale);
+			shapePoint(pack, half, cos1, sin1, sin2, cos3);
 			double dx = pack.x + pack.pathX - fish.x;
 			double dy = pack.y + pack.pathY - fish.y;
 			double squared = dx * dx + dy * dy;
 			if (squared < bestSquared)
 			{
 				bestSquared = squared;
-				best = along;
+				best = start + pack.way * k * ORBIT_STEP;
+			}
+			double next = cos1 * STEP_COS - pack.way * sin1 * STEP_SIN;
+			sin1 = sin1 * STEP_COS + pack.way * cos1 * STEP_SIN;
+			cos1 = next;
+			if (pack.shape == LISSAJOUS)
+			{
+				next = cos2 * STEP2_COS - pack.way * sin2 * STEP2_SIN;
+				sin2 = sin2 * STEP2_COS + pack.way * cos2 * STEP2_SIN;
+				cos2 = next;
+				next = cos3 * STEP3_COS - pack.way * sin3 * STEP3_SIN;
+				sin3 = sin3 * STEP3_COS + pack.way * cos3 * STEP3_SIN;
+				cos3 = next;
 			}
 		}
 		return best % (2 * Math.PI);
@@ -887,27 +927,41 @@ class ShoalFish
 	private static void pathAt(Pack pack, double along, double scale)
 	{
 		double half = ORBIT_RADIUS * shapeSize(pack) * scale;
+		if (pack.shape == LISSAJOUS)
+		{
+			shapePoint(pack, half, 0, 0, Math.sin(2 * along), Math.cos(3 * along));
+		}
+		else
+		{
+			shapePoint(pack, half, Math.cos(along), Math.sin(along), 0, 0);
+		}
+	}
+
+	/**
+	 * The stop's shape's point, half its width, from its angle's cos and sin (circle, figure 8), or twice the angle's
+	 * sin and three times its cos (3:2 Lissajous), into pathX and pathY.
+	 */
+	private static void shapePoint(Pack pack, double half, double cos1, double sin1, double sin2, double cos3)
+	{
 		double x;
 		double y;
 		if (pack.shape == FIGURE_EIGHT)
 		{
-			x = half * Math.cos(along);
-			y = half * Math.sin(along) * Math.cos(along);
+			x = half * cos1;
+			y = half * sin1 * cos1;
 		}
 		else if (pack.shape == LISSAJOUS)
 		{
-			x = half * Math.sin(3 * along + Math.PI / 2);
-			y = half * Math.sin(2 * along);
+			x = half * cos3;
+			y = half * sin2;
 		}
 		else
 		{
-			x = half * Math.cos(along);
-			y = half * Math.sin(along);
+			x = half * cos1;
+			y = half * sin1;
 		}
-		double cos = Math.cos(pack.shapeTurn);
-		double sin = Math.sin(pack.shapeTurn);
-		pack.pathX = x * cos - y * sin;
-		pack.pathY = x * sin + y * cos;
+		pack.pathX = x * pack.shapeCos - y * pack.shapeSin;
+		pack.pathY = x * pack.shapeSin + y * pack.shapeCos;
 	}
 
 	/**
@@ -962,6 +1016,8 @@ class ShoalFish
 			fish.middleX = 0;
 			fish.middleY = 0;
 			fish.seen = 0;
+			fish.headCos = Math.cos(fish.facing);
+			fish.headSin = Math.sin(fish.facing);
 		}
 		List<Fish> all = pack.fish;
 		for (int i = 0; i < all.size(); i++)
@@ -977,10 +1033,10 @@ class ShoalFish
 				{
 					continue;
 				}
-				one.wayX += Math.cos(other.facing);
-				one.wayY += Math.sin(other.facing);
-				other.wayX += Math.cos(one.facing);
-				other.wayY += Math.sin(one.facing);
+				one.wayX += other.headCos;
+				one.wayY += other.headSin;
+				other.wayX += one.headCos;
+				other.wayY += one.headSin;
 				one.middleX += other.x;
 				one.middleY += other.y;
 				other.middleX += one.x;
@@ -1018,12 +1074,11 @@ class ShoalFish
 	}
 
 	/**
-	 * One part of a way made a unit long (0 if it has none): x if wantX, else y.
+	 * A way's length; Math.hypot guards against overflow these never come near, at many times the cost.
 	 */
-	private static double unit(double x, double y, boolean wantX)
+	private static double hypot(double x, double y)
 	{
-		double length = Math.hypot(x, y);
-		return length < 1e-9 ? 0 : (wantX ? x : y) / length;
+		return Math.sqrt(x * x + y * y);
 	}
 
 	/**
@@ -1164,7 +1219,7 @@ class ShoalFish
 				shape[2 * n] = pack.x + pack.pathX;
 				shape[2 * n + 1] = pack.y + pack.pathY;
 			}
-			double speed = Math.hypot(pack.vx, pack.vy);
+			double speed = hypot(pack.vx, pack.vy);
 			double wayX = speed > 0.1 ? pack.vx / speed : 1;
 			double wayY = speed > 0.1 ? pack.vy / speed : 0;
 			double[] drop = drop(pack, wayX, wayY, 0);

@@ -1984,7 +1984,7 @@ final class RiverSpotFish
 			double bx = route[k + 1].getX() - ax;
 			double by = route[k + 1].getY() - ay;
 			double t = Math.max(0, Math.min(1, ((x - ax) * bx + (y - ay) * by) / Math.max(1, bx * bx + by * by)));
-			nearest = Math.min(nearest, Math.hypot(x - ax - bx * t, y - ay - by * t));
+			nearest = Math.min(nearest, hypot(x - ax - bx * t, y - ay - by * t));
 		}
 		return nearest;
 	}
@@ -1997,7 +1997,7 @@ final class RiverSpotFish
 		double nearest = Double.MAX_VALUE;
 		for (WorldPoint spawn : lake)
 		{
-			nearest = Math.min(nearest, Math.hypot(spawn.getX() - x, spawn.getY() - y));
+			nearest = Math.min(nearest, hypot(spawn.getX() - x, spawn.getY() - y));
 		}
 		return nearest;
 	}
@@ -2650,7 +2650,7 @@ final class RiverSpotFish
 		{
 			double slopeX = river.clearanceAt(x + CELL, y) - river.clearanceAt(x - CELL, y);
 			double slopeY = river.clearanceAt(x, y + CELL) - river.clearanceAt(x, y - CELL);
-			double slope = Math.hypot(slopeX, slopeY);
+			double slope = hypot(slopeX, slopeY);
 			if (slope < 1)
 			{
 				break;
@@ -2659,7 +2659,7 @@ final class RiverSpotFish
 			double nextY = y + slopeY / slope * ROUND_STEP;
 			double nextRoom = river.clearanceAt(nextX, nextY);
 			// Never back down the slope, past the middle.
-			if (nextRoom < room || Math.hypot(nextX - startX, nextY - startY) > ROUND_MOST)
+			if (nextRoom < room || hypot(nextX - startX, nextY - startY) > ROUND_MOST)
 			{
 				break;
 			}
@@ -2697,7 +2697,7 @@ final class RiverSpotFish
 			dx += room * way[0];
 			dy += room * way[1];
 		}
-		double length = Math.hypot(dx, dy);
+		double length = hypot(dx, dy);
 		return length > 0 ? new double[]{dx / length, dy / length} : new double[]{0, 0};
 	}
 
@@ -3015,7 +3015,7 @@ final class RiverSpotFish
 	 */
 	static boolean inSight(River river, double fromX, double fromY, double toX, double toY)
 	{
-		double apart = Math.hypot(toX - fromX, toY - fromY);
+		double apart = hypot(toX - fromX, toY - fromY);
 		for (double d = CELL * 2; d < apart; d += CELL)
 		{
 			double t = d / apart;
@@ -3066,7 +3066,7 @@ final class RiverSpotFish
 		for (int tries = 0; tries < (current != 0 ? 96 : 24) && found < LAKE_GOAL_CHOICES; tries++)
 		{
 			double[] goal = openPlace(shoal.river, random);
-			if (Math.hypot(goal[0] - fromX, goal[1] - fromY) < LAKE_GOAL_LEAST)
+			if (hypot(goal[0] - fromX, goal[1] - fromY) < LAKE_GOAL_LEAST)
 			{
 				continue;
 			}
@@ -3109,7 +3109,7 @@ final class RiverSpotFish
 		double dy = toY - fromY;
 		double length = dx * dx + dy * dy;
 		double share = length == 0 ? 0 : Math.max(0, Math.min(1, ((x - fromX) * dx + (y - fromY) * dy) / length));
-		return Math.hypot(x - fromX - share * dx, y - fromY - share * dy);
+		return hypot(x - fromX - share * dx, y - fromY - share * dy);
 	}
 
 	/**
@@ -3124,7 +3124,7 @@ final class RiverSpotFish
 		for (int tries = 0; tries < 48 && found < SPREAD_GOAL_CHOICES; tries++)
 		{
 			double[] goal = openPlace(shoal.river, random);
-			if (Math.hypot(goal[0] - fromX, goal[1] - fromY) < LAKE_GOAL_LEAST)
+			if (hypot(goal[0] - fromX, goal[1] - fromY) < LAKE_GOAL_LEAST)
 			{
 				continue;
 			}
@@ -3139,7 +3139,7 @@ final class RiverSpotFish
 				boolean heading = swimmer.circle == null && !Double.isNaN(swimmer.goalX);
 				double x = swimmer.circle != null ? swimmer.circle.x : heading ? swimmer.goalX : swimmer.x;
 				double y = swimmer.circle != null ? swimmer.circle.y : heading ? swimmer.goalY : swimmer.y;
-				nearest = Math.min(nearest, Math.hypot(x - goal[0], y - goal[1]));
+				nearest = Math.min(nearest, hypot(x - goal[0], y - goal[1]));
 			}
 			if (nearest > farthest)
 			{
@@ -3185,7 +3185,7 @@ final class RiverSpotFish
 			}
 			kept.merge(swimmer.home, 1, Integer::sum);
 			if (swimmer.circle == null && room > 0 && swimmer.item == fishedKind
-				&& Math.hypot(swimmer.x - fished.x, swimmer.y - fished.y) <= ShoreFish.SPOT_LOBSTER_JOIN
+				&& hypot(swimmer.x - fished.x, swimmer.y - fished.y) <= ShoreFish.SPOT_LOBSTER_JOIN
 				&& random.nextInt(Math.max(1, ShoreFish.SPOT_LOBSTER_JOIN_AFTER)) == 0)
 			{
 				swimmer.circle = fished;
@@ -3273,7 +3273,7 @@ final class RiverSpotFish
 		for (Swimmer swimmer : shoal.fish)
 		{
 			near += swimmer.home != null && swimmer.circle == null && swimmer.shrinkingSince < 0
-				&& Math.hypot(swimmer.x - circle.x, swimmer.y - circle.y) <= ShoreFish.SPOT_LOBSTER_JOIN ? 1 : 0;
+				&& hypot(swimmer.x - circle.x, swimmer.y - circle.y) <= ShoreFish.SPOT_LOBSTER_JOIN ? 1 : 0;
 		}
 		return near;
 	}
@@ -3291,7 +3291,7 @@ final class RiverSpotFish
 			double step = random.nextDouble(0.3, 1) * range;
 			double x = fromX + step * Math.cos(angle);
 			double y = fromY + step * Math.sin(angle);
-			if (river.isWater(x, y) && Math.hypot(x - swimmer.homeX, y - swimmer.homeY) <= range)
+			if (river.isWater(x, y) && hypot(x - swimmer.homeX, y - swimmer.homeY) <= range)
 			{
 				return new double[]{x, y};
 			}
@@ -3322,7 +3322,7 @@ final class RiverSpotFish
 			{
 				continue;
 			}
-			double apart = Math.hypot(at.getX() - fromX, at.getY() - fromY);
+			double apart = hypot(at.getX() - fromX, at.getY() - fromY);
 			if (apart < nearest)
 			{
 				nearest = apart;
@@ -3526,7 +3526,7 @@ final class RiverSpotFish
 		double[] best = shoal.spawns[0];
 		for (double[] spawn : shoal.spawns)
 		{
-			if (Math.hypot(spawn[0] - x, spawn[1] - y) < Math.hypot(best[0] - x, best[1] - y))
+			if (hypot(spawn[0] - x, spawn[1] - y) < hypot(best[0] - x, best[1] - y))
 			{
 				best = spawn;
 			}
@@ -3557,7 +3557,7 @@ final class RiverSpotFish
 			{
 				return via;
 			}
-			double left = Math.hypot(toX - via[0], toY - via[1]);
+			double left = hypot(toX - via[0], toY - via[1]);
 			if (left < bestLeft)
 			{
 				bestLeft = left;
@@ -3616,7 +3616,7 @@ final class RiverSpotFish
 				{
 					int range = ShoreFish.homeRange(swimmer.item);
 					goal = nearHome(river, swimmer.homeX, swimmer.homeY, range, random);
-					goal = goal == null || Math.hypot(goal[0] - fromX, goal[1] - fromY) <= 2 * range
+					goal = goal == null || hypot(goal[0] - fromX, goal[1] - fromY) <= 2 * range
 						? goal : waypoint(river, fromX, fromY, goal[0], goal[1], random);
 				}
 			}
@@ -3629,7 +3629,7 @@ final class RiverSpotFish
 				&& anyDrawn(lure, swimmer, group))
 			{
 				// Towards the edge of the circle being fished, on this side.
-				double apart = Math.max(1, Math.hypot(fromX - lure.x, fromY - lure.y));
+				double apart = Math.max(1, hypot(fromX - lure.x, fromY - lure.y));
 				double out = lure.radius + CIRCLE_CLEARANCE + LAKE_GOAL_REACHED;
 				goal = waypoint(river, fromX, fromY, lure.x + (fromX - lure.x) / apart * out,
 					lure.y + (fromY - lure.y) / apart * out, random);
@@ -3679,7 +3679,7 @@ final class RiverSpotFish
 		}
 		double ux = swimmer.headX;
 		double uy = swimmer.headY;
-		double apart = Double.isNaN(goalX) ? 0 : Math.hypot(goalX - fromX, goalY - fromY);
+		double apart = Double.isNaN(goalX) ? 0 : hypot(goalX - fromX, goalY - fromY);
 		if (apart > 1)
 		{
 			ux = (goalX - fromX) / apart;
@@ -3789,7 +3789,7 @@ final class RiverSpotFish
 			: random.nextInt(LAKE_PAUSE_LEAST, LAKE_PAUSE_MOST + 1)) * longer);
 		double ux = swimmer.headX;
 		double uy = swimmer.headY;
-		double apart = Double.isNaN(goalX) ? 0 : Math.hypot(goalX - fromX, goalY - fromY);
+		double apart = Double.isNaN(goalX) ? 0 : hypot(goalX - fromX, goalY - fromY);
 		if (apart > 1)
 		{
 			ux = (goalX - fromX) / apart;
@@ -3898,7 +3898,7 @@ final class RiverSpotFish
 				{
 					continue;
 				}
-				double d = Math.hypot(river.x0 + (i + 0.5) * CELL - at.getX(), river.y0 + (j + 0.5) * CELL - at.getY());
+				double d = hypot(river.x0 + (i + 0.5) * CELL - at.getX(), river.y0 + (j + 0.5) * CELL - at.getY());
 				if (d <= 128 && d < nearest)
 				{
 					nearest = d;
@@ -4395,7 +4395,7 @@ final class RiverSpotFish
 		double walked = 0;
 		for (int p = 0; p < points; p++)
 		{
-			walked += p == 0 ? 0 : Math.hypot(pathX[p] - pathX[p - 1], pathY[p] - pathY[p - 1]);
+			walked += p == 0 ? 0 : hypot(pathX[p] - pathX[p - 1], pathY[p] - pathY[p - 1]);
 			river.along[p] = walked;
 			// The room either side: the distance to the nearest bank, which changes smoothly, can't run on through a
 			// gap, and can't fold back on a bend, as the path keeps to the middle.
@@ -4441,7 +4441,7 @@ final class RiverSpotFish
 		double total = 0;
 		for (int k = 0; k + 1 < count; k++)
 		{
-			lengths[k] = Math.hypot(xs[k + 1] - xs[k], ys[k + 1] - ys[k]);
+			lengths[k] = hypot(xs[k + 1] - xs[k], ys[k + 1] - ys[k]);
 			total += lengths[k];
 		}
 		int points = Math.max(2, (int) Math.ceil(total / PATH_STEP) + 1);
@@ -4471,6 +4471,14 @@ final class RiverSpotFish
 	private static int size(int item, int step)
 	{
 		return Math.max(1, FishModels.look(item).size * step / growSteps(item));
+	}
+
+	/**
+	 * A way's length; Math.hypot guards against overflow scene distances never come near, at many times the cost.
+	 */
+	private static double hypot(double x, double y)
+	{
+		return Math.sqrt(x * x + y * y);
 	}
 
 	/**
@@ -4534,7 +4542,7 @@ final class RiverSpotFish
 			{
 				group.goalX = goal[0];
 				group.goalY = goal[1];
-				double apart = Math.max(1, Math.hypot(goal[0] - place[0], goal[1] - place[1]));
+				double apart = Math.max(1, hypot(goal[0] - place[0], goal[1] - place[1]));
 				ux = (goal[0] - place[0]) / apart;
 				uy = (goal[1] - place[1]) / apart;
 			}
@@ -4968,7 +4976,7 @@ final class RiverSpotFish
 				}
 				double dx = member.x - middleX;
 				double dy = member.y - middleY;
-				double apart = Math.hypot(dx, dy);
+				double apart = hypot(dx, dy);
 				double angle = apart > 1 ? Math.atan2(dy, dx) : random.nextDouble(2 * Math.PI);
 				member.repelX += SCATTER_PUSH * Math.cos(angle);
 				member.repelY += SCATTER_PUSH * Math.sin(angle);
@@ -5941,7 +5949,7 @@ final class RiverSpotFish
 	private static double offLane(Swimmer swimmer)
 	{
 		Circle circle = swimmer.circle;
-		return Math.abs(Math.hypot(swimmer.x - circle.x, swimmer.y - circle.y) - circle.lanes[swimmer.circleLane]);
+		return Math.abs(hypot(swimmer.x - circle.x, swimmer.y - circle.y) - circle.lanes[swimmer.circleLane]);
 	}
 
 	/**
@@ -6196,7 +6204,7 @@ final class RiverSpotFish
 					LocalPoint spot = tileOf(circle.npc);
 					double ax = spot == null ? 0 : circle.x - spot.getX();
 					double ay = spot == null ? 0 : circle.y - spot.getY();
-					circle.krillWay = Math.hypot(ax, ay) > 1
+					circle.krillWay = hypot(ax, ay) > 1
 						? Math.atan2(ay, ax) + random.nextDouble(-Math.PI / 3, Math.PI / 3) : random.nextDouble(2 * Math.PI);
 					circle.krillUntil = cycle + ShoreFish.KRILL_STREAM;
 				}
@@ -6260,7 +6268,7 @@ final class RiverSpotFish
 		LocalPoint spot = tileOf(circle.npc);
 		double ax = spot == null ? 0 : circle.x - spot.getX();
 		double ay = spot == null ? 0 : circle.y - spot.getY();
-		double out = Math.hypot(ax, ay);
+		double out = hypot(ax, ay);
 		double away = Math.atan2(ay, ax);
 		double outer = circle.lanes[circle.lanes.length - 1];
 		for (int tries = 0; tries < 2 * RING_COME_IN_TRIES; tries++)
@@ -6291,7 +6299,7 @@ final class RiverSpotFish
 		// Lobsters head out to sea: away from the spot, within 60 degrees.
 		LocalPoint spot = tileOf(circle.npc);
 		if (ShoreFish.isLobster(swimmer.item) && spot != null
-			&& Math.hypot(circle.x - spot.getX(), circle.y - spot.getY()) > 1)
+			&& hypot(circle.x - spot.getX(), circle.y - spot.getY()) > 1)
 		{
 			angle = Math.atan2(circle.y - spot.getY(), circle.x - spot.getX()) + random.nextDouble(-Math.PI / 3, Math.PI / 3);
 		}
@@ -6488,7 +6496,7 @@ final class RiverSpotFish
 			{
 				continue;
 			}
-			double apart = me == null ? 0 : Math.hypot(swimmer.x - me.getX(), swimmer.y - me.getY());
+			double apart = me == null ? 0 : hypot(swimmer.x - me.getX(), swimmer.y - me.getY());
 			if (apart > furthestApart)
 			{
 				furthestApart = apart;
@@ -6763,7 +6771,7 @@ final class RiverSpotFish
 			if (shoal.lake)
 			{
 				// Along the school's way to its goal.
-				double apart = Double.isNaN(group.goalX) ? 0 : Math.hypot(group.goalX - middleX, group.goalY - middleY);
+				double apart = Double.isNaN(group.goalX) ? 0 : hypot(group.goalX - middleX, group.goalY - middleY);
 				behind = apart > 1 ? ((middleX - swimmer.x) * (group.goalX - middleX) + (middleY - swimmer.y)
 					* (group.goalY - middleY)) / apart + swimmer.slotAlong : 0;
 			}

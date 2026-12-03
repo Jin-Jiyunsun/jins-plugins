@@ -301,8 +301,9 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		fishModels.makeQueued();
 		started = probe.add(Probe.MODELS, started);
 		seaSpotFish.swim();
-		shoalFish.swim();
 		started = probe.add(Probe.SEA, started);
+		shoalFish.swim();
+		started = probe.add(Probe.SHOALS, started);
 		riverSpotFish.swim();
 		probe.add(Probe.RIVERS, started);
 		probe.endTick();

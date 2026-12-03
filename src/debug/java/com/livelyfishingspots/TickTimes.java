@@ -28,7 +28,7 @@ final class TickTimes
 	// The debug plugin's own parts, after the plugin's.
 	static final String DRAWING = "Debug drawing";
 	static final String BAKING = "Baking, reading water (game tick)";
-	private static final List<String> ORDER = List.of(Probe.STARTING, Probe.MODELS, Probe.SEA, Probe.RIVERS,
+	private static final List<String> ORDER = List.of(Probe.STARTING, Probe.MODELS, Probe.SEA, Probe.SHOALS, Probe.RIVERS,
 		Probe.MAPPING, Probe.FILLING, Probe.SPAWNING, Probe.WINDOW, Probe.SCHOOLS, Probe.MOVING, Probe.SPOTS, DRAWING,
 		BAKING);
 	// The latest mapping times (what, how long), newest first, and the slowest so far; and the last river or lake

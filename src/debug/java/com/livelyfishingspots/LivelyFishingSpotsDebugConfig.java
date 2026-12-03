@@ -551,20 +551,6 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 		return 140;
 	}
 
-	@Range(min = 10, max = 400)
-	@Units(Units.PERCENT)
-	@ConfigItem(
-		keyName = "debugLookShoalAmount",
-		name = "Fish amount",
-		description = "How many fish swim with each<br>shoal, for shoals seen from now on",
-		section = debugLookShoal,
-		position = 20
-	)
-	default int debugLookShoalAmount()
-	{
-		return 100;
-	}
-
 	@ConfigSection(
 		name = "Debug: shoal giant krill look",
 		description = "Temporary tuning of the giant krill<br>model at the Sailing shoals",

@@ -93,11 +93,24 @@ public interface LivelyFishingSpotsConfig extends Config
 		return 100;
 	}
 
+	@Range(min = 25, max = 125)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "shoalFishAmount",
+		name = "Shoal amount",
+		description = "How many fish swim with each<br>Sailing shoal",
+		position = 7
+	)
+	default int shoalFishAmount()
+	{
+		return 100;
+	}
+
 	@ConfigItem(
 		keyName = "riverDeep",
 		name = "Deep fish (117 HD)",
 		description = "With 117 HD's transparent water, river, lake<br>and shore fish swim deeper, rising to circle<br>the spot being fished",
-		position = 7
+		position = 8
 	)
 	default boolean riverDeep()
 	{
@@ -108,7 +121,7 @@ public interface LivelyFishingSpotsConfig extends Config
 		keyName = "hideWanderingFish",
 		name = "Hide game's shoal fish (117 HD)",
 		description = "With 117 HD's transparent water, hides<br>the game's own few fish swimming<br>about the Sailing shoals",
-		position = 8
+		position = 9
 	)
 	default boolean hideWanderingFish()
 	{

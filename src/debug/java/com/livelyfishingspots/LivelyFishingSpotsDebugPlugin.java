@@ -804,7 +804,6 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		ShoalFish.WAG_FRAMES = config.debugLookShoalWagFrames();
 		ShoalFish.MODERATE_DEPTH = config.debugLookShoalModerate();
 		ShoalFish.DEEP_DEPTH = config.debugLookShoalDeep();
-		ShoalFish.AMOUNT = config.debugLookShoalAmount() / 100.0;
 		ShoalFish.FORCED = config.debugLookShoalForce().item;
 		ShoalFish.TRAVEL_LEASH = config.debugLookShoalTravelLeash();
 		ShoalFish.SHAPE_EVERY = config.debugLookShoalShapeEvery() * 50;

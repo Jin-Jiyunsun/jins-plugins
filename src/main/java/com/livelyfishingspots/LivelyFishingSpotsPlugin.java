@@ -110,6 +110,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		riverSpotFish = new RiverSpotFish(client, fishModels);
 		shoalFish = new ShoalFish(client, fishModels);
 		shoalFish.setShown(config.shoalFish());
+		shoalFish.setAmount(config.shoalFishAmount());
 		seeThrough = seeThroughWater();
 		shoalFish.setSeeThrough(seeThrough);
 		hideWanderingFish = config.hideWanderingFish() && seeThrough;
@@ -326,6 +327,15 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && "hideWanderingFish".equals(key))
 		{
 			hideWanderingFish = config.hideWanderingFish() && seeThrough;
+		}
+		// A new shoal amount: the shoals in sight start again with it.
+		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && "shoalFishAmount".equals(key))
+		{
+			clientThread.invoke(() ->
+			{
+				shoalFish.setAmount(config.shoalFishAmount());
+				shoalFish.removeFish();
+			});
 		}
 		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && "shoalFish".equals(key))
 		{

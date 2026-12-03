@@ -45,10 +45,9 @@ class ShoalFish
 			{ItemID.RAW_YELLOWFIN, ItemID.RAW_HALIBUT, ItemID.RAW_BLUEFIN, ItemID.RAW_MARLIN}, {45, 40, 10, 5}},
 		ObjectID.SAILING_SHOAL_CLICKBOX_VIBRANT, new int[][]{
 			{ItemID.RAW_BLUEFIN, ItemID.RAW_MARLIN}, {50, 50}});
-	// Fish in a shoal, by its first kind (special shoals by theirs), scaled by AMOUNT (tuning spinner).
+	// Fish in a shoal, by its first kind (special shoals by theirs), scaled by amount (player setting).
 	private static final Map<Integer, Integer> COUNTS = Map.of(FishModels.SHOAL_KRILL, 120, ItemID.RAW_HADDOCK, 96,
 		ItemID.RAW_YELLOWFIN, 78, ItemID.RAW_HALIBUT, 66, ItemID.RAW_BLUEFIN, 66, ItemID.RAW_MARLIN, 54);
-	static double AMOUNT = 1;
 	// For the debug plugin: every shoal's fish this kind instead (0 for their own).
 	static int FORCED = 0;
 
@@ -313,6 +312,8 @@ class ShoalFish
 
 	private final Client client;
 	private final FishModels models;
+	// Share of each shoal's usual count shown (player setting).
+	private double amount = 1;
 	// Every world entity in sight by its world view, and the clickbox found in it, if any; the shoals with fish.
 	private final Map<Integer, WorldEntity> entities = new HashMap<>();
 	private final Map<Integer, Integer> clickboxes = new HashMap<>();
@@ -530,7 +531,7 @@ class ShoalFish
 		pack.baseX = top.getBaseX();
 		pack.baseY = top.getBaseY();
 		int[][] kinds = kinds(clickbox);
-		int count = (int) Math.round(COUNTS.getOrDefault(kinds[0][0], 24) * AMOUNT);
+		int count = (int) Math.round(COUNTS.getOrDefault(kinds[0][0], 24) * amount);
 		double way = random.nextDouble(2 * Math.PI);
 		double lengths = 0;
 		for (int n = 0; n < count; n++)
@@ -1307,6 +1308,15 @@ class ShoalFish
 	void setSeeThrough(boolean seeThrough)
 	{
 		this.seeThrough = seeThrough;
+	}
+
+	/**
+	 * Sets the share of each shoal's usual fish shown (the Shoal amount setting, percent), for shoals started from now
+	 * on.
+	 */
+	void setAmount(int percent)
+	{
+		amount = percent / 100.0;
 	}
 
 	/**

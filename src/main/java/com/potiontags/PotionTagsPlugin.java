@@ -14,6 +14,7 @@ import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.inventorytags.InventoryTagsConfig;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 @PluginDescriptor(
@@ -67,7 +68,8 @@ public class PotionTagsPlugin extends Plugin
 	@Subscribe
 	public void onConfigChanged(ConfigChanged event)
 	{
-		if (PotionTagsConfig.GROUP.equals(event.getGroup()))
+		// Inventory Tags' style settings change how tags are drawn too
+		if (PotionTagsConfig.GROUP.equals(event.getGroup()) || InventoryTagsConfig.GROUP.equals(event.getGroup()))
 		{
 			clientThread.invoke(this::reload);
 		}
@@ -118,6 +120,7 @@ public class PotionTagsPlugin extends Plugin
 	private void reload()
 	{
 		inCombatOnly = config.showTags() == PotionTagsConfig.ShowTags.IN_COMBAT;
+		overlay.clearFills();
 
 		for (PotionFamily family : FAMILIES)
 		{

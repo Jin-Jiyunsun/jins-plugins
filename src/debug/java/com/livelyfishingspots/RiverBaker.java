@@ -51,20 +51,13 @@ class RiverBaker
 	static final int BOX_MARGIN = 8;
 	// A diagonal step between cells.
 	private static final double DIAGONAL = CELL * Math.sqrt(2);
-	// Floor textures of water, seen in game (117 HD's names): plain water, the Wilderness's swamp water
-	// (SWAMP_WATER_FLAT, 25), the sea off Karamja (WATER_OPEN, 130), the shelf round the Fishing Platform (WATER_SHELF,
-	// 131), water by the Fishing Guild (WATER_DROPOFF, 132), Miscellania's sea (WATER_DEEP, 133, and WATER_ICY, 160), the
-	// sea by the Ruins of Unkah (WATER_TRENCH, 134, and WATER_STORMY, 135 to 139), Tirannwn's crystal water
-	// (WATER_CRYSTAL_OPEN, 170, to its deepest, 174), Morytania's sea by Burgh de Rott (WATER_SUNBAKED, 140 to 144, and
-	// WATER_CURSED, 150 to 153), the Isle of Souls' fetid water (WATER_FETID, 175 to 178), the sea by Tal Teklan
-	// (WATER_JAGGED, 185 to 189) and the Wilderness' east coast (WATER_SCALDING, 155 to 159).
+	// Floor textures of water (117 HD's names): plain and swamp water, and the WATER_* seas (open, shelf, dropoff,
+	// deep, icy, trench, stormy, crystal, sunbaked, cursed, fetid, jagged, scalding).
 	private static final Set<Integer> WATER_TEXTURES = Set.of(1, 25, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140,
 		141, 142, 143, 144, 150, 151, 152, 153, 155, 156, 157, 158, 159, 160, 170, 171, 172, 173, 174, 175, 176,
 		177, 178, 185, 186, 187, 188, 189);
-	// Floor overlays of untextured water, seen in game: plain water's (6, untextured in places along Kourend's
-	// rivers), swamp water's edge (7), the Water Ravine Dungeon's (130), the cave's round 1303, 9799 (41) and Land's
-	// End's, Burgh de Rott's, the Isle of Souls', Miscellania's, Tal Teklan's, Wyrmscraig's and the
-	// Wilderness' east coast's seas by their spots (442, 475, 478, 580, 535, 610, 444, 520).
+	// Floor overlays of untextured water: plain and swamp water's, the Water Ravine Dungeon's, and the seas by some
+	// shore spots.
 	private static final Set<Integer> WATER_OVERLAYS = Set.of(6, 7, 41, 130, 442, 444, 475, 478, 520, 535, 580, 610);
 	// A floor colour that isn't drawn.
 	private static final int HIDDEN_COLOUR = 12345678;
@@ -387,10 +380,8 @@ class RiverBaker
 	}
 
 	/**
-	 * Each recorded river and lake as a baked file's name and text: its water joined up from its first point (a lake's
-	 * only within LAKE_RADIUS tiles of its spawn points), and a river's path through its points that were recorded.
-	 * Lines are "water y x0 x1 ..." (runs of water cells in a row, end exclusive, world cells) and "path x y ..." (world
-	 * local units).
+	 * Each recorded river and lake as a baked file's name and text (format in Bakes.bakedText): its water joined up
+	 * from its first point (lakes only within LAKE_RADIUS tiles of their spawn points) and a river's recorded path.
 	 */
 	Map<String, String> save()
 	{
@@ -407,9 +398,8 @@ class RiverBaker
 				texts.put(route[0], text);
 			}
 		}
-		// The water walked past is in the bakes now, so the next baking starts with nothing walked yet. Each river and
-		// lake keeps the water recorded for it, though: a bake keeps only the water joined to its start, so one cut short
-		// (a waterfall not yet allowed through, say) would lose the rest.
+		// The water walked is in the bakes now, so the next bake starts with none walked; each river and lake keeps its
+		// own recorded water, as a bake keeps only water joined to its start.
 		walked.clear();
 		changed.clear();
 		log.debug("Baked {} in {} ms", texts.size(), (System.nanoTime() - started) / 1_000_000);

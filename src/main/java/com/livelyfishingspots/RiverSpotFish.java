@@ -67,9 +67,8 @@ final class RiverSpotFish
 	private static final int STURGEON = ItemID.BRUT_STURGEON;
 	// Loners circling a spot: at most this many of each at once.
 	static final Map<Integer, Integer> RING_MOST = Map.of(STURGEON, 2, ItemID.RAW_SHARK, 2, ItemID.RAW_SWORDFISH, 3);
-	// Leaping fish swim at their own depths with see-through water, as shares of the deepest: trout shallowest,
-	// salmon a little deeper, sturgeon deepest; shore shrimps and anchovies shallow, off the seabed. Other kinds
-	// anywhere.
+	// With see-through water, these kinds' depths as shares of the deepest: leaping trout shallowest, salmon deeper,
+	// sturgeon deepest; shore shrimps and anchovies shallow. Other kinds anywhere.
 	private static final Map<Integer, double[]> DEPTHS = Map.of(ItemID.BRUT_SPAWNING_TROUT, new double[]{0, 0.4},
 		ItemID.BRUT_SPAWNING_SALMON, new double[]{0.3, 0.7}, STURGEON, new double[]{1, 1},
 		FishModels.SHORE_SHRIMP, new double[]{0, 0.3}, FishModels.SHORE_ANCHOVIES, new double[]{0, 0.3});
@@ -79,15 +78,13 @@ final class RiverSpotFish
 	// Trout pausing at a hiding spot pause this many times longer.
 	private static final double LAKE_HIDE_PAUSE = 3;
 	private static final double[] ANY_DEPTH = {0, 1};
-	// With see-through water, roaming karambwan swim at least this far under the surface (local units); a spot's own
-	// stay near the surface, as some do at sea, but always all under it: their full-size model's height past their
-	// sink, plus this much, plus up to this much more each.
+	// With see-through water, roaming karambwan swim at least KARAMBWAN_DEEPER under; fish kept all under sit their
+	// model's height past their sink plus ALL_UNDER_CLEAR, a spot's own karambwan up to HOME_KARAMBWAN_DEEPEST more.
 	private static final int KARAMBWAN_DEEPER = 50;
 	private static final int ALL_UNDER_CLEAR = 3;
 	private static final int HOME_KARAMBWAN_DEEPEST = 25;
-	// Lakes with sturgeon keep about this share of their fish sturgeon: a lone fish arriving is one, half the time,
-	// only while there are fewer (they're never in its schools, and top-ups come alone, so left to chance they'd
-	// pile up).
+	// Lakes with sturgeon keep about this share of their fish sturgeon: a lone arrival is one half the time while
+	// there are fewer.
 	static double LAKE_STURGEON_SHARE = 0.15;
 	// Splashes as a leaping fish leaves the water (0) and lands (1): models, animations and sizes (128 to 1).
 	// Leaving, a spray impact (spotanim 3076); landing, the small water splash, with its ripples (spotanim 2451).
@@ -164,10 +161,8 @@ final class RiverSpotFish
 	static final int LAKE_PICK_REACH = 48;
 	// Lake water per fish at full amount, square local units (about 2.2 tiles).
 	private static final double LAKE_ROOM = 512 * 70;
-	// Lake goals: least room round one and on the way there, how near counts as there, and least distance to the
-	// next (local units); of a few such places anywhere on the lake, the one with the fewest fish per water cell
-	// within LAKE_CROWD_RANGE is picked, as is the emptiest spawn point for new fish, so the fish stay spread out.
-	// Fish count where they're heading, so schools deciding together don't pile into the same place.
+	// Lake goals: least room round one and on the way, how near counts as there, least distance to the next (local
+	// units); of LAKE_GOAL_CHOICES places, the one with fewest fish per water cell, counting where fish are heading.
 	private static final double LAKE_GOAL_ROOM = 96;
 	private static final double LAKE_SIGHT_ROOM = 48;
 	private static final double LAKE_GOAL_REACHED = 128;
@@ -202,15 +197,12 @@ final class RiverSpotFish
 	private static final double LAKE_LURE_CHANCE = 0.3;
 	// Lake join chance, percent (tuning spinner); fewer lake fish pass a spot than river fish.
 	static int LAKE_JOIN_CHANCE = 70;
-	// Lake fish swim a leg, then slow to a hover and pause before setting off a new way (pause-travel search):
-	// pause length in client ticks at random, longer by up to the share of pike in a school, or this many times
-	// for a pike alone; the chance per client tick of stopping partway; hover speed (a share of travelling
-	// speed); and the set-off, front fish first, the rest this many client ticks later per 16 local units
-	// behind, each with a burst this many client ticks long.
-	// A fish that hasn't got STUCK_MOVE (local units) from where it was in this many client ticks, not counting
-	// pauses, is stuck and shrinks away (tuning spinner).
+	// A fish that hasn't moved STUCK_MOVE (local units) in STUCK_TICKS client ticks, pauses aside, is stuck and
+	// shrinks away (tuning spinner).
 	static int STUCK_TICKS = 1500;
 	private static final double STUCK_MOVE = 16;
+	// Lake fish swim a leg, then hover (LAKE_HOVER of their speed) and pause, longer for pike, now and then stopping
+	// partway; then set off front fish first, the rest a little later, each with a burst.
 	private static final int LAKE_PAUSE_LEAST = 100;
 	private static final int LAKE_PAUSE_MOST = 400;
 	private static final double LAKE_PIKE_PAUSE = 2.5;
@@ -256,9 +248,8 @@ final class RiverSpotFish
 	// Tiles of water round a route: recorded round its line when baking (then kept to near its path), and looked for
 	// round its points when mapped (the box then shrunk to the water found).
 	static final int WATER_REACH = 16;
-	// Fish range, tiles (tuning spinner): rivers keep fish only within this far along the path either side of the
-	// player's nearest point; a river or lake starts within this plus ACTIVE_MORE tiles of the player, and goes LINGER
-	// client ticks after they're more than this plus LEAVE_MORE away.
+	// Fish range, tiles (tuning spinner): rivers keep fish within this far along the path either side of the player;
+	// rivers and lakes start within this plus ACTIVE_MORE and go LINGER ticks after leaving this plus LEAVE_MORE.
 	static int FISH_RANGE = 35;
 	// Tiles past the fish range rivers keep fish (tuning spinner): those swim on unseen and undrawn, so fish come into
 	// sight already swimming, and spawn, fill in and shrink away out of sight.
@@ -269,9 +260,8 @@ final class RiverSpotFish
 	private static final int SPOT_ONLY_RANGE = 8;
 	private static final int LEAVE_MORE = 16;
 	private static final int LINGER = 500;
-	// The window is worked out every WINDOW_EVERY client ticks (a game tick): fish grow in at its upstream edge and
-	// shrink at its downstream one, those left more than WINDOW_SLACK upstream of it shrink away, and empty stretches
-	// in it are filled.
+	// The window is worked out every WINDOW_EVERY client ticks: fish grow in at its upstream edge, shrink at the
+	// downstream one or past WINDOW_SLACK upstream, and empty stretches in it are filled.
 	private static final int WINDOW_EVERY = 30;
 	// Fish decide (where to aim, steering round each other, which circles to join, the water's height) every this many
 	// client ticks, all a shoal's on the same tick; they move every tick.
@@ -319,9 +309,8 @@ final class RiverSpotFish
 	static int LOBSTER_SWIM_OFF_SHRINK = 100;
 	// Average gap between fish down the river, local units.
 	static double TRAVEL_SPACING = 150;
-	// Fish all rivers together aim to keep (tuning spinner): over it, spacing grows a step a game tick, so fewer
-	// spawn than leave; under it, it eases back. Held while the count's already heading for the target over the last
-	// CROWDING_LOOK game ticks (fish take a minute to swim out or fill in, so it'd overshoot). At most CROWDING_MOST.
+	// Fish all rivers together aim to keep (tuning spinner): spacing grows CROWDING_STEP a game tick over it and eases
+	// back under it, up to CROWDING_MOST, held while the last CROWDING_LOOK game ticks already head for it.
 	static int RIVER_FISH_TARGET = 150;
 	private static final double CROWDING_STEP = 0.02;
 	private static final double CROWDING_MOST = 3;
@@ -351,9 +340,8 @@ final class RiverSpotFish
 	private static final double OWN_SPEED = 0.15;
 	// Single fish on their own come on top of the groups, one per this many fish's spacing.
 	private static final double SOLO_EVERY = 2;
-	// Couzin's zones: steer away from any fish within REPEL_RANGE; line up with groupmates within ALIGN_RANGE;
-	// steer back towards the group's middle when further than COHESION_RANGE. Weights are against the pull
-	// towards the path, 1, as is repulsion between groups.
+	// Couzin's zones: away from fish within REPEL_RANGE, in line with groupmates within ALIGN_RANGE, back to the
+	// group's middle beyond COHESION_RANGE; weights are against the path's pull of 1, as is repulsion between groups.
 	private static final double REPEL_RANGE = 26;
 	// Groupmates keep their spacing more firmly, from further.
 	private static final double GROUP_REPEL_RANGE = 28;
@@ -365,9 +353,8 @@ final class RiverSpotFish
 	// steer round each other smoothly, quicker within one, so it keeps its spacing.
 	private static final double REPEL_EASE = 0.08;
 	private static final double GROUP_REPEL_EASE = 0.12;
-	// With see-through water (117 HD), fish swimming down the river sit this much deeper, picked at random per fish
-	// (local units, tuning spinners), rising to the surface to circle a spot; share per client tick they ease up or
-	// down.
+	// With see-through water, river fish swim deeper by a random amount each (local units, tuning spinners), rising
+	// to circle a spot; DIVE_DEPTH under divers; and how fast they ease up or down (share a client tick).
 	static int DEEP_LEAST = 12;
 	static int DEEP_MOST = 150;
 	// Fish divers: how deep fish not swimming deep go (local units), and how fast, share a client tick (tuning spinners).
@@ -508,10 +495,8 @@ final class RiverSpotFish
 	// Client ticks away from a circle after which fishing it again starts its wait afresh.
 	private static final int REFILL_BREAK = 50;
 
-	// Dead bodies: now and then one drifts down a river, on average every BODY_EVERY client ticks (tuning
-	// spinner), at a share of fish speed, sunk and bobbing (local units, client ticks), turning slowly (game angle
-	// units, 2048 a turn, per client tick at most). Fish and bodies pass through each other.
-	// The model of object SAILING_CHARTING_GENERIC_CORPSE_LUMBRIDGE_BASIN; there are no gamevals for models.
+	// Dead bodies drift down a river now and then, every BODY_EVERY client ticks on average (tuning spinner), sunk,
+	// bobbing and turning slowly; BODY_MODEL is object SAILING_CHARTING_GENERIC_CORPSE_LUMBRIDGE_BASIN's model.
 	private static final int BODY_MODEL = 57609;
 	static double BODY_EVERY = 180 * 60 * 50;
 	// Testing, set by the debug plugin: a body 10 s (in client ticks) after the last one goes.
@@ -522,9 +507,8 @@ final class RiverSpotFish
 	private static final int BODY_BOB = 4;
 	private static final int BODY_BOB_CYCLES = 200;
 	private static final double BODY_TURN = 0.8;
-	// Room (both sides, local units) at or under which a body lines up feet first and goes faster, and at or over
-	// which it spins freely; in between, a mix. Its extra speed where narrow, share of its speed; how fast it lines
-	// up, share a client tick; and its model's turn to lie along the river (game angle units, tuning spinner).
+	// A body lines up feet first and speeds up where the water is BODY_NARROW wide or less, spins freely at BODY_WIDE
+	// or more, a mix between; how fast it lines up, and its model's turn to lie along the river (tuning spinner).
 	private static final double BODY_NARROW = 128;
 	private static final double BODY_WIDE = 640;
 	private static final double BODY_NARROW_SPEED = 0.4;
@@ -569,11 +553,8 @@ final class RiverSpotFish
 	// through the gentlest TAIL_TURN_DEAD of it, eased at TAIL_EASE a client tick.
 	private static final double TAIL_TURN_DEAD = 0.1;
 	private static final double TAIL_EASE = 0.08;
-	// Leaps: leaping fish on their way (not circling) now and then jump clear of the water, every so many seconds
-	// on average each. A run-up of so many client ticks, curving up to the surface and speeding up to LEAP_SPEED
-	// times its speed; so many in the air, up to so high over the water (local units) and back; then landed, carried
-	// on down past where it swims by LEAP_LANDING of the speed it fell in at and back, easing down to its speed over
-	// so many. It points along its way, at most LEAP_PITCH degrees up or down.
+	// Leaps: leaping fish on their way jump clear now and then (every LEAP_EVERY s each on average): a run-up, time in
+	// the air up to LEAP_HEIGHT high, then carried on and eased back to speed, pointing along their way (LEAP_PITCH).
 	static double LEAP_EVERY = 20;
 	static int LEAP_RUN_TICKS = 25;
 	static int LEAP_TICKS = 35;
@@ -623,9 +604,8 @@ final class RiverSpotFish
 		// as other fish do rather than only growing in on rings ("lobsters roam" line).
 		boolean ringsGrow;
 		boolean lobstersRoam;
-		// A shore's cage spots each keep at least and at most this many lobsters of their own, picked per spot ("home
-		// lobsters N N" line; -1 if none, ShoreFish.SPOT_LOBSTERS each), and sharks' share of its mix, percent
-		// ("sharks N" line).
+		// Each cage spot's own lobsters, at least and at most ("home lobsters N N"; -1 if none, then
+		// ShoreFish.SPOT_LOBSTERS each); and sharks' share of the mix, percent ("sharks N").
 		int homeLeast = -1;
 		int homeMost = -1;
 		int sharkShare = 100;
@@ -634,9 +614,8 @@ final class RiverSpotFish
 		boolean ownSpots;
 		// A lake's current: 1 clockwise, -1 anticlockwise ("current clockwise" or "current anticlockwise" line), or 0.
 		int current;
-		// Its marks, each kind's (MARK_WORDS order) tiles, halves (NORTH, SOUTH, EAST, WEST) or quarters (NORTHEAST...): fish
-		// blockers count as land, allowers as water; on surfacers deep fish (117 HD) come up to their usual depth; on
-		// divers other fish go down to the deepest, under logs across the water.
+		// Its marks by kind (MARK_WORDS order), on tiles, halves or quarters: blockers are land, allowers water,
+		// surfacers bring deep fish (117 HD) up, divers take other fish down under logs.
 		final List<Map<WorldPoint, String>> marks;
 		// Side channels: each one's picked tiles (world x, y, x, y, ...; first and last on the river), and its laid
 		// path's points (world local x, y, x, y, ...), empty until laid.
@@ -1287,9 +1266,8 @@ final class RiverSpotFish
 		// at its usual speed rather than seeming to rush up it.
 		private double along = 1;
 		private int dippingSince = -1;
-		// The client tick its leap started, or -1; and how far nose up it points from the leap, eased; and the client
-		// tick it may next leap: a while after being made, so a newly filled river doesn't start with a burst, and after
-		// scattering.
+		// The client tick its leap started (-1 if not), its eased nose-up from the leap, and when it may next leap (a
+		// while after being made or scattering).
 		private int leapingSince = -1;
 		private int leapsFrom;
 		// This leap's height.
@@ -1419,10 +1397,8 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * Maps stretches of each baked river a few times, keeping nothing, so Java has sped the mapping code up before
-	 * the first real map; else that one takes several times as long, even a small one. Runs while the plugin starts,
-	 * once the settings are in (its maps the size the player's are) and before any game events reach it, so it can't
-	 * clash with real mapping.
+	 * Maps stretches of each baked river a few times, keeping nothing, so Java has compiled the mapping code before
+	 * the first real map. Runs at plugin start, before any game events.
 	 */
 	void warmUp()
 	{
@@ -1887,10 +1863,8 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * Starts the river or lake near the player: rivers within their load range, and lakes within FISH_RANGE, plus
-	 * ACTIVE_MORE tiles open, and those beyond it plus LEAVE_MORE start going; with fish only at the spot being
-	 * fished, measured to their spots instead, so nothing opens without a spot near. Once a game tick; a route that
-	 * can't be mapped isn't tried again until the next map load.
+	 * Opens rivers within their load range and lakes within FISH_RANGE, plus ACTIVE_MORE tiles, and starts closing
+	 * those beyond plus LEAVE_MORE (only at my spot: measured to spots). Unmappable routes wait for a map load.
 	 */
 	void activate()
 	{
@@ -3033,9 +3007,8 @@ final class RiverSpotFish
 	 */
 	private static double[] lakeGoal(Shoal shoal, double fromX, double fromY, ThreadLocalRandom random)
 	{
-		// With a current, most goals lie a way further round the lake's middle, the current's way, near the edges, and
-		// no way crosses the middle; the rest, or failing that, anywhere up to halfway round the current's way; then
-		// anywhere not across the middle; then anywhere.
+		// With a current, most goals lie further round the lake's middle its way, near the edges; the rest up to
+		// halfway round; then anywhere not across the middle; then anywhere.
 		int current = shoal.saved == null || shoal.spawns == null ? 0 : shoal.saved.current;
 		double[] goal = current != 0 && random.nextDouble() < CURRENT_SHARE
 			? lakeGoal(shoal, fromX, fromY, random, current, true, false) : null;
@@ -3151,10 +3124,8 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * Keeps SPOT_LOBSTERS lobsters at each cage spot (and karambwan, at the surface, at each karambwan spot) with a
-	 * ring on a shore, growing in one a tick within
-	 * SPOT_LOBSTER_RANGE of it; they join any ring within SPOT_LOBSTER_JOIN fished for lobsters, going back home after,
-	 * and once their spot moves or goes, shrink away. None with fish only at the spot being fished.
+	 * Keeps each shore cage spot's own lobsters (and each karambwan spot's karambwan), growing in one a tick near it;
+	 * they join a nearby ring fished for lobsters, go home after, and shrink away when their spot goes.
 	 */
 	private void crowdLobsters(Shoal shoal, int cycle, ThreadLocalRandom random)
 	{
@@ -3808,10 +3779,8 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * A route's points in scene tiles, cut back along it to the loaded scene (less ROUTE_MARGIN) and to the load range
-	 * plus MAP_MORE round the player, and as far again as they are from the route (the range is along the river from
-	 * its nearest point): its start (or where it comes in), the waypoints inside, and its end (or where it goes out).
-	 * Fills stops, and cut with whether the start and the end were cut; false if no part of it is inside.
+	 * A route's points in scene tiles, cut back to the loaded scene and to the load range round the player: its start
+	 * (or where it comes in), waypoints inside and end; fills stops and cut. False if no part is inside.
 	 */
 	private static boolean clip(WorldView view, WorldPoint[] route, LocalPoint around, int range, List<int[]> stops,
 		boolean[] cut)
@@ -4646,10 +4615,8 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * A shore's expected mix: each kind's odds summed over every shore spot within LAKE_REACH of its spawn points, so
-	 * shores side by side (Catherby's) each get all their spots' kinds, whichever shore a spot's ring is on; or, baked
-	 * "own spots", only over the spots with rings on it. Shrimps, anchovies and lobsters are left out: they only grow
-	 * in on rings; sharks too on shores under SHARK_ROOM.
+	 * A shore's expected mix: each kind's odds summed over shore spots within LAKE_REACH of its spawn points (with
+	 * "own spots", its rings' spots), less kinds that only grow in on rings, and sharks under SHARK_ROOM.
 	 */
 	private Map<Integer, Integer> shoreWants(Shoal shoal)
 	{
@@ -5440,9 +5407,8 @@ final class RiverSpotFish
 							&& (shoal.lake ? apartSquared <= LAKE_JOIN_RANGE * LAKE_JOIN_RANGE
 							: swimmer.s >= circle.along - JOIN_BEFORE))
 						{
-							// Lake fish only decide once they could join (fished, their kind, room, clear water to the
-							// ring), so ones nearby before then, held back to keep the kinds even, or behind land, still
-							// can later; river fish decide once, as they pass.
+							// Lake fish decide once they could join (fished, their kind, room,
+							// clear water), so ones held back can join later; river fish decide once, as they pass.
 							boolean could = swimmer.shrinkingSince < 0 && fishing == circle.npc && drawn(circle, swimmer.item)
 								&& fewest(shoal, circle, swimmer.item) && hasRoom(shoal, circle, swimmer.item)
 								&& (!shoal.lake || inSight(shoal.river, swimmer.x, swimmer.y, circle.x, circle.y));
@@ -5560,9 +5526,8 @@ final class RiverSpotFish
 					it.remove();
 					continue;
 				}
-				// A splash where it left the water and where it landed, if it's showing: under the part of its model
-				// at the water (its lowest point: the tail leaving, the nose landing), and moved on this step, so back
-				// along its way by however far past that it went (it can't turn in the air).
+				// Splashes where it leaves the water and lands, under its lowest point, moved back along its way by
+				// however far past it went this step.
 				int leapAge = swimmer.leapingSince < 0 ? -1 : cycle - swimmer.leapingSince;
 				int left = over(leapAge, ticks, LEAP_RUN_TICKS);
 				int past = Math.max(left, over(leapAge, ticks, LEAP_RUN_TICKS + LEAP_TICKS));
@@ -6169,11 +6134,8 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * Grows fish in on a fished shore ring, each kind to its target on its own timer (ShoreFish.ringGap), so kinds come
-	 * independently and can overlap: on rings that grow their own fish, every kind it draws; on any shore, shrimps,
-	 * anchovies and lobsters, which never roam. A kind's first comes a random part of its gap after fishing starts.
-	 * Lane fish come in the widest gap of their lane, shrimps and anchovies anywhere round it (they don't mind room);
-	 * but when fishing starts, shrimps, anchovies and karambwanji all come at once, from one way.
+	 * Grows fish in on a fished shore ring, each kind to its target on its own timer: every kind on rings that grow
+	 * their own, and shrimps, anchovies and lobsters on any shore; streaming kinds all come at once from one way.
 	 */
 	private void growRing(Shoal shoal, Circle circle, int cycle, ThreadLocalRandom random)
 	{
@@ -6818,10 +6780,8 @@ final class RiverSpotFish
 		}
 		else if (swimmer.circle != null)
 		{
-			// Circling: aim at the lane just ahead, found every tick (it's cheap) so it follows the curve rather than
-			// jumping round it a decision at a time. Swimming in, curve round to it; once in its lane, follow it
-			// closely, still eased.
-			// Shrimps and anchovies in their lane move to one next to it now and then.
+			// Circling: aims at the lane just ahead every tick, curving in to it, then following it, eased.
+			// Shrimps and anchovies in their lane move to a neighbouring one now and then.
 			if (shoal.deciding && off <= LANE_ARRIVED && ShoreFish.isKrill(swimmer.item) && swimmer.circle.lanes.length > 1
 				&& ThreadLocalRandom.current().nextInt(ShoreFish.KRILL_LANE_EVERY) < DECIDE_EVERY)
 			{
@@ -6843,9 +6803,8 @@ final class RiverSpotFish
 			toward = swimmer.steer;
 		}
 		double turn = wrap(toward - swimmer.facing);
-		// Swimming in, it turns gently while far and tightens as it nears.
-		// In the air, it holds its heading, unless it would come down off the water: then it turns as it would
-		// swimming, to land on it.
+		// Swimming in, it turns gently while far, tighter nearer; in the air it holds its heading unless it would land
+		// off the water.
 		boolean air = leapAge >= LEAP_RUN_TICKS && leapAge < LEAP_RUN_TICKS + LEAP_TICKS;
 		boolean holding = air && landsOnWater(river, swimmer, leapAge);
 		// Swordfish and sharks turn wider while roaming; not joining or round a circle (they'd swing wide, over land).
@@ -6917,14 +6876,12 @@ final class RiverSpotFish
 			double speed = Math.max(WIGGLE_LEAST, swimmer.swimming / (REFERENCE_SPEED * ownPace(look)));
 			swimmer.wiggle = (swimmer.wiggle + look.wiggleRate / 50.0 * WIGGLE_SPEED * speed * ticks) % FishModels.WIGGLE_FRAMES;
 		}
-		// Deep fish (117 HD) swim deep, above 117 HD's bed (or shallower near banks), quickly up on fish surfacers (no bobs or dips there). Other
-		// fish stay at the surface, but go down DIVE_DEPTH on fish divers, under logs across the water. All come up to
-		// circle, lobsters and krill a little above their sink.
+		// Deep fish (117 HD) swim deep above the bed, shallower near banks, up quickly on surfacers; others stay at the
+		// surface but dive DIVE_DEPTH on divers. All rise to circle, lobsters and krill a little above their sink.
 		swimmer.surfacing = river.marked(river.surface, x, y);
 		boolean diving = swimmer.deep == 0 && river.marked(river.dive, x, y);
-		// Shrimps and anchovies above their sink keep their own height (only depth below it is squeezed near banks), and
-		// circling spread between KRILL_TOP under the surface and KRILL_CIRCLE_RISE above their sink, inner lanes deeper,
-		// kept off 117 HD's bed.
+		// Shrimps and anchovies keep their own height above their sink; circling, spread between KRILL_TOP and
+		// KRILL_CIRCLE_RISE above their sink, inner lanes deeper, off 117 HD's bed.
 		boolean krill = ShoreFish.isKrill(swimmer.item);
 		double depth = swimmer.circle != null ? (krill
 			? krillCircleDepth(river, swimmer, x, y)
@@ -7329,9 +7286,8 @@ final class RiverSpotFish
 			double angle = Math.toDegrees(Math.atan2(drop, 2 * SLOPE_LOOK));
 			swimmer.slopeWant = -Math.signum(angle) * Math.min(SLOPE_MOST, Math.max(0, Math.abs(angle) - SLOPE_MIN));
 			swimmer.along = 1;
-			// Climbing: tilted up more, but no steeper than the water from here to just ahead (read above), so it
-			// levels out nearing the top; and only some of its speed going along the ground, as little as the water
-			// ahead allows, so it speeds up nearing the top.
+			// Climbing: tilted up, but no steeper than the water just ahead, so it levels out near the top; only part
+			// of its speed goes along the ground.
 			if (angle < 0)
 			{
 				double up = Math.toDegrees(Math.atan2(swimmer.surface - ahead, SLOPE_LOOK));

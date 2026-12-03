@@ -89,9 +89,8 @@ final class SeaSpotFish
 	// Most a fish turns in or out while changing lanes (radians), and how quickly it eases there.
 	private static final double MAX_DRIFT = 0.35;
 	private static final double DRIFT_EASE = 0.1;
-	// Speeds in local units per client tick: REFERENCE_SPEED at the middle lane, scaled from INNER_SPEED
-	// to OUTER_SPEED; per-fish spread (percent); surge from INNER_SURGE to OUTER_SURGE over a random
-	// period.
+	// Speeds (local units per client tick): REFERENCE_SPEED at the middle lane, INNER_SPEED to OUTER_SPEED across
+	// the lanes; each fish's spread (percent); surge INNER_SURGE to OUTER_SURGE over a random period.
 	private static final double REFERENCE_SPEED = 2 * Math.PI / 1.4 * SCALE;
 	private static final double INNER_SPEED = 0.7;
 	// The innermost lane's speed, as a share of the middle lane's.

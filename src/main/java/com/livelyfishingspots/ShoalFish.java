@@ -23,11 +23,8 @@ import net.runelite.api.gameval.NpcID;
 import net.runelite.api.gameval.ObjectID;
 
 /**
- * Fish swimming with the Sailing shoals, flocking: each fish steers away from fish too close, the way its neighbours
- * swim and towards their middle, and back towards the shoal the further it strays; at a stop streaming round it,
- * while it swims heading its way, each for its own spot in a teardrop round it; turning only so fast, leaning and
- * bending its tail into its turns. A shoal is a world entity; its kind comes from its clickbox object, its depth from
- * its ripples.
+ * Fish flocking with the Sailing shoals: streaming round a shoal at its stops and following it as it swims, each
+ * turning only so fast, leaning and bending into its turns. Kinds from its clickbox, depth from its ripples.
  */
 class ShoalFish
 {
@@ -51,10 +48,8 @@ class ShoalFish
 	// For the debug plugin: every shoal's fish this kind instead (0 for their own).
 	static int FORCED = 0;
 
-	// Flocking, each a weight on a way to steer, at a stop (tuning spinners): away from fish nearer than SPACE body
-	// lengths, the way of fish within VIEW body lengths, and towards their middle (krill KRILL_COHERE times more);
-	// towards the shoal, gently within RADIUS (local units) and harder the further out; and the shoal's way while it
-	// swims.
+	// Flocking weights at a stop (tuning spinners): away from fish nearer than SPACE body lengths, along those within
+	// VIEW, to their middle (krill KRILL_COHERE times), to the shoal (gently within RADIUS), its way while it swims.
 	static double SEPARATE = 1;
 	static double ALIGN = 0.75;
 	static double COHERE = 0.6;
@@ -76,10 +71,8 @@ class ShoalFish
 	static double TRAVEL_COHERE = 0.3;
 	static double TRAVEL_SEEK = 2;
 	static int TRAVEL_RADIUS = 384;
-	// While the shoal swims, each fish heads for its own spot in a teardrop round it: a half circle SPOT of
-	// TRAVEL_RADIUS ahead and to the sides, narrowing to a point TAIL times as far behind (tuning spinner); as hard as
-	// TRAVEL_SPOT (tuning spinner), full once SPOT_NEAR (local units) from it. Spots drift this much (share) a client
-	// tick.
+	// While the shoal swims, each fish heads for its own spot in a teardrop round it, SPOT of TRAVEL_RADIUS ahead and
+	// TAIL times as far behind, pulled TRAVEL_SPOT hard, full by SPOT_NEAR; spots drift SPOT_DRIFT a client tick.
 	private static final double SPOT = 0.8;
 	static double TAIL = 3.5;
 	static double TRAVEL_SPOT = 2;
@@ -92,10 +85,8 @@ class ShoalFish
 	static double ORBIT = 1;
 	static int ORBIT_RADIUS = 350;
 	static double ORBIT_SPREAD = 0.4;
-	// The shape streamed round, picked at random at each stop and turned any way: a circle, or these shares of the
-	// time a figure 8 or a 3:2 Lissajous loop, each this many times as wide as the circle (tuning spinners). Each fish
-	// steers for the spot ORBIT_LEAD (local units) on along the shape from the nearest point of it, found by looking
-	// ORBIT_LOOK steps of ORBIT_STEP (radians) back and twice that on.
+	// Stop shapes, picked at each stop and turned any way: a circle, or a figure 8 or 3:2 Lissajous these shares of
+	// the time and times as wide; fish steer ORBIT_LEAD on from their nearest point, searched ORBIT_LOOK steps back.
 	static double FIGURE_EIGHT_SHARE = 0.5;
 	static double FIGURE_EIGHT_SIZE = 1;
 	static double LISSAJOUS_SHARE = 0.25;
@@ -126,16 +117,14 @@ class ShoalFish
 	private static final double WHIM_TURN = 0.08;
 	// Neighbours are looked at every this many client ticks.
 	private static final int NEIGHBOUR_EVERY = 2;
-	// How fast a fish's wanted way eases to the latest steering, so it holds a course rather than correcting every tick
-	// (share per client tick, tuning spinner); and how fast the turn rate its lean and bend follow eases, below what
-	// share of its sharpest turn they stay straight.
+	// How fast a fish's wanted way eases to its steering, a share a client tick (tuning spinner); how fast its turn
+	// rate for lean and bend eases; and the share of its sharpest turn under which they stay straight.
 	static double STEER_EASE = 0.06;
 	private static final double TURN_EASE = 0.08;
 	private static final double TURN_DEAD = 0.1;
 
-	// Speed (local units per client tick): cruising at a stop; while the shoal swims, its speed, a little faster with
-	// the shoal ahead and slower with it behind (share per RADIUS), and faster still beyond RADIUS; never more than
-	// TOP times the faster of the two (tuning spinners for the cruise and SLOWEST).
+	// Speed (local units per client tick): CRUISE at a stop; while swimming, the shoal's, more with it ahead and less
+	// behind, more beyond RADIUS; at most TOP times the faster (tuning spinners for CRUISE and SLOWEST).
 	static double CRUISE = 5;
 	private static final double AHEAD = 1;
 	private static final double CATCH_UP = 0.01;
@@ -158,9 +147,8 @@ class ShoalFish
 	static double LEAN = 85;
 	private static final double LEAN_MOST = 20;
 	private static final double LEAN_EASE = 0.1;
-	// The tail bends (its tip, degrees): through turns, by BEND_FULL at its sharpest turn and as much less for gentler
-	// ones, times BEND; and wagging, at most TAIL_WAG at full pace (tuning spinners). Whole steps of
-	// FishModels.tailStep(), at most TAIL_MOST_DEGREES either way.
+	// Tail bend at the tip (degrees): BEND_FULL times BEND at the sharpest turn, less for gentler ones, plus a wag of
+	// up to TAIL_WAG at full pace (tuning spinners); in FishModels.tailStep() steps, at most TAIL_MOST_DEGREES.
 	static double BEND = 1;
 	private static final double BEND_FULL = 20;
 	static double TAIL_WAG = 25;
@@ -745,9 +733,8 @@ class ShoalFish
 			}
 			steerX += spotX / fromSpot * spot;
 			steerY += spotY / fromSpot * spot;
-			// At a stop, streaming round the shoal: along its own copy of the stop's shape, wobbling bigger and smaller,
-			// towards a spot a little on from the nearest point of it.
-			// A crossing shape is held harder and more tightly, so it reads as one.
+			// At a stop, streaming round its own copy of the stop's shape, wobbling in size, towards a spot just on
+			// from its nearest point; crossing shapes held harder and tighter.
 			boolean crossing = pack.shape != CIRCLE;
 			double orbit = ORBIT * (1 - pack.moving) * (crossing ? SHAPE_HOLD : 1);
 			if (orbit > 0)

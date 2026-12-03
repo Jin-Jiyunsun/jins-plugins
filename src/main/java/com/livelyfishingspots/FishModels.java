@@ -205,17 +205,15 @@ final class FishModels
 	static final int TAIL_STEP = 5;
 	// Giant krill, small and many, bend theirs in coarser steps and never lean, to keep their models few.
 	private static final int KRILL_TAIL_STEP = 10;
-	// Sharks and swordfish (sea spots, lakes and shores) bend their tails as the Sailing shoal fish do, never tipped:
-	// wagging at most BENDER_WAG degrees at the tip at full pace in BENDER_POSES stepped poses a beat, plus their turn
-	// bend; whole TAIL_STEPs, at most BENDER_MOST either way (tuning spinners for the degrees).
+	// Sharks and swordfish bend their tails like the shoal fish, never tipped: wag up to BENDER_WAG degrees at full
+	// pace in BENDER_POSES poses a beat, plus their turn bend, in TAIL_STEPs up to BENDER_MOST (tuning spinners).
 	static final Set<Integer> TAIL_BENDERS = Set.of(ItemID.RAW_SHARK, ItemID.RAW_SWORDFISH);
 	static double BENDER_WAG = 20;
 	static double BENDER_TURN = 20;
 	private static final int BENDER_POSES = 8;
 	static final int BENDER_MOST = 7;
-	// They lean into turns as the shoal fish do: degrees per unit of speed times turn (local units and radians per
-	// client tick, left turns positive), at most BENDER_LEAN_MOST, eased at BENDER_LEAN_EASE a client tick (tuning
-	// spinner for the first), in pitchStep() steps.
+	// Their lean into turns: degrees per speed times turn (per client tick, left turns positive), at most
+	// BENDER_LEAN_MOST, eased BENDER_LEAN_EASE a client tick, in pitchStep() steps (tuning spinner for the first).
 	static double BENDER_LEAN = 85;
 	private static final double BENDER_LEAN_MOST = 20;
 	private static final double BENDER_LEAN_EASE = 0.1;

@@ -23,9 +23,8 @@ final class ShoreFish
 	// Shore shrimps and anchovies (giant krill ids, kept apart from the sea's).
 	static final int SHRIMP = FishModels.SHORE_SHRIMP;
 	static final int ANCHOVIES = FishModels.SHORE_ANCHOVIES;
-	// Each spot type's fish and odds (each type's odds sum to 100, so spots count evenly in a mix): net/bait,
-	// cage/harpoon, big net/harpoon, Piscatoris' net/harpoon (monkfish), the Wilderness' cage (dark crabs), Port
-	// Piscarilius' bait (anglerfish), Karamja's fish (karambwan) and the Holy Lake's net (karambwanji).
+	// Each spot type's fish and odds (summing to 100, so spots count evenly in a mix): net/bait, cage/harpoon, big
+	// net, monkfish, dark crab, anglerfish, karambwan and karambwanji spots.
 	private static final int[][] SALT = {{SHRIMP, ANCHOVIES, ItemID.RAW_SARDINE, ItemID.RAW_HERRING}, {14, 2, 42, 42}};
 	private static final int[][] RARE = {{ItemID.RAW_LOBSTER, ItemID.RAW_TUNA, ItemID.RAW_SWORDFISH}, {25, 60, 15}};
 	private static final int[][] MEMBER = {{ItemID.RAW_MACKEREL, ItemID.RAW_COD, ItemID.RAW_BASS, ItemID.RAW_SHARK},
@@ -149,9 +148,8 @@ final class ShoreFish
 		int[][] type = SPOTS.get(npc);
 		return type == null ? otherwise : OPTIONS.get(type);
 	}
-	// Lakes baked with "rings grow" (places too tight for fish to swim in to a spot): there none join or head for
-	// one; while a spot is fished, fish of the kinds it draws grow in on its lanes, and shrink away once it isn't,
-	// apart from the lake's own fish. At most so many shrimps and anchovies grown in (tuning spinner).
+	// Lakes baked with "rings grow": no fish join or head for rings; while a spot is fished its kinds grow in on its
+	// lanes and shrink away after. At most RING_SPAWN_KRILL_MOST shrimps and anchovies grown in (tuning spinner).
 	static int RING_SPAWN_KRILL_MOST = 60;
 	// Karambwanji grown in on a ring, at most (fewer than shrimps).
 	static final int RING_SPAWN_KARAMBWANJI_MOST = 20;

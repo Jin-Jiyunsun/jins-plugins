@@ -49,19 +49,15 @@ import net.runelite.client.util.ColorUtil;
 import net.runelite.client.util.Filepath;
 
 /**
- * Dev only, never shipped: tools for building Lively Fishing Spots. Baking rivers and lakes (picking routes, lake
- * spawns, forks and fish marks from the tile menu, recording the water walked), tuning spinners, debug drawing and the
- * debug panel. Built with the dev client from src/debug; the plugin itself is built from src/main alone. It finds
- * the plugin in RuneLite's plugin list (a plugin dependency needs the other plugin to offer a service). Its menu
- * entries are RuneLite's own: nothing is sent to the game.
+ * Dev only, never shipped: baking rivers and lakes, tuning spinners, debug drawing and the debug panel, built with
+ * the dev client from src/debug. Finds the plugin in RuneLite's plugin list; its menu entries never reach the game.
  */
 @Slf4j
 @PluginDescriptor(
 	name = "Lively Fishing Spots debug",
 	description = "Dev tools for Lively Fishing Spots: baking, tuning and debug drawing",
 	developerPlugin = true,
-	// Its folder: .runelite/plugin-data/lively-fishing-spots-debug. RuneLite moved the old one,
-	// .runelite/lively-fishing-spots, into it the first time.
+	// Its folder: .runelite/plugin-data/lively-fishing-spots-debug (the old .runelite folder is moved into it).
 	internalName = "lively-fishing-spots-debug",
 	legacyDataDirectory = "lively-fishing-spots"
 )
@@ -219,10 +215,8 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 	}
 
 	/**
-	 * Follows the plugin's rivers, which are new each time it starts (in either order with this one): a baker and
-	 * drawing for them, every tuning spinner's value and each fish's look set, the fish started again with them, side
-	 * channels picked but not laid yet given their paths, and the bakes in .runelite read in. False if the plugin isn't
-	 * running. Client thread.
+	 * Follows the plugin's rivers, new each time it starts: a baker and drawing for them, every spinner's value set,
+	 * fish restarted, pending side channels laid and the .runelite bakes read in. False if the plugin isn't running.
 	 */
 	private boolean attached()
 	{

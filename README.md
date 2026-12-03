@@ -1,7 +1,7 @@
 # Lively Fishing Spots
 
 <p align="center">
-<img width="800" height="590" alt="splash" src="https://github.com/user-attachments/assets/9bc74dba-ce3f-4f51-b6dc-e373c3ceac6c" />
+<img width="800" height="578" alt="river" src="https://github.com/user-attachments/assets/78889927-f65c-4bca-a99e-0c97f9c58077" />
 </p>
 
 Brings fishing spots to life: the spots at sea each have a small shoal of the fish you can catch at them, the Sailing
@@ -34,6 +34,10 @@ swimming along the shore.
 With 117 HD, since it has transparent water, fish swim deeper, and lobsters, shrimps and anchovies
 appear. Other renderers draw the water solid, so only fish at the surface are shown.
 
+<p align="center">
+<img width="624" height="572" alt="shoal" src="https://github.com/user-attachments/assets/dc5efc06-e515-4ab2-a8ac-472109ffcc50" />
+</p>
+
 ## Settings
 
 - **Sea fish**: fish swimming round the fishing spots at sea, on or off.
@@ -49,6 +53,10 @@ appear. Other renderers draw the water solid, so only fish at the surface are sh
   fished.
 - **Hide game's shoal fish (117 HD)**: with 117 HD, hides the few fish the game itself shows swimming about
   the shoals.
+
+<p align="center">
+<img width="800" height="663" alt="shore" src="https://github.com/user-attachments/assets/1dec1899-3cba-4977-941c-56c867746c16" />
+</p>
 
 ### License
 

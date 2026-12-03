@@ -452,6 +452,8 @@ final class RiverSpotFish
 	// Client ticks to grow in or shrink away, and how many sizes that takes.
 	private static final int GROW_CYCLES = 50;
 	private static final int GROW_STEPS = 6;
+	// Sharks, being big, grow and shrink in finer steps.
+	private static final int SHARK_GROW_STEPS = 16;
 
 	// Circle: outer lane radius, lanes, lane spacing (local units), most fish.
 	static double CIRCLE_SIZE = 58;
@@ -563,6 +565,10 @@ final class RiverSpotFish
 	// Climbing, tails wag this much faster, fully by CLIMB_WAG_SLOPE degrees nose up.
 	static double CLIMB_WAG = 1.5;
 	private static final double CLIMB_WAG_SLOPE = 30;
+	// Sharks and swordfish bend their tails into turns, FishModels.BENDER_TURN at their sharpest turn and straight
+	// through the gentlest TAIL_TURN_DEAD of it, eased at TAIL_EASE a client tick.
+	private static final double TAIL_TURN_DEAD = 0.1;
+	private static final double TAIL_EASE = 0.08;
 	// Leaps: leaping fish on their way (not circling) now and then jump clear of the water, every so many seconds
 	// on average each. A run-up of so many client ticks, curving up to the surface and speeding up to LEAP_SPEED
 	// times its speed; so many in the air, up to so high over the water (local units) and back; then landed, carried
@@ -1257,6 +1263,8 @@ final class RiverSpotFish
 		int shrinkingSince = -1;
 		private int step;
 		private int wantStep;
+		// Its size steps from nothing to full size.
+		private final int steps;
 		private int pitch;
 		// Lobsters on the bed: banked to its slope across their heading, in tilt steps.
 		private int bank;
@@ -1265,6 +1273,13 @@ final class RiverSpotFish
 		private final boolean wiggles;
 		private double wiggle;
 		private int frame;
+		// Sharks and swordfish bend their tails (never tipped): turn rate (radians per client tick) and the tail's bend
+		// into it (degrees), both eased.
+		private final boolean bends;
+		private double turning;
+		private double curve;
+		// And its lean into turns, degrees, right side down.
+		private double lean;
 		// Nose up along the water's slope, degrees: as last read, and eased towards it.
 		private double slopeWant;
 		private double slope;
@@ -1306,6 +1321,8 @@ final class RiverSpotFish
 			wag = random.nextDouble(2 * Math.PI);
 			bobClock = random.nextInt(BOB_CYCLES + BOB_REST_CYCLES);
 			wiggles = FishModels.wiggles(item);
+			bends = FishModels.TAIL_BENDERS.contains(item);
+			steps = growSteps(item);
 			wiggle = random.nextDouble(FishModels.WIGGLE_FRAMES);
 		}
 	}
@@ -2093,7 +2110,7 @@ final class RiverSpotFish
 	{
 		for (int item : kinds)
 		{
-			for (int step = GROW_STEPS; step >= 1; step--)
+			for (int step = growSteps(item); step >= 1; step--)
 			{
 				models.queue(item, size(item, step), 0, 0, true);
 			}
@@ -2101,12 +2118,21 @@ final class RiverSpotFish
 			double most = look.tip / 100.0 * ((look.rise > 0 ? BOB_PITCH : 0) + (look.dipDepth > 0 ? DIP_PITCH : 0));
 			most = kinds == LEAPING_FISH ? Math.max(most, LEAP_PITCH) : most;
 			int steps = (int) Math.ceil(most / FishModels.pitchStep(item));
+			// Tail benders are never tipped: their full-size tail poses instead.
+			if (FishModels.TAIL_BENDERS.contains(item))
+			{
+				for (int tail = -FishModels.BENDER_MOST; tail <= FishModels.BENDER_MOST; tail++)
+				{
+					models.queue(item, size(item, growSteps(item)), 0, tail & 15, false);
+				}
+				continue;
+			}
 			int frames = FishModels.wiggles(item) ? FishModels.WIGGLE_FRAMES : 1;
 			for (int pitch = -steps; pitch <= steps; pitch++)
 			{
 				for (int frame = 0; frame < frames; frame++)
 				{
-					models.queue(item, size(item, GROW_STEPS), pitch, frame, false);
+					models.queue(item, size(item, growSteps(item)), pitch, frame, false);
 				}
 			}
 		}
@@ -3214,10 +3240,10 @@ final class RiverSpotFish
 	 */
 	private int allUnder(int item)
 	{
-		Model full = models.made(item, size(item, GROW_STEPS), 0, 0, 0);
+		Model full = models.made(item, size(item, growSteps(item)), 0, 0, 0);
 		if (full == null)
 		{
-			models.queue(item, size(item, GROW_STEPS), 0, 0, true);
+			models.queue(item, size(item, growSteps(item)), 0, 0, true);
 			return -1;
 		}
 		return Math.max(0, (int) Math.ceil(FishModels.spread(full.getVerticesY(), full.getVerticesCount())
@@ -4444,7 +4470,15 @@ final class RiverSpotFish
 	 */
 	private static int size(int item, int step)
 	{
-		return Math.max(1, FishModels.look(item).size * step / GROW_STEPS);
+		return Math.max(1, FishModels.look(item).size * step / growSteps(item));
+	}
+
+	/**
+	 * A kind's size steps from nothing to full size.
+	 */
+	private static int growSteps(int item)
+	{
+		return item == ItemID.RAW_SHARK ? SHARK_GROW_STEPS : GROW_STEPS;
 	}
 
 	/**
@@ -4764,7 +4798,7 @@ final class RiverSpotFish
 	private Swimmer spawn(Shoal shoal, double s, double[] place, boolean grow, int cycle, ThreadLocalRandom random,
 		int item, Group group, double slot)
 	{
-		int step = grow ? 1 : GROW_STEPS;
+		int step = grow ? 1 : growSteps(item);
 		Model model = models.model(item, size(item, step), 0, 0);
 		if (model == null)
 		{
@@ -5562,7 +5596,7 @@ final class RiverSpotFish
 		int steps = (int) Math.ceil(LEAP_PITCH / FishModels.PITCH_STEP);
 		for (int pitch = -steps; pitch <= steps; pitch++)
 		{
-			models.queue(swimmer.item, size(swimmer.item, GROW_STEPS), pitch, 0, false);
+			models.queue(swimmer.item, size(swimmer.item, swimmer.steps), pitch, 0, false);
 		}
 	}
 
@@ -5766,7 +5800,7 @@ final class RiverSpotFish
 	{
 		return leapRate(swimmer.item) > 0 && swimmer.circle == null && swimmer.bound == null
 			&& swimmer.growingSince < 0 && swimmer.shrinkingSince < 0 && swimmer.inSight >= 1
-			&& swimmer.step == GROW_STEPS && (shoal.lake || leapStaysShown(shoal, swimmer))
+			&& swimmer.step == swimmer.steps && (shoal.lake || leapStaysShown(shoal, swimmer))
 			&& swimmer.dippingSince < 0 && !swimmer.surfacing && swimmer.slope <= 1 && swimmer.setOffAt < 0
 			&& cycle >= swimmer.leapsFrom;
 	}
@@ -5970,7 +6004,7 @@ final class RiverSpotFish
 		{
 			body.shrinkingSince = cycle;
 		}
-		int step = growStep(body.growingSince, body.shrinkingSince, cycle);
+		int step = growStep(body.growingSince, body.shrinkingSince, cycle, GROW_STEPS);
 		if (step == 0)
 		{
 			return false;
@@ -6018,20 +6052,20 @@ final class RiverSpotFish
 	 * A fish or body's grow step: growing in since a client tick, or shrinking away since another (0 once gone), else
 	 * full size.
 	 */
-	private static int growStep(int growingSince, int shrinkingSince, int cycle)
+	private static int growStep(int growingSince, int shrinkingSince, int cycle, int steps)
 	{
 		if (shrinkingSince >= 0)
 		{
 			// Full size until it starts (one swimming off shrinks a little later).
 			double through = Math.max(0, (cycle - shrinkingSince) / (double) GROW_CYCLES);
-			return through >= 1 ? 0 : Math.max(1, (int) Math.ceil(GROW_STEPS * (1 - through)));
+			return through >= 1 ? 0 : Math.max(1, (int) Math.ceil(steps * (1 - through)));
 		}
 		if (growingSince >= 0)
 		{
 			double through = (cycle - growingSince) / (double) GROW_CYCLES;
-			return Math.max(1, Math.min(GROW_STEPS, (int) Math.ceil(GROW_STEPS * through)));
+			return Math.max(1, Math.min(steps, (int) Math.ceil(steps * through)));
 		}
-		return GROW_STEPS;
+		return steps;
 	}
 
 	/**
@@ -6811,7 +6845,19 @@ final class RiverSpotFish
 			? TURN_RATE * ShoreFish.BIG_TURN
 			: TURN_RATE;
 		double most = holding ? 0 : turnRate * ticks * (swimmer.circle != null ? JOIN_TURN + (1 - JOIN_TURN) * near : 1);
-		swimmer.facing = wrap(swimmer.facing + Math.max(-most, Math.min(most, turn)));
+		double turned = Math.max(-most, Math.min(most, turn));
+		swimmer.facing = wrap(swimmer.facing + turned);
+		if (swimmer.bends)
+		{
+			// The tail follows the turn, as much as the turn is of its sharpest.
+			double tailEase = Math.min(1, TAIL_EASE * ticks);
+			swimmer.turning += (turned / Math.max(1, ticks) - swimmer.turning) * tailEase;
+			double share = Math.max(-1, Math.min(1, swimmer.turning / turnRate));
+			share = Math.abs(share) < TAIL_TURN_DEAD ? 0
+				: (share - Math.signum(share) * TAIL_TURN_DEAD) / (1 - TAIL_TURN_DEAD);
+			swimmer.curve += (-FishModels.BENDER_TURN * share - swimmer.curve) * tailEase;
+			swimmer.lean = FishModels.benderLean(swimmer.lean, swimmer.swimming, swimmer.turning);
+		}
 		swimmer.headX = Math.cos(swimmer.facing);
 		swimmer.headY = Math.sin(swimmer.facing);
 		double x = swimmer.x + swimmer.headX * moved;
@@ -6917,7 +6963,7 @@ final class RiverSpotFish
 		{
 			swimmer.shrinkingSince = cycle;
 		}
-		int step = growStep(swimmer.growingSince, swimmer.shrinkingSince, cycle);
+		int step = growStep(swimmer.growingSince, swimmer.shrinkingSince, cycle, swimmer.steps);
 		if (step == 0)
 		{
 			return false;
@@ -6962,7 +7008,7 @@ final class RiverSpotFish
 		if (drawn)
 		{
 			// No bigger than it's grown into sight.
-			swimmer.wantStep = Math.min(swimmer.wantStep, Math.max(1, (int) Math.ceil(GROW_STEPS * swimmer.inSight)));
+			swimmer.wantStep = Math.min(swimmer.wantStep, Math.max(1, (int) Math.ceil(swimmer.steps * swimmer.inSight)));
 			place(shoal, swimmer, cycle);
 		}
 		swimmer.shown = drawn;
@@ -7240,7 +7286,9 @@ final class RiverSpotFish
 		// Wagging as hard at its own pace as others at theirs, so slow kinds don't look limp.
 		double pace = Math.min(1, swimmer.swimming / (REFERENCE_SPEED * ownPace(look)));
 		double wag = Perspective.SINE[(int) (swimmer.wag * 1024 / Math.PI) & 2047] / 65536.0;
-		int swung = heading + (int) Math.round(WAG * look.wag / 100.0 * pace * pace * wag) & 2047;
+		// Full-size sharks and swordfish wag their tails instead (below).
+		int swung = swimmer.bends && swimmer.step == swimmer.steps ? heading
+			: heading + (int) Math.round(WAG * look.wag / 100.0 * pace * pace * wag) & 2047;
 		swimmer.fish.setOrientation(swung + look.turn * 2048 / 360 & 2047);
 		int x = (int) Math.round(swimmer.x) + (look.pivot * (Perspective.SINE[swung] - Perspective.SINE[heading]) >> 16);
 		int y = (int) Math.round(swimmer.y)
@@ -7353,12 +7401,14 @@ final class RiverSpotFish
 		tip = onBed ? bedTip + (1 - close) * (tip + swimmer.lobsterTip) : tip;
 		// Only at full size, so growing and shrinking fish make no tilted models; rolled at most 75 degrees.
 		double step = FishModels.pitchStep(swimmer.item);
-		boolean tilts = swimmer.wantStep == GROW_STEPS;
-		int pitch = tilts ? (int) Math.round(tip / step) : 0;
+		boolean tilts = swimmer.wantStep == swimmer.steps;
+		int pitch = tilts && !swimmer.bends ? (int) Math.round(tip / step) : 0;
 		int most = (int) (75 / step);
-		int bank = onBed && tilts ? Math.max(-most, Math.min(most, (int) Math.round(bedBank / step))) : 0;
-		// Wiggle frame, as at sea.
-		int frame = tilts && swimmer.wiggles ? (int) swimmer.wiggle : 0;
+		int bank = onBed && tilts ? Math.max(-most, Math.min(most, (int) Math.round(bedBank / step)))
+			: tilts && swimmer.bends ? (int) Math.round(swimmer.lean / step) : 0;
+		// Wiggle frame, as at sea; or for full-size sharks and swordfish, their tail's pose.
+		int frame = tilts && swimmer.wiggles ? (int) swimmer.wiggle
+			: tilts && swimmer.bends ? FishModels.benderFrame(swimmer.wag, pace, swimmer.curve) : 0;
 		if (pitch != swimmer.pitch || bank != swimmer.bank || frame != swimmer.frame || swimmer.wantStep != swimmer.step)
 		{
 			// Use only made models; queue a missing one and keep the current model meanwhile.

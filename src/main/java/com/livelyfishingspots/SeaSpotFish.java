@@ -128,6 +128,10 @@ final class SeaSpotFish
 	// wag.
 	private static final int WAG = 20;
 	private static final double WAG_DISTANCE = 100 * SCALE;
+	// Sharks and swordfish bend their tails into the ring, FishModels.BENDER_TURN at this turn rate (radians per
+	// client tick), eased at TAIL_EASE a client tick.
+	private static final double SHARPEST_TURN = 0.056;
+	private static final double TAIL_EASE = 0.08;
 	// Most tip in degrees, in a dip and in a bob.
 	private static final double DIP_PITCH = 20;
 	private static final double BOB_PITCH = 8;
@@ -265,8 +269,13 @@ final class SeaSpotFish
 		// Wiggle frame shown and start offset, client ticks.
 		private int frame;
 		private int wiggleStart;
-		// Whether its arms wiggle.
+		// Whether its arms wiggle; whether its tail bends (sharks, swordfish) and how far into its turn (degrees).
 		private boolean wiggles;
+		private boolean bends;
+		private double curve;
+		// Its lean into the ring (degrees, right side down) and the bank step shown.
+		private double lean;
+		private int bank;
 		// Extra depth below its kind's sink, local units.
 		private int deeper;
 		// Length nose to tail, local units.
@@ -616,6 +625,7 @@ final class SeaSpotFish
 		swimmer.swayed = sway(swimmer, cycle);
 		swimmer.wiggleStart = random.nextInt(50 * FishModels.WIGGLE_FRAMES);
 		swimmer.wiggles = FishModels.wiggles(item);
+		swimmer.bends = FishModels.TAIL_BENDERS.contains(item);
 		swimmer.deeper = deeper;
 		int points = model.getVerticesCount();
 		swimmer.length = Math.max(FishModels.spread(model.getVerticesX(), points), FishModels.spread(model.getVerticesZ(), points));
@@ -648,6 +658,15 @@ final class SeaSpotFish
 			Look look = swimmer.look;
 			double most = look.tip / 100.0 * ((look.rise > 0 ? BOB_PITCH : 0) + (look.dipDepth > 0 ? DIP_PITCH : 0));
 			int steps = (int) Math.ceil(most / FishModels.pitchStep(swimmer.item));
+			// Tail benders are never tipped: their tail poses instead.
+			if (swimmer.bends)
+			{
+				for (int tail = -FishModels.BENDER_MOST; tail <= FishModels.BENDER_MOST; tail++)
+				{
+					models.queue(swimmer.item, swimmer.size, 0, tail & 15, false);
+				}
+				continue;
+			}
 			int frames = swimmer.wiggles ? FishModels.WIGGLE_FRAMES : 1;
 			for (int pitch = -steps; pitch <= steps; pitch++)
 			{
@@ -1040,7 +1059,9 @@ final class SeaSpotFish
 		int heading = (int) Math.round((swimmer.angle - drift) * 2048 / (2 * Math.PI)) + 1536 & 2047;
 		// Slower fish wag less.
 		double pace = Math.min(1, speed / REFERENCE_SPEED);
-		int swung = heading + (int) Math.round(WAG * look.wag / 100.0 * pace * pace * Math.sin(swimmer.wag)) & 2047;
+		// Sharks and swordfish wag their tails instead (below).
+		int swung = swimmer.bends ? heading
+			: heading + (int) Math.round(WAG * look.wag / 100.0 * pace * pace * Math.sin(swimmer.wag)) & 2047;
 		// Spin at the kind's rate, if any.
 		int spun = look.spin == 0 ? 0 : swimmer.spinPhase - (int) ((long) look.spin * 2048 / 360 * cycle / 50);
 		swimmer.fish.setOrientation(swung + look.turn * 2048 / 360 + spun & 2047);
@@ -1062,23 +1083,36 @@ final class SeaSpotFish
 		// Tip with the bob and dip; level while resting.
 		double tip = look.tip / 100.0 * ((look.rise > 0 && bobAt >= 0 ? BOB_PITCH * Perspective.SINE[bobAt] / 65536 : 0)
 			- (swimmer.dippingSince >= 0 && look.dipDepth > 0 ? DIP_PITCH * Math.sin(2 * through) : 0));
-		int pitch = (int) Math.round(tip / FishModels.pitchStep(swimmer.item));
-		// Wiggle frames at the kind's rate.
+		int pitch = swimmer.bends ? 0 : (int) Math.round(tip / FishModels.pitchStep(swimmer.item));
+		// Wiggle frames at the kind's rate; or for sharks and swordfish, their tail's pose, bent into the ring as much
+		// as its turn is of SHARPEST_TURN.
 		int frame = swimmer.wiggles
 			? (int) ((long) (cycle + swimmer.wiggleStart) * look.wiggleRate / 50 % FishModels.WIGGLE_FRAMES) : 0;
-		if (pitch != swimmer.pitch || frame != swimmer.frame)
+		int bank = 0;
+		if (swimmer.bends)
+		{
+			// Round the ring its heading turns the way a right turn does elsewhere.
+			double turning = speed / Math.max(1, out);
+			double share = Math.min(1, turning / SHARPEST_TURN);
+			swimmer.curve += (FishModels.BENDER_TURN * share - swimmer.curve) * TAIL_EASE;
+			frame = FishModels.benderFrame(swimmer.wag, pace, swimmer.curve);
+			swimmer.lean = FishModels.benderLean(swimmer.lean, speed, -turning);
+			bank = (int) Math.round(swimmer.lean / FishModels.pitchStep(swimmer.item));
+		}
+		if (pitch != swimmer.pitch || frame != swimmer.frame || bank != swimmer.bank)
 		{
 			// Use only made models; queue a missing one and keep the current model meanwhile.
-			Model model = models.made(swimmer.item, swimmer.size, pitch, frame);
+			Model model = models.made(swimmer.item, swimmer.size, pitch, bank, frame);
 			if (model != null)
 			{
 				swimmer.fish.setModel(model);
 				swimmer.pitch = pitch;
 				swimmer.frame = frame;
+				swimmer.bank = bank;
 			}
 			else
 			{
-				models.queue(swimmer.item, swimmer.size, pitch, frame, true);
+				models.queue(swimmer.item, swimmer.size, pitch, bank, frame, true);
 			}
 		}
 	}

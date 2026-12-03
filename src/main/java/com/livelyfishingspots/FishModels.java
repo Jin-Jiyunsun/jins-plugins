@@ -50,7 +50,7 @@ final class FishModels
 	static final Map<Integer, Integer> ONE_SIDED_DEPTH = new HashMap<>(Map.of(ItemID.BRUT_SPAWNING_TROUT, 100,
 		ItemID.BRUT_SPAWNING_SALMON, 100, ItemID.RAW_LOBSTER, 40));
 	// Kinds squashed side to side, percent of their width (the debug plugin may tune it).
-	static final Map<Integer, Integer> THICKNESS = new HashMap<>(Map.of(ItemID.RAW_SHARK, 60, ItemID.BURNT_GIANT_KRILL, 70,
+	static final Map<Integer, Integer> THICKNESS = new HashMap<>(Map.of(ItemID.RAW_SHARK, 55, ItemID.BURNT_GIANT_KRILL, 70,
 		ItemID.RAW_HADDOCK, 70, ItemID.RAW_YELLOWFIN, 70, ItemID.RAW_HALIBUT, 70, ItemID.RAW_BLUEFIN, 70, ItemID.RAW_MARLIN, 70));
 	// Kinds that keep their untipped height when tipped, so a long nose doesn't lift out.
 	private static final Set<Integer> KEEP_HEIGHT = Set.of(ItemID.RAW_SWORDFISH);
@@ -69,8 +69,9 @@ final class FishModels
 	// And the tail fin's lower lobe swung back about the tail's root, then the fin squashed towards the centreline:
 	// root (percent along), swing (degrees), fin height (percent).
 	static final Map<Integer, int[]> SHOAL_LOBES = new HashMap<>(Map.of(ItemID.RAW_MARLIN, new int[]{64, 6, 86}));
-	// Where a Sailing shoal kind's tail bend (wag and turns) starts, percent of its length from the head; others 50.
-	static final Map<Integer, Integer> WAG_FROM = new HashMap<>(Map.of(ItemID.RAW_MARLIN, 35));
+	// Where a tail bend (wag and turns) starts, percent of the length from the head; others 50.
+	static final Map<Integer, Integer> WAG_FROM = new HashMap<>(Map.of(ItemID.RAW_MARLIN, 35, ItemID.RAW_SHARK, 35,
+		ItemID.RAW_SWORDFISH, 30));
 
 	/**
 	 * How one kind looks and moves. Angles in degrees, distances in local units, shares in percent.
@@ -137,8 +138,12 @@ final class FishModels
 		final int bend2;
 		final int tailSize;
 
+		// Its values in the order above, for tuning one of them.
+		private final int[] values;
+
 		private Look(int[] values)
 		{
+			this.values = values.clone();
 			roll = values[0];
 			tilt = values[1];
 			size = values[2];
@@ -200,6 +205,20 @@ final class FishModels
 	static final int TAIL_STEP = 5;
 	// Giant krill, small and many, bend theirs in coarser steps and never lean, to keep their models few.
 	private static final int KRILL_TAIL_STEP = 10;
+	// Sharks and swordfish (sea spots, lakes and shores) bend their tails as the Sailing shoal fish do, never tipped:
+	// wagging at most BENDER_WAG degrees at the tip at full pace in BENDER_POSES stepped poses a beat, plus their turn
+	// bend; whole TAIL_STEPs, at most BENDER_MOST either way (tuning spinners for the degrees).
+	static final Set<Integer> TAIL_BENDERS = Set.of(ItemID.RAW_SHARK, ItemID.RAW_SWORDFISH);
+	static double BENDER_WAG = 20;
+	static double BENDER_TURN = 20;
+	private static final int BENDER_POSES = 8;
+	static final int BENDER_MOST = 7;
+	// They lean into turns as the shoal fish do: degrees per unit of speed times turn (local units and radians per
+	// client tick, left turns positive), at most BENDER_LEAN_MOST, eased at BENDER_LEAN_EASE a client tick (tuning
+	// spinner for the first), in pitchStep() steps.
+	static double BENDER_LEAN = 85;
+	private static final double BENDER_LEAN_MOST = 20;
+	private static final double BENDER_LEAN_EASE = 0.1;
 	// Giant krill (shore shrimps and anchovies).
 	private static final Look KRILL = new Look(new int[]{90, -75, 25, 17, 50, 0, 16, 90, 0, 40, 60, 30, 7, 0, 1500,
 		0, 0, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100});
@@ -258,7 +277,7 @@ final class FishModels
 		Map.entry(ItemID.RAW_DARK_CRAB, new Look(new int[]{0, 0, 40, 17, 30, 3, 0, -90, 0, 40, 60, 30, 30, 0, 1500,
 			35, 0, 100, 0, 100, 50, 0, 0, 50, 50, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100})),
 		Map.entry(ItemID.RAW_TUNA, BASS),
-		Map.entry(ItemID.RAW_SWORDFISH, new Look(new int[]{-90, 19, 45, 17, 16, 2, 25, -90, 0, 40, 60, 30, 10, 10, 1500,
+		Map.entry(ItemID.RAW_SWORDFISH, new Look(new int[]{-90, 22, 45, 17, 16, 2, 25, -90, 0, 40, 60, 30, 10, 10, 1500,
 			35, 100, 100, 0, 120, 66, 80, -10, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100})),
 		Map.entry(ItemID.RAW_BASS, BASS),
 		// Sailing shoal fish, from the cod's look: turned head along -x first (PRE_TURN).
@@ -1166,11 +1185,31 @@ final class FishModels
 	}
 
 	/**
-	 * A Sailing shoal kind's tail step in degrees.
+	 * A tail-bending kind's tail step in degrees.
 	 */
 	static int tailStep(int item)
 	{
 		return item == SHOAL_KRILL ? KRILL_TAIL_STEP : TAIL_STEP;
+	}
+
+	/**
+	 * A shark's or swordfish's model frame for its tail: wag phase (radians), pace (0 to 1) and turn bend (degrees).
+	 */
+	static int benderFrame(double wag, double pace, double curve)
+	{
+		double pose = (Math.floor(wag / (2 * Math.PI) * BENDER_POSES) + 0.5) * 2 * Math.PI / BENDER_POSES;
+		double bend = curve + BENDER_WAG * pace * Math.sin(pose);
+		return (int) Math.max(-BENDER_MOST, Math.min(BENDER_MOST, Math.round(bend / TAIL_STEP))) & 15;
+	}
+
+	/**
+	 * A shark's or swordfish's lean (degrees, right side down) eased on from where it was, for its speed and turn
+	 * (local units and radians per client tick, left turns positive).
+	 */
+	static double benderLean(double was, double speed, double turning)
+	{
+		double lean = Math.max(-BENDER_LEAN_MOST, Math.min(BENDER_LEAN_MOST, -BENDER_LEAN * speed * turning));
+		return was + (lean - was) * BENDER_LEAN_EASE;
 	}
 
 	/**
@@ -1187,7 +1226,7 @@ final class FishModels
 	 */
 	static double pitchStep(int item)
 	{
-		return item == ItemID.RAW_DARK_CRAB || SHOAL_KINDS.contains(item) ? CRAB_PITCH_STEP
+		return item == ItemID.RAW_DARK_CRAB || SHOAL_KINDS.contains(item) || TAIL_BENDERS.contains(item) ? CRAB_PITCH_STEP
 			: ShoreFish.isLobster(item) ? BED_PITCH_STEP : PITCH_STEP;
 	}
 
@@ -1334,7 +1373,7 @@ final class FishModels
 		double step = pitchStep(item);
 		standUp(model, look.roll, look.tilt, pitch * step, bank * step, look.tipPivot * 100.0 / size,
 			look.tipPivotUp * 100.0 / size, Math.sin(turn), -Math.cos(turn), KEEP_HEIGHT.contains(item));
-		if (SHOAL_KINDS.contains(item) && frame != 0)
+		if ((SHOAL_KINDS.contains(item) || TAIL_BENDERS.contains(item)) && frame != 0)
 		{
 			bendTail(model, (frame < 8 ? frame : frame - 16) * tailStep(item), Math.sin(turn), -Math.cos(turn),
 				WAG_FROM.getOrDefault(item, 50) / 100.0);
@@ -1508,6 +1547,21 @@ final class FishModels
 		}
 		TUNED.put(item, new Look(look));
 		remake(item);
+	}
+
+	/**
+	 * For the debug plugin: sets a kind's tilt, dropping its models only if it changed.
+	 */
+	void tuneTilt(int item, int tilt)
+	{
+		Look was = look(item);
+		if (was.tilt != tilt)
+		{
+			int[] values = was.values.clone();
+			values[1] = tilt;
+			TUNED.put(item, new Look(values));
+			remake(item);
+		}
 	}
 
 	/**

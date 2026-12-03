@@ -234,8 +234,8 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	String debugLookLobster = "debugLookLobster";
 
 	@ConfigSection(
-		name = "Debug: shark look",
-		description = "Temporary tuning of the shark model",
+		name = "Debug: shark and swordfish look",
+		description = "Temporary tuning of the shark model and shark and swordfish tails",
 		position = 106,
 		closedByDefault = true
 	)
@@ -2604,13 +2604,13 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	@ConfigItem(
 		keyName = "debugPreviewFish",
 		name = "Preview fish",
-		description = "Holds one still fish of this kind<br>above you, to tune its look<br>(Own shows none)",
+		description = "Holds one still fish of this kind<br>above you, to tune its look",
 		section = debugLookShoal,
 		position = 50
 	)
-	default ShoalKind debugPreviewFish()
+	default PreviewKind debugPreviewFish()
 	{
-		return ShoalKind.OWN;
+		return PreviewKind.NONE;
 	}
 
 	@Range(min = 0, max = 1500)
@@ -2680,6 +2680,29 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	/**
 	 * Kinds every shoal can be made to show.
 	 */
+	/**
+	 * Kinds the preview fish can be.
+	 */
+	enum PreviewKind
+	{
+		NONE(0),
+		GIANT_KRILL(FishModels.SHOAL_KRILL),
+		HADDOCK(ItemID.RAW_HADDOCK),
+		YELLOWFIN(ItemID.RAW_YELLOWFIN),
+		HALIBUT(ItemID.RAW_HALIBUT),
+		BLUEFIN(ItemID.RAW_BLUEFIN),
+		MARLIN(ItemID.RAW_MARLIN),
+		SHARK(ItemID.RAW_SHARK),
+		SWORDFISH(ItemID.RAW_SWORDFISH);
+
+		final int item;
+
+		PreviewKind(int item)
+		{
+			this.item = item;
+		}
+	}
+
 	enum ShoalKind
 	{
 		OWN(0),
@@ -3289,7 +3312,87 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	)
 	default int debugLookSharkThickness()
 	{
-		return 60;
+		return 55;
+	}
+
+	@Range(min = 0, max = 90)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookSharkWagFrom",
+		name = "Shark wag from",
+		description = "Where shark tails start to bend,<br>of their length from the head",
+		section = debugLookShark,
+		position = 2
+	)
+	default int debugLookSharkWagFrom()
+	{
+		return 35;
+	}
+
+	@Range(min = 0, max = 90)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "debugLookSwordfishWagFrom",
+		name = "Swordfish wag from",
+		description = "Where swordfish tails start to<br>bend, of their length from the<br>head",
+		section = debugLookShark,
+		position = 3
+	)
+	default int debugLookSwordfishWagFrom()
+	{
+		return 30;
+	}
+
+	@Range(min = 0, max = 35)
+	@ConfigItem(
+		keyName = "debugLookSharkTailWag",
+		name = "Tail wag",
+		description = "How far shark and swordfish<br>tails swing at full pace,<br>degrees at the tip",
+		section = debugLookShark,
+		position = 4
+	)
+	default int debugLookSharkTailWag()
+	{
+		return 20;
+	}
+
+	@Range(min = -35, max = 35)
+	@ConfigItem(
+		keyName = "debugLookSharkTailTurn",
+		name = "Tail turn",
+		description = "How far shark and swordfish<br>tails bend at their sharpest<br>turn, degrees at the tip<br>(negative bends the other way)",
+		section = debugLookShark,
+		position = 5
+	)
+	default int debugLookSharkTailTurn()
+	{
+		return 20;
+	}
+
+	@Range(min = -300, max = 300)
+	@ConfigItem(
+		keyName = "debugLookSharkLean",
+		name = "Lean",
+		description = "How hard sharks and swordfish<br>lean into turns, for their speed<br>and turn (negative leans out)",
+		section = debugLookShark,
+		position = 6
+	)
+	default int debugLookSharkLean()
+	{
+		return 85;
+	}
+
+	@Range(min = -90, max = 90)
+	@ConfigItem(
+		keyName = "debugLookSwordfishTilt",
+		name = "Swordfish tilt",
+		description = "How far swordfish are tilted<br>nose up, degrees",
+		section = debugLookShark,
+		position = 7
+	)
+	default int debugLookSwordfishTilt()
+	{
+		return 22;
 	}
 
 	@Range(min = 1, max = 4)

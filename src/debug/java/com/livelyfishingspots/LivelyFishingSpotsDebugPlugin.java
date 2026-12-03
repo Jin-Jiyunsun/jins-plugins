@@ -646,7 +646,17 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		main.fishModels().tuneLook(ItemID.RAW_LOBSTER, LOOK_PLACES, new int[]{config.debugLookLobsterSink(), config.debugLookLobsterRise(), config.debugLookLobsterRoll(), config.debugLookLobsterTilt(), config.debugLookLobsterSize(), config.debugLookLobsterTurn(), config.debugLookLobsterLightest(), config.debugLookLobsterWag(), config.debugLookLobsterTip(), config.debugLookLobsterPace(), config.debugLookLobsterSurge(), config.debugLookLobsterTipPivot(), config.debugLookLobsterPivot(), config.debugLookLobsterDipEvery(), config.debugLookLobsterDipDepth(), config.debugLookLobsterDipMillis(), config.debugLookLobsterTipPivotUp()});
 		main.fishModels().tuneLook(ItemID.TBWT_RAW_KARAMBWANJI, LOOK_PLACES, new int[]{config.debugLookKarambwanjiSink(), config.debugLookKarambwanjiRise(), config.debugLookKarambwanjiRoll(), config.debugLookKarambwanjiTilt(), config.debugLookKarambwanjiSize(), config.debugLookKarambwanjiTurn(), config.debugLookKarambwanjiLightest(), config.debugLookKarambwanjiWag(), config.debugLookKarambwanjiTip(), config.debugLookKarambwanjiPace(), config.debugLookKarambwanjiSurge(), config.debugLookKarambwanjiTipPivot(), config.debugLookKarambwanjiPivot(), config.debugLookKarambwanjiDipEvery(), config.debugLookKarambwanjiDipDepth(), config.debugLookKarambwanjiDipMillis(), config.debugLookKarambwanjiTipPivotUp()});
 		FishModels.THICKNESS.put(ItemID.RAW_SHARK, config.debugLookSharkThickness());
+		FishModels.WAG_FROM.put(ItemID.RAW_SHARK, config.debugLookSharkWagFrom());
 		main.fishModels().remake(ItemID.RAW_SHARK);
+		Integer swordfishWas = FishModels.WAG_FROM.put(ItemID.RAW_SWORDFISH, config.debugLookSwordfishWagFrom());
+		if (swordfishWas == null || swordfishWas != config.debugLookSwordfishWagFrom())
+		{
+			main.fishModels().remake(ItemID.RAW_SWORDFISH);
+		}
+		FishModels.BENDER_WAG = config.debugLookSharkTailWag();
+		FishModels.BENDER_TURN = config.debugLookSharkTailTurn();
+		FishModels.BENDER_LEAN = config.debugLookSharkLean();
+		main.fishModels().tuneTilt(ItemID.RAW_SWORDFISH, config.debugLookSwordfishTilt());
 		// Sailing shoal fish, remade and put back on only when changed.
 		if (main.fishModels().tuneShoal(FishModels.SHOAL_KRILL, config.debugLookShoalKrillPreTurn(), config.debugLookShoalKrillRoll(), config.debugLookShoalKrillTilt(), config.debugLookShoalKrillTurn(), config.debugLookShoalKrillSize(), config.debugLookShoalKrillLightest(), config.debugLookShoalKrillThickness()))
 		{

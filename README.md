@@ -47,6 +47,8 @@ appear. Other renderers draw the water solid, so only fish at the surface are sh
   lakes and shores, from 25% to 125%.
 - **Deep fish (117 HD)**: river, lake and shore fish swim deeper, rising to circle the spot being
   fished.
+- **Hide game's shoal fish (117 HD)**: with 117 HD, hides the few fish the game itself shows swimming about
+  the shoals.
 
 ### License
 

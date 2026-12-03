@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.NPC;
+import net.runelite.api.Renderable;
 import net.runelite.api.Skill;
 import net.runelite.api.WorldView;
 import net.runelite.api.events.ClientTick;
@@ -20,7 +21,10 @@ import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.events.StatChanged;
 import net.runelite.api.events.WorldEntityDespawned;
 import net.runelite.api.events.WorldEntitySpawned;
+import net.runelite.api.gameval.NpcID;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.callback.RenderCallback;
+import net.runelite.client.callback.RenderCallbackManager;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
@@ -54,6 +58,23 @@ public class LivelyFishingSpotsPlugin extends Plugin
 
 	@Inject
 	private LivelyFishingSpotsConfig config;
+
+	@Inject
+	private RenderCallbackManager renderCallbackManager;
+
+	// Hides the game's own wandering fish at the Sailing shoals while the setting is on and 117 HD shows the water
+	// see-through (elsewhere ours are under solid water, so hiding theirs would leave none).
+	private final RenderCallback renderCallback = new RenderCallback()
+	{
+		@Override
+		public boolean addEntity(Renderable renderable, boolean ui)
+		{
+			return !hideWanderingFish || !(renderable instanceof NPC)
+				|| ((NPC) renderable).getId() != NpcID.SAILING_SHOAL_WANDERING_FISH;
+		}
+	};
+	private volatile boolean hideWanderingFish;
+	private volatile boolean seeThrough;
 
 	// Created in startUp, as they need the client.
 	private FishModels fishModels;
@@ -89,7 +110,10 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		riverSpotFish = new RiverSpotFish(client, fishModels);
 		shoalFish = new ShoalFish(client, fishModels);
 		shoalFish.setShown(config.shoalFish());
-		shoalFish.setSeeThrough(seeThroughWater());
+		seeThrough = seeThroughWater();
+		shoalFish.setSeeThrough(seeThrough);
+		hideWanderingFish = config.hideWanderingFish() && seeThrough;
+		renderCallbackManager.register(renderCallback);
 		riverSettings();
 		riverSpotFish.warmUp();
 		seaSpotFish.setSeeThrough(seeThroughWater());
@@ -105,6 +129,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
+		renderCallbackManager.unregister(renderCallback);
 		SeaSpotFish fish = seaSpotFish;
 		RiverSpotFish riverFish = riverSpotFish;
 		ShoalFish shoals = shoalFish;
@@ -167,6 +192,8 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		if (HD_PLUGIN.equals(event.getPlugin().getName()))
 		{
 			boolean on = event.isLoaded();
+			seeThrough = on;
+			hideWanderingFish = config.hideWanderingFish() && on;
 			clientThread.invoke(() ->
 			{
 				seaSpotFish.setSeeThrough(on);
@@ -294,6 +321,10 @@ public class LivelyFishingSpotsPlugin extends Plugin
 				riverSettings();
 				refresh();
 			});
+		}
+		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && "hideWanderingFish".equals(key))
+		{
+			hideWanderingFish = config.hideWanderingFish() && seeThrough;
 		}
 		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && "shoalFish".equals(key))
 		{

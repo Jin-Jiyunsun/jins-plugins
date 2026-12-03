@@ -189,6 +189,8 @@ final class FishModels
 	// of TAIL_STEP degrees at the tip, the step held in a model's frame (0 to 7 one way, 8 to 15 for -8 to -1).
 	static final Set<Integer> SHOAL_KINDS = PRE_TURN.keySet();
 	static final int TAIL_STEP = 5;
+	// Giant krill, small and many, bend theirs in coarser steps and never lean, to keep their models few.
+	private static final int KRILL_TAIL_STEP = 10;
 	// Giant krill (shore shrimps and anchovies).
 	private static final Look KRILL = new Look(new int[]{90, -75, 25, 17, 50, 0, 16, 90, 0, 40, 60, 30, 7, 0, 1500,
 		0, 0, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100});
@@ -265,7 +267,7 @@ final class FishModels
 
 	// Made models, by item, size, tip and frame. Held softly: when memory runs low the JVM drops those no fish is
 	// wearing before it would run out, and they're made again when next wanted.
-	private final Map<Long, SoftReference<Model>> models = new HashMap<>();
+	private final Map<Long, Held> models = new HashMap<>();
 	// The last models made, held firmly so a fish waiting for one always gets it before the JVM can drop it.
 	private static final int RECENT_HELD = 32;
 	private final Map<Long, Model> recent = new LinkedHashMap<>()
@@ -276,6 +278,25 @@ final class FishModels
 			return size() > RECENT_HELD;
 		}
 	};
+
+	// Models no fish has asked for in MODEL_IDLE client ticks (30 s) are dropped, checked every MODEL_SWEEP.
+	private static final int MODEL_IDLE = 1500;
+	private static final int MODEL_SWEEP = 250;
+	private int tick;
+
+	/**
+	 * A made model, held softly, with the client tick it was last asked for.
+	 */
+	private static final class Held extends SoftReference<Model>
+	{
+		private int used;
+
+		Held(Model model, int used)
+		{
+			super(model);
+			this.used = used;
+		}
+	}
 
 	/**
 	 * How many models are made and still held, for the debug panel.
@@ -291,7 +312,7 @@ final class FishModels
 	Collection<Model> made()
 	{
 		Collection<Model> held = new ArrayList<>();
-		for (SoftReference<Model> ref : models.values())
+		for (Held ref : models.values())
 		{
 			Model model = ref.get();
 			if (model != null)
@@ -307,11 +328,15 @@ final class FishModels
 	 */
 	private Model cached(long key)
 	{
-		SoftReference<Model> ref = models.get(key);
+		Held ref = models.get(key);
 		Model model = ref == null ? null : ref.get();
 		if (ref != null && model == null)
 		{
 			models.remove(key);
+		}
+		else if (model != null)
+		{
+			ref.used = tick;
 		}
 		return model;
 	}
@@ -1080,6 +1105,22 @@ final class FishModels
 	}
 
 	/**
+	 * A Sailing shoal kind's tail step in degrees.
+	 */
+	static int tailStep(int item)
+	{
+		return item == SHOAL_KRILL ? KRILL_TAIL_STEP : TAIL_STEP;
+	}
+
+	/**
+	 * Whether a kind leans into turns (all Sailing shoal fish but giant krill).
+	 */
+	static boolean leans(int item)
+	{
+		return item != SHOAL_KRILL;
+	}
+
+	/**
 	 * A kind's tip and bank step in degrees: CRAB_PITCH_STEP for dark crabs, BED_PITCH_STEP for lobsters, else
 	 * PITCH_STEP.
 	 */
@@ -1109,7 +1150,7 @@ final class FishModels
 			}
 			else
 			{
-				models.put(key, new SoftReference<>(model));
+				models.put(key, new Held(model, tick));
 				recent.put(key, model);
 			}
 		}
@@ -1163,6 +1204,10 @@ final class FishModels
 	 */
 	void makeQueued()
 	{
+		if (++tick % MODEL_SWEEP == 0)
+		{
+			dropIdle();
+		}
 		for (int made = 0; made < MAKE_PER_TICK && !toMake.isEmpty(); )
 		{
 			int[] wanted = toMake.pollFirst();
@@ -1219,7 +1264,7 @@ final class FishModels
 			look.tipPivotUp * 100.0 / size, Math.sin(turn), -Math.cos(turn), KEEP_HEIGHT.contains(item));
 		if (SHOAL_KINDS.contains(item) && frame != 0)
 		{
-			bendTail(model, (frame < 8 ? frame : frame - 16) * TAIL_STEP, Math.sin(turn), -Math.cos(turn));
+			bendTail(model, (frame < 8 ? frame : frame - 16) * tailStep(item), Math.sin(turn), -Math.cos(turn));
 		}
 		int scale = size * 128 / 100;
 		model.scale(scale, scale, scale);
@@ -1457,6 +1502,22 @@ final class FishModels
 	Model made(int item, int size, int pitch, int bank, int frame)
 	{
 		return cached(key(item, size, pitch, bank, frame));
+	}
+
+	/**
+	 * Drops models no fish has asked for in MODEL_IDLE client ticks; a fish still wearing one keeps it.
+	 */
+	private void dropIdle()
+	{
+		models.entrySet().removeIf(held ->
+		{
+			if (tick - held.getValue().used < MODEL_IDLE)
+			{
+				return false;
+			}
+			recent.remove(held.getKey());
+			return true;
+		});
 	}
 
 	/**

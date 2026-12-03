@@ -154,11 +154,11 @@ class ShoalFish
 	private static final double LEAN_EASE = 0.1;
 	// The tail bends (its tip, degrees): through turns, by BEND_FULL at its sharpest turn and as much less for gentler
 	// ones, times BEND; and wagging, at most TAIL_WAG at full pace (tuning spinners). Whole steps of
-	// FishModels.TAIL_STEP, at most this many either way.
+	// FishModels.tailStep(), at most TAIL_MOST_DEGREES either way.
 	static double BEND = 1;
 	private static final double BEND_FULL = 20;
 	static double TAIL_WAG = 25;
-	private static final int TAIL_MOST = 7;
+	private static final int TAIL_MOST_DEGREES = 35;
 	// Tail wag: beats a second at SLOWEST, rising to WAG_FAST at WAG_TOP (local units per client tick) and no faster;
 	// the speed at full swing; and WAG_FRAMES poses a beat for an old-school, stepped look (tuning spinners).
 	static double WAG_SLOW = 2;
@@ -571,7 +571,8 @@ class ShoalFish
 		fish.bank = 0;
 		fish.tail = 0;
 		// Its wag shapes, made ahead.
-		for (int step = -TAIL_MOST; step <= TAIL_MOST; step++)
+		int most = tailMost(item);
+		for (int step = -most; step <= most; step++)
 		{
 			models.queue(item, look.size, 0, 0, step & 15, false);
 		}
@@ -1031,12 +1032,21 @@ class ShoalFish
 	}
 
 	/**
+	 * Most tail steps either way for a kind.
+	 */
+	private static int tailMost(int item)
+	{
+		return TAIL_MOST_DEGREES / FishModels.tailStep(item);
+	}
+
+	/**
 	 * Shows the model nearest its lean and a tail bend (degrees), once made; queues it meanwhile.
 	 */
 	private void lean(Fish fish, double tailBend)
 	{
-		int bank = (int) Math.round(fish.lean / FishModels.pitchStep(fish.item));
-		int tail = (int) Math.max(-TAIL_MOST, Math.min(TAIL_MOST, Math.round(tailBend / FishModels.TAIL_STEP)));
+		int bank = FishModels.leans(fish.item) ? (int) Math.round(fish.lean / FishModels.pitchStep(fish.item)) : 0;
+		int most = tailMost(fish.item);
+		int tail = (int) Math.max(-most, Math.min(most, Math.round(tailBend / FishModels.tailStep(fish.item))));
 		if (bank == fish.bank && tail == fish.tail)
 		{
 			return;

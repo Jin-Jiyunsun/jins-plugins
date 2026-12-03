@@ -103,4 +103,15 @@ public interface LivelyFishingSpotsConfig extends Config
 	{
 		return true;
 	}
+
+	@ConfigItem(
+		keyName = "hideWanderingFish",
+		name = "Hide game's shoal fish (117 HD)",
+		description = "With 117 HD's transparent water, hides<br>the game's own few fish swimming<br>about the Sailing shoals",
+		position = 8
+	)
+	default boolean hideWanderingFish()
+	{
+		return false;
+	}
 }

@@ -1371,7 +1371,8 @@ final class FishModels
 		double step = pitchStep(item);
 		standUp(model, look.roll, look.tilt, pitch * step, bank * step, look.tipPivot * 100.0 / size,
 			look.tipPivotUp * 100.0 / size, Math.sin(turn), -Math.cos(turn), KEEP_HEIGHT.contains(item));
-		if ((SHOAL_KINDS.contains(item) || TAIL_BENDERS.contains(item)) && frame != 0)
+		// Any other frame is a tail step, but for kinds whose arms wiggle in it.
+		if (frame != 0 && !wiggles(item))
 		{
 			bendTail(model, (frame < 8 ? frame : frame - 16) * tailStep(item), Math.sin(turn), -Math.cos(turn),
 				WAG_FROM.getOrDefault(item, 50) / 100.0);

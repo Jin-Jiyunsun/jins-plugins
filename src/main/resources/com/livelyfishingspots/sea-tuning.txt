@@ -1,0 +1,105 @@
+# Fish flocking round the sea spots: "sea" lines set every kind, then a kind's own lines override them.
+# Kinds: shrimp anchovies sardine herring mackerel cod bass shark lobster tuna swordfish karambwan anglerfish monkfish
+
+# Flock (0: the old lanes), and the share of each kind's count shown (hunters, on a ring, always all).
+sea flock 1
+sea amount 1
+
+# How many of each kind its spot has.
+shrimp count 8
+anchovies count 8
+sardine count 42
+herring count 42
+mackerel count 27
+cod count 27
+bass count 26
+shark count 3
+lobster count 9
+tuna count 36
+swordfish count 8
+karambwan count 66
+anglerfish count 66
+monkfish count 66
+
+# Flocking: away from fish within space (body lengths); along and towards its own kind within view, if it schools
+# (1 or 0); back to the spot, gently within radius (local units); how many of its lengths others keep from it; and
+# through 1 to swim right through other kinds, kept apart only from its own.
+sea separate 1
+sea align 0.75
+sea cohere 0.6
+sea seek 7
+sea space 1.2
+sea view 3
+sea radius 200
+sea schools 1
+sea room 0
+sea through 0
+
+# Its circle (share of the spot's radius), the pull along it, each fish's own size spread, wander and steering
+# ease; ring above 0 circles alone on a ring that share of the spot's radius out instead.
+sea shape 0.7
+sea orbit 1
+sea circlespread 0.4
+sea wander 0.5
+sea steer 0.06
+sea ring 0
+
+# Speeds (local units per client tick): cruise and slowest; swell share; turn rate (degrees per client tick) and
+# tightest turn (body lengths across).
+sea speed 3.5
+sea slowest 3.5
+sea swell 0.7
+sea turn 2
+sea arc 1.5
+
+# Body: lean into turns, tail bend into turns (share), wag swing (degrees), beats a second at slowest and at
+# fastest, the speed it wags fastest at, and poses a beat.
+sea lean 85
+sea bend 1
+sea wag 25
+sea beats 1.4
+sea fastbeats 4
+sea wagtop 8
+sea poses 8
+
+# With 117 HD: depth spread and drift below the surface, and extra depth (local units); surface 1 keeps a kind at its
+# usual sink as without 117 HD (a shark's fin out of the water), going under like the rest now and then: dives
+# seconds apart on average (0 never), for divetime seconds on average.
+sea depthspread 40
+sea drift 15
+sea depth 0
+sea surface 0
+sea dives 0
+sea divetime 0
+
+# Lobsters: slow, leaning as if at the others' pace, never schooling, spread out and deep.
+lobster speed 1.4
+lobster slowest 1.4
+lobster beats 0.56
+lobster lean 531
+lobster space 3
+lobster schools 0
+lobster depth 120
+
+# Big net fish in layers with 117 HD: mackerel highest, cod in the middle, bass lowest.
+cod depth 40
+bass depth 80
+
+# Sharks and swordfish hunt alone on a wide ring, others keeping clear; sharks slow.
+shark speed 1.75
+shark slowest 1.75
+shark beats 0.7
+shark wag 22
+shark ring 1.1
+shark room 2.5
+shark schools 0
+shark through 1
+shark surface 1
+shark dives 25
+shark divetime 6
+shark depthspread 0
+shark drift 0
+swordfish wag 12
+swordfish ring 1.3
+swordfish room 2.5
+swordfish schools 0

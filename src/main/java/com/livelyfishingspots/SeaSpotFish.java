@@ -20,7 +20,8 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.NpcID;
 
 /**
- * Fish circling each sea fishing spot, as a shoal. Visual only: no clickbox or menu options.
+ * Fish at each sea fishing spot: flocking round it (ShoalFish, tuned by SeaTuning), or circling in lanes. Visual
+ * only: no clickbox or menu options.
  */
 final class SeaSpotFish
 {
@@ -174,6 +175,7 @@ final class SeaSpotFish
 
 	private final Client client;
 	private final FishModels models;
+	private final ShoalFish shoals;
 	private final Map<NPC, School> schools = new HashMap<>();
 
 	/**
@@ -186,7 +188,7 @@ final class SeaSpotFish
 		{
 			count += school.fish.size();
 		}
-		return count;
+		return count + shoals.spotFishCount();
 	}
 	// Whether the water is see-through (117 HD), so fish under it can be seen.
 	private boolean seeThrough;
@@ -340,10 +342,12 @@ final class SeaSpotFish
 		}
 	}
 
-	SeaSpotFish(Client client, FishModels models)
+	SeaSpotFish(Client client, FishModels models, ShoalFish shoals)
 	{
 		this.client = client;
 		this.models = models;
+		this.shoals = shoals;
+		SeaTuning.loadShipped();
 	}
 
 	/**
@@ -353,13 +357,18 @@ final class SeaSpotFish
 	{
 		int[] kinds = SPOT_FISH.get(spot.getId());
 		Crowd crowd = CROWDS.get(spot.getId());
-		if (kinds == null || crowd == null || schools.containsKey(spot))
+		if (kinds == null || crowd == null || schools.containsKey(spot) || shoals.hasSpot(spot))
 		{
 			return;
 		}
 		LocalPoint at = spot.getLocalLocation();
 		if (at == null)
 		{
+			return;
+		}
+		if (SeaTuning.flock)
+		{
+			addFlock(spot, kinds, crowd.radius);
 			return;
 		}
 		int[] odds = SPOT_FISH_ODDS.get(spot.getId());
@@ -490,6 +499,26 @@ final class SeaSpotFish
 		}
 		schools.put(spot, school);
 		queueAll(school);
+	}
+
+	/**
+	 * Starts a spot's fish flocking round it (ShoalFish): each kind's count from its tuning, all of its hunters and
+	 * the share SeaTuning.amount of the rest.
+	 */
+	private void addFlock(NPC spot, int[] kinds, double radius)
+	{
+		List<Integer> items = new ArrayList<>();
+		for (int item : kinds)
+		{
+			SeaTuning.Tune tune = SeaTuning.tune(item);
+			int count = (int) Math.round(tune.count * (tune.ring > 0 ? 1 : SeaTuning.amount));
+			// Under-water kinds only where the water is see-through.
+			for (int n = 0; n < count && (seeThrough || !UNDER_WATER.contains(item)); n++)
+			{
+				items.add(item);
+			}
+		}
+		shoals.addSpot(spot, items.stream().mapToInt(Integer::intValue).toArray(), radius);
 	}
 
 	/**
@@ -682,10 +711,11 @@ final class SeaSpotFish
 	 */
 	boolean remove(NPC spot)
 	{
+		boolean flocked = shoals.removeSpot(spot);
 		School school = schools.remove(spot);
 		if (school == null)
 		{
-			return false;
+			return flocked;
 		}
 		school.fish.forEach(swimmer -> swimmer.fish.setActive(false));
 		return true;
@@ -1122,6 +1152,7 @@ final class SeaSpotFish
 	 */
 	void reload(Iterable<? extends NPC> spots)
 	{
+		shoals.reloadSpots(spots);
 		Map<NPC, School> kept = new HashMap<>();
 		for (NPC spot : spots)
 		{
@@ -1185,5 +1216,6 @@ final class SeaSpotFish
 			school.fish.forEach(swimmer -> swimmer.fish.setActive(false));
 		}
 		schools.clear();
+		shoals.removeSpots();
 	}
 }

@@ -17,6 +17,7 @@ import net.runelite.api.Tile;
 import net.runelite.api.WorldEntity;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.NpcID;
@@ -24,7 +25,8 @@ import net.runelite.api.gameval.ObjectID;
 
 /**
  * Fish flocking with the Sailing shoals: streaming round a shoal at its stops and following it as it swims, each
- * turning only so fast, leaning and bending into its turns. Kinds from its clickbox, depth from its ripples.
+ * turning only so fast, leaning and bending into its turns. Kinds from its clickbox, depth from its ripples. Sea
+ * spots' fish flock round their spot in a circle, each by its kind's SeaTuning.
  */
 class ShoalFish
 {
@@ -185,6 +187,13 @@ class ShoalFish
 	private static final int WAVE_MOST = 600;
 	// When a shoal changes kind, fish change over at random within this many client ticks.
 	private static final int CHANGE_CYCLES = 150;
+	// Sea spot hunters' rings: each fish's up to RING_SPREAD in or out, pulled back from RING_FREE times as far out.
+	private static final double RING_SPREAD = 0.1;
+	private static final double RING_FREE = 1.15;
+	// Leaning in steps of at least this many degrees, for kinds tipped in finer steps.
+	private static final double LEAN_STEP = 10;
+	// How fast a sea spot fish kept at the surface goes under and back (share per client tick).
+	private static final double DIVE_EASE = 0.02;
 
 	private static final class Pack
 	{
@@ -219,6 +228,10 @@ class ShoalFish
 		private double pathY;
 		// The gentle zone of the pull back this tick (local units from the middle).
 		private double free;
+		// At a sea spot: its NPC, where it stands and its radius (local units); null for a Sailing shoal.
+		private NPC spot;
+		private WorldPoint spotAt;
+		private double spotRadius;
 
 		private Pack(WorldEntity entity, ThreadLocalRandom random)
 		{
@@ -281,6 +294,15 @@ class ShoalFish
 		private double curve;
 		private int bank;
 		private int tail;
+		// At a sea spot, its kind's tuning, and for one kept at the surface whether it's diving and how far under (0
+		// to 1). Whether its arms wiggle (karambwan) instead of its tail bending, from when.
+		private SeaTuning.Tune tune;
+		private boolean diving;
+		private double dive;
+		// At a sea spot, how far below the water it was last placed (local units), for keeping apart in depth too.
+		private double below;
+		private boolean wiggles;
+		private int wiggleStart;
 
 		private Fish(RuneLiteObject object, ThreadLocalRandom random)
 		{
@@ -306,6 +328,8 @@ class ShoalFish
 	private final Map<Integer, WorldEntity> entities = new HashMap<>();
 	private final Map<Integer, Integer> clickboxes = new HashMap<>();
 	private final Map<Integer, Pack> packs = new HashMap<>();
+	// The sea spots' fish, by spot.
+	private final Map<NPC, Pack> spots = new HashMap<>();
 	private boolean seeThrough;
 	private boolean shown = true;
 
@@ -408,17 +432,169 @@ class ShoalFish
 				clickboxes.remove(view);
 				continue;
 			}
-			shift(pack, (pack.baseX - top.getBaseX()) * Perspective.LOCAL_TILE_SIZE,
-				(pack.baseY - top.getBaseY()) * Perspective.LOCAL_TILE_SIZE);
-			pack.baseX = top.getBaseX();
-			pack.baseY = top.getBaseY();
-			for (Fish fish : pack.fish)
+			rebase(pack, top);
+		}
+	}
+
+	/**
+	 * Moves a pack's fish with the scene after a map load and shows them again there.
+	 */
+	private static void rebase(Pack pack, WorldView top)
+	{
+		shift(pack, (pack.baseX - top.getBaseX()) * Perspective.LOCAL_TILE_SIZE,
+			(pack.baseY - top.getBaseY()) * Perspective.LOCAL_TILE_SIZE);
+		pack.baseX = top.getBaseX();
+		pack.baseY = top.getBaseY();
+		for (Fish fish : pack.fish)
+		{
+			fish.object.setActive(false);
+			fish.object.setLocation(new LocalPoint((int) fish.x, (int) fish.y, top.getId()), top.getPlane());
+			fish.object.setActive(true);
+		}
+	}
+
+	/**
+	 * Starts fish flocking round a sea spot: one fish of each item, round a circle in the spot's radius (local
+	 * units).
+	 */
+	void addSpot(NPC spot, int[] items, double radius)
+	{
+		WorldView top = client.getTopLevelWorldView();
+		LocalPoint at = spot.getLocalLocation();
+		if (top == null || at == null || spots.containsKey(spot))
+		{
+			return;
+		}
+		ThreadLocalRandom random = ThreadLocalRandom.current();
+		Pack pack = new Pack(null, random);
+		pack.spot = spot;
+		pack.spotAt = spot.getWorldLocation();
+		pack.spotRadius = radius;
+		pack.x = at.getX();
+		pack.y = at.getY();
+		pack.baseX = top.getBaseX();
+		pack.baseY = top.getBaseY();
+		pack.shape = CIRCLE;
+		pack.stopped = true;
+		double lengths = 0;
+		for (int item : items)
+		{
+			Fish fish = new Fish(client.createRuneLiteObject(), random);
+			if (!wear(fish, item))
 			{
-				fish.object.setActive(false);
-				fish.object.setLocation(new LocalPoint((int) fish.x, (int) fish.y, top.getId()), top.getPlane());
-				fish.object.setActive(true);
+				continue;
+			}
+			SeaTuning.Tune tune = SeaTuning.tune(item);
+			fish.tune = tune;
+			fish.wiggleStart = random.nextInt(50 * FishModels.WIGGLE_FRAMES);
+			// Anywhere within its circle (a hunter on its ring), heading round the spot its way.
+			double out = radius * (tune.ring > 0 ? tune.ring : tune.shape * Math.sqrt(random.nextDouble()));
+			double angle = random.nextDouble(2 * Math.PI);
+			fish.along = angle;
+			fish.x = pack.x + out * Math.cos(angle);
+			fish.y = pack.y + out * Math.sin(angle);
+			fish.facing = angle + pack.way * Math.PI / 2;
+			fish.wantX = Math.cos(fish.facing);
+			fish.wantY = Math.sin(fish.facing);
+			fish.swim = tune.speed * fish.speed;
+			fish.object.setLocation(new LocalPoint((int) fish.x, (int) fish.y, top.getId()), top.getPlane());
+			fish.object.setActive(true);
+			lengths += fish.length;
+			pack.fish.add(fish);
+		}
+		pack.length = pack.fish.isEmpty() ? 64 : lengths / pack.fish.size();
+		spots.put(spot, pack);
+	}
+
+	boolean hasSpot(NPC spot)
+	{
+		return spots.containsKey(spot);
+	}
+
+	/**
+	 * Removes a sea spot's fish; false if it had none.
+	 */
+	boolean removeSpot(NPC spot)
+	{
+		Pack pack = spots.remove(spot);
+		if (pack == null)
+		{
+			return false;
+		}
+		pack.fish.forEach(fish -> fish.object.setActive(false));
+		return true;
+	}
+
+	/**
+	 * Removes every sea spot's fish.
+	 */
+	void removeSpots()
+	{
+		for (Pack pack : spots.values())
+		{
+			pack.fish.forEach(fish -> fish.object.setActive(false));
+		}
+		spots.clear();
+	}
+
+	/**
+	 * Gives every sea spot fish its kind's tuning again, after it changed.
+	 */
+	void retuneSpots()
+	{
+		for (Pack pack : spots.values())
+		{
+			pack.fish.forEach(fish -> fish.tune = SeaTuning.tune(fish.item));
+		}
+	}
+
+	/**
+	 * After a map load: each sea spot's fish go with the spot now at the same place (matched by world location and
+	 * id), moved with the scene; spots no longer in sight lose theirs.
+	 */
+	void reloadSpots(Iterable<? extends NPC> npcs)
+	{
+		WorldView top = client.getTopLevelWorldView();
+		Map<NPC, Pack> kept = new HashMap<>();
+		for (NPC npc : npcs)
+		{
+			for (Pack pack : spots.values())
+			{
+				if (pack.spot.getId() == npc.getId() && pack.spotAt.equals(npc.getWorldLocation())
+					&& !kept.containsValue(pack))
+				{
+					pack.spot = npc;
+					kept.put(npc, pack);
+					break;
+				}
 			}
 		}
+		for (Pack pack : spots.values())
+		{
+			if (top == null || !kept.containsValue(pack))
+			{
+				pack.fish.forEach(fish -> fish.object.setActive(false));
+			}
+		}
+		spots.clear();
+		if (top != null)
+		{
+			kept.values().forEach(pack -> rebase(pack, top));
+			spots.putAll(kept);
+		}
+	}
+
+	/**
+	 * How many fish there are at the sea spots, for the debug panel.
+	 */
+	int spotFishCount()
+	{
+		int count = 0;
+		for (Pack pack : spots.values())
+		{
+			count += pack.fish.size();
+		}
+		return count;
 	}
 
 	/**
@@ -469,12 +645,24 @@ class ShoalFish
 	void swim()
 	{
 		WorldView top = client.getTopLevelWorldView();
-		if (!shown || top == null || client.getGameState() != GameState.LOGGED_IN)
+		if (top == null || client.getGameState() != GameState.LOGGED_IN)
 		{
 			return;
 		}
 		int cycle = client.getGameCycle();
 		ThreadLocalRandom random = ThreadLocalRandom.current();
+		for (Pack pack : spots.values())
+		{
+			LocalPoint at = pack.spot.getLocalLocation();
+			if (at != null)
+			{
+				moveSpot(pack, at, top, cycle);
+			}
+		}
+		if (!shown)
+		{
+			return;
+		}
 		for (Map.Entry<Integer, Integer> entry : clickboxes.entrySet())
 		{
 			WorldEntity entity = entities.get(entry.getKey());
@@ -576,11 +764,16 @@ class ShoalFish
 		fish.look = look;
 		fish.bank = 0;
 		fish.tail = 0;
-		// Its wag shapes, made ahead.
-		int most = tailMost(item);
+		fish.wiggles = FishModels.wiggles(item);
+		// Its wag shapes, or its arms' wiggle, made ahead.
+		int most = fish.wiggles ? 0 : tailMost(item);
 		for (int step = -most; step <= most; step++)
 		{
 			models.queue(item, look.size, 0, 0, step & 15, false);
+		}
+		for (int frame = 1; fish.wiggles && frame < FishModels.WIGGLE_FRAMES; frame++)
+		{
+			models.queue(item, look.size, 0, 0, frame, false);
 		}
 		int points = model.getVerticesCount();
 		fish.length = Math.max(FishModels.spread(model.getVerticesX(), points),
@@ -824,8 +1017,154 @@ class ShoalFish
 			double pace = Math.min(1, Math.max(effort, SLOWEST) / REFERENCE_SPEED);
 			double pose = (Math.floor(fish.wag / (2 * Math.PI) * WAG_FRAMES) + 0.5) * 2 * Math.PI / WAG_FRAMES;
 			place(fish, water + pack.depth + WANDER_DEPTH * (1 + wave(fish, 1, cycle)) / 2);
-			lean(fish, fish.curve + TAIL_WAG * pace * Math.sin(pose));
+			lean(fish, fish.curve + TAIL_WAG * pace * Math.sin(pose), cycle);
 		}
+	}
+
+	/**
+	 * Moves a sea spot's fish by flocking round its circle (hunters their ring), each by its kind's tuning.
+	 */
+	private void moveSpot(Pack pack, LocalPoint at, WorldView top, int cycle)
+	{
+		ThreadLocalRandom random = ThreadLocalRandom.current();
+		// The scene shifted under it (a map load): its fish move with it.
+		if (top.getBaseX() != pack.baseX || top.getBaseY() != pack.baseY)
+		{
+			shift(pack, (pack.baseX - top.getBaseX()) * Perspective.LOCAL_TILE_SIZE,
+				(pack.baseY - top.getBaseY()) * Perspective.LOCAL_TILE_SIZE);
+			pack.baseX = top.getBaseX();
+			pack.baseY = top.getBaseY();
+		}
+		pack.x = at.getX();
+		pack.y = at.getY();
+		int water = Perspective.getTileHeight(client, at, top.getPlane());
+		if (cycle % NEIGHBOUR_EVERY == 0)
+		{
+			neighbours(pack);
+		}
+		for (Fish fish : pack.fish)
+		{
+			SeaTuning.Tune t = fish.tune;
+			boolean ringed = t.ring > 0;
+			double toX = pack.x - fish.x;
+			double toY = pack.y - fish.y;
+			double apart = Math.max(1, hypot(toX, toY));
+			// The pull back to the spot: gentle within reach of its circle and harder beyond; a hunter's only beyond its
+			// ring.
+			double circle = pack.spotRadius * (ringed ? t.ring : t.shape);
+			double free = ringed ? circle * RING_FREE
+				: t.radius + Math.max(0, Math.max(circle * 1.5, circle * (1 + t.circleSpread) * 1.1) - t.radius)
+				* Math.min(1, t.orbit);
+			double home = t.seek * Math.min(SEEK_MOST, (ringed ? 0 : SEEK_LEAST) + Math.max(0, apart - free) / t.radius);
+			double steerX = toX / apart * home;
+			double steerY = toY / apart * home;
+			// Round its circle, its own size wobbling, or its ring, towards a point just on from its nearest.
+			if (t.orbit > 0)
+			{
+				if (ringed)
+				{
+					ringAim(pack, fish, circle);
+				}
+				else
+				{
+					double scale = t.shape * (1 + t.circleSpread * (0.6 * fish.orbit + 0.4 * wave(fish, 2, cycle)));
+					fish.along = nearest(pack, fish, fish.along, scale, -ORBIT_LOOK, 2 * ORBIT_LOOK);
+					pathAt(pack, fish.along + pack.way * ORBIT_LEAD / Math.max(1, pack.spotRadius * scale), scale);
+				}
+				double aimX = pack.x + pack.pathX - fish.x;
+				double aimY = pack.y + pack.pathY - fish.y;
+				fish.aimX = pack.x + pack.pathX;
+				fish.aimY = pack.y + pack.pathY;
+				double aim = Math.max(1, hypot(aimX, aimY));
+				steerX += aimX / aim * t.orbit;
+				steerY += aimY / aim * t.orbit;
+			}
+			// Its own whim, wandering.
+			fish.whim += random.nextDouble(-WHIM_TURN, WHIM_TURN);
+			steerX += Math.cos(fish.whim) * t.wander;
+			steerY += Math.sin(fish.whim) * t.wander;
+			// Pushed apart from any too close, the harder the more crowded; along and towards its own kind near.
+			double awayLength = hypot(fish.awayX, fish.awayY);
+			if (awayLength > 1e-9)
+			{
+				double away = t.separate * Math.min(SEPARATE_MOST, awayLength) / awayLength;
+				steerX += fish.awayX * away;
+				steerY += fish.awayY * away;
+			}
+			if (fish.seen > 0)
+			{
+				double wayLength = hypot(fish.wayX, fish.wayY);
+				double alongside = wayLength < 1e-9 ? 0 : t.align / wayLength;
+				double inX = fish.middleX - fish.x;
+				double inY = fish.middleY - fish.y;
+				double inLength = hypot(inX, inY);
+				double inward = inLength < 1e-9 ? 0 : t.cohere / inLength;
+				steerX += fish.wayX * alongside + inX * inward;
+				steerY += fish.wayY * alongside + inY * inward;
+			}
+			// Its way eases to that; it turns that way only so fast, and no tighter than its body allows.
+			double steer = hypot(steerX, steerY);
+			if (steer > 0.01)
+			{
+				fish.wantX += (steerX / steer - fish.wantX) * t.steer;
+				fish.wantY += (steerY / steer - fish.wantY) * t.steer;
+			}
+			double most = Math.min(t.turn, Math.max(TURN_LEAST, fish.swim / (t.arc * Math.max(1, fish.length))));
+			double turned = 0;
+			if (hypot(fish.wantX, fish.wantY) > 0.01)
+			{
+				double turn = Math.IEEEremainder(Math.atan2(fish.wantY, fish.wantX) - fish.facing, 2 * Math.PI);
+				turned = Math.max(-most, Math.min(most, turn));
+				fish.facing += turned;
+			}
+			fish.turning += (turned - fish.turning) * TURN_EASE;
+			double share = fish.turning / most;
+			share = Math.abs(share) < TURN_DEAD ? 0 : share - Math.signum(share) * TURN_DEAD;
+			// Speed: cruising with a swell, faster beyond its circle's reach (a hunter's ring).
+			double swell = t.swell * wave(fish, 0, cycle);
+			double want = t.speed * fish.speed * (1 + swell) + Math.max(0, apart - (ringed ? free : t.radius)) * CATCH_UP;
+			want = Math.max(t.slowest, Math.min(TOP * t.speed, want));
+			fish.swim += (want - fish.swim) * SPEED_EASE;
+			fish.x += fish.swim * Math.cos(fish.facing);
+			fish.y += fish.swim * Math.sin(fish.facing);
+			// Leaning and bending into the turn; the tail wags at its speed in stepped poses.
+			double lean = Math.max(-LEAN_MOST, Math.min(LEAN_MOST, -t.lean * fish.swim * share * most));
+			fish.lean += (lean - fish.lean) * LEAN_EASE;
+			fish.curve += (-t.bend * BEND_FULL * share - fish.curve) * LEAN_EASE;
+			double effort = Math.min(t.wagTop, fish.swim);
+			double quick = Math.max(0, Math.min(1, (effort - t.slowest) / Math.max(0.1, t.wagTop - t.slowest)));
+			double beats = t.beats + (t.fastBeats - t.beats) * quick;
+			fish.wag = (fish.wag + 2 * Math.PI * beats / 50) % (2 * Math.PI);
+			double pace = Math.min(1, Math.max(effort, t.slowest) / REFERENCE_SPEED);
+			double pose = (Math.floor(fish.wag / (2 * Math.PI) * t.poses) + 0.5) * 2 * Math.PI / t.poses;
+			// With 117 HD all under the water at its own depth, drifting; one kept at the surface (and any without 117
+			// HD) at its kind's sink, though now and then going under for a while.
+			show(fish);
+			double under = fish.height + UNDER_CLEAR + t.depthSpread * fish.deeper + t.drift * (1 + wave(fish, 1, cycle)) / 2
+				+ t.depth;
+			if (seeThrough && t.surface && t.dives > 0
+				&& random.nextDouble() * 50 * Math.max(0.1, fish.diving ? t.diveTime : t.dives) < 1)
+			{
+				fish.diving = !fish.diving;
+			}
+			fish.dive += ((fish.diving ? 1 : 0) - fish.dive) * DIVE_EASE;
+			double z = !seeThrough ? fish.look.sink : t.surface ? fish.look.sink + (under - fish.look.sink) * fish.dive : under;
+			fish.below = z;
+			fish.object.setZ((int) Math.round(water + z));
+			lean(fish, fish.curve + t.wag * pace * Math.sin(pose), cycle);
+		}
+	}
+
+	/**
+	 * Where a sea spot hunter heads on its ring (local units from the spot), ORBIT_LEAD on round from it, into pathX
+	 * and pathY.
+	 */
+	private static void ringAim(Pack pack, Fish fish, double ring)
+	{
+		double radius = ring * (1 + RING_SPREAD * fish.orbit);
+		double on = Math.atan2(fish.y - pack.y, fish.x - pack.x) + pack.way * ORBIT_LEAD / radius;
+		pack.pathX = radius * Math.cos(on);
+		pack.pathY = radius * Math.sin(on);
 	}
 
 	/**
@@ -862,7 +1201,7 @@ class ShoalFish
 	 */
 	private static double nearest(Pack pack, Fish fish, double start, double scale, int from, int to)
 	{
-		double half = ORBIT_RADIUS * shapeSize(pack) * scale;
+		double half = orbitRadius(pack) * shapeSize(pack) * scale;
 		double first = start + pack.way * from * ORBIT_STEP;
 		// The angle, twice it and three times it as cos and sin, each step turned on by the step's (the shoal's way).
 		double cos1 = Math.cos(first);
@@ -910,11 +1249,11 @@ class ShoalFish
 
 	/**
 	 * A point on the stop's shape, so far along (radians) and scaled, from the shoal's middle, into pathX and pathY: a
-	 * circle of ORBIT_RADIUS, a figure 8, or a 3:2 Lissajous loop, each shapeSize times as wide; turned by its turn.
+	 * circle of orbitRadius(), a figure 8, or a 3:2 Lissajous loop, each shapeSize times as wide; turned by its turn.
 	 */
 	private static void pathAt(Pack pack, double along, double scale)
 	{
-		double half = ORBIT_RADIUS * shapeSize(pack) * scale;
+		double half = orbitRadius(pack) * shapeSize(pack) * scale;
 		if (pack.shape == LISSAJOUS)
 		{
 			shapePoint(pack, half, 0, 0, Math.sin(2 * along), Math.cos(3 * along));
@@ -991,10 +1330,6 @@ class ShoalFish
 	 */
 	private static void neighbours(Pack pack)
 	{
-		double space = SPACE * pack.length;
-		double view = VIEW * pack.length;
-		double spaceSquared = space * space;
-		double viewSquared = view * view;
 		for (Fish fish : pack.fish)
 		{
 			fish.awayX = 0;
@@ -1007,6 +1342,33 @@ class ShoalFish
 			fish.headCos = Math.cos(fish.facing);
 			fish.headSin = Math.sin(fish.facing);
 		}
+		if (pack.spot == null)
+		{
+			shoalPairs(pack);
+		}
+		else
+		{
+			spotPairs(pack);
+		}
+		for (Fish fish : pack.fish)
+		{
+			if (fish.seen > 0)
+			{
+				fish.middleX /= fish.seen;
+				fish.middleY /= fish.seen;
+			}
+		}
+	}
+
+	/**
+	 * A shoal's fish in pairs: any two within VIEW of the shoal's average length see each other.
+	 */
+	private static void shoalPairs(Pack pack)
+	{
+		double space = SPACE * pack.length;
+		double view = VIEW * pack.length;
+		double spaceSquared = space * space;
+		double viewSquared = view * view;
 		List<Fish> all = pack.fish;
 		for (int i = 0; i < all.size(); i++)
 		{
@@ -1051,12 +1413,76 @@ class ShoalFish
 				}
 			}
 		}
-		for (Fish fish : all)
+	}
+
+	/**
+	 * A sea spot's fish in pairs, by distance in depth too: a kind that schools sees its own within its view; any two
+	 * keep their spaces' average (body lengths) apart, and others a hunter's room; one that swims through other kinds isn't pushed by
+	 * them.
+	 */
+	private static void spotPairs(Pack pack)
+	{
+		List<Fish> all = pack.fish;
+		for (int i = 0; i < all.size(); i++)
 		{
-			if (fish.seen > 0)
+			Fish one = all.get(i);
+			SeaTuning.Tune a = one.tune;
+			for (int j = i + 1; j < all.size(); j++)
 			{
-				fish.middleX /= fish.seen;
-				fish.middleY /= fish.seen;
+				Fish other = all.get(j);
+				SeaTuning.Tune b = other.tune;
+				// Apart in depth too, so fish at different depths pass over and under each other.
+				double dx = other.x - one.x;
+				double dy = other.y - one.y;
+				double dz = other.below - one.below;
+				double squared = dx * dx + dy * dy + dz * dz;
+				double view = a.view * one.length;
+				if (one.item == other.item && a.schools && squared < view * view)
+				{
+					one.wayX += other.headCos;
+					one.wayY += other.headSin;
+					other.wayX += one.headCos;
+					other.wayY += one.headSin;
+					one.middleX += other.x;
+					one.middleY += other.y;
+					other.middleX += one.x;
+					other.middleY += one.y;
+					one.seen++;
+					other.seen++;
+				}
+				if (squared <= 1)
+				{
+					// Right on top of each other: apart any way.
+					double angle = Math.toRadians((i * 7 + j * 13) % 360);
+					one.awayX -= Math.cos(angle);
+					one.awayY -= Math.sin(angle);
+					other.awayX += Math.cos(angle);
+					other.awayY += Math.sin(angle);
+					continue;
+				}
+				// Each kept apart by the other, unless it swims right through other kinds.
+				boolean kin = one.item == other.item;
+				double space = (a.space + b.space) / 2 * (one.length + other.length) / 2;
+				double oneSpace = a.through && !kin ? 0 : a.room == 0 && b.room > 0 ? b.room * other.length : space;
+				double otherSpace = b.through && !kin ? 0 : b.room == 0 && a.room > 0 ? a.room * one.length : space;
+				double reach = Math.max(oneSpace, otherSpace);
+				if (squared >= reach * reach)
+				{
+					continue;
+				}
+				double distance = Math.sqrt(squared);
+				if (distance < oneSpace)
+				{
+					double push = (1 - distance / oneSpace) / distance;
+					one.awayX -= dx * push;
+					one.awayY -= dy * push;
+				}
+				if (distance < otherSpace)
+				{
+					double push = (1 - distance / otherSpace) / distance;
+					other.awayX += dx * push;
+					other.awayY += dy * push;
+				}
 			}
 		}
 	}
@@ -1086,18 +1512,24 @@ class ShoalFish
 	}
 
 	/**
-	 * Shows the model nearest its lean and a tail bend (degrees), once made; queues it meanwhile.
+	 * Shows the model nearest its lean and a tail bend (degrees), or its arms' wiggle now, once made; queues it
+	 * meanwhile.
 	 */
-	private void lean(Fish fish, double tailBend)
+	private void lean(Fish fish, double tailBend, int cycle)
 	{
-		int bank = FishModels.leans(fish.item) ? (int) Math.round(fish.lean / FishModels.pitchStep(fish.item)) : 0;
+		// Banked in whole steps of the kind's, at least LEAN_STEP degrees each.
+		double step = FishModels.pitchStep(fish.item);
+		int every = Math.max(1, (int) Math.round(LEAN_STEP / step));
+		int bank = FishModels.leans(fish.item) ? (int) Math.round(fish.lean / (step * every)) * every : 0;
 		int most = tailMost(fish.item);
-		int tail = (int) Math.max(-most, Math.min(most, Math.round(tailBend / FishModels.tailStep(fish.item))));
+		int tail = fish.wiggles
+			? (int) ((long) (cycle + fish.wiggleStart) * fish.look.wiggleRate / 50 % FishModels.WIGGLE_FRAMES)
+			: (int) Math.max(-most, Math.min(most, Math.round(tailBend / FishModels.tailStep(fish.item))));
 		if (bank == fish.bank && tail == fish.tail)
 		{
 			return;
 		}
-		// The tail's step goes in the model's frame.
+		// The tail's step (or wiggle frame) goes in the model's frame.
 		int frame = tail & 15;
 		Model model = models.made(fish.item, fish.look.size, 0, bank, frame);
 		if (model != null)
@@ -1117,15 +1549,30 @@ class ShoalFish
 	 */
 	private void place(Fish fish, double water)
 	{
-		FishModels.Look look = fish.look;
+		show(fish);
+		// With 117 HD's see-through water, always all under it: its whole height and a little more below the surface.
+		double under = seeThrough ? fish.height + UNDER_CLEAR : fish.look.sink;
+		fish.object.setZ((int) Math.round(water + under + DEPTH_SPREAD * fish.deeper));
+	}
+
+	/**
+	 * Shows a fish where it is, facing its way.
+	 */
+	private static void show(Fish fish)
+	{
 		// Game orientation (0 south, 512 west, 1024 north) turns the other way from facing, a quarter turn behind.
 		int heading = (int) Math.round(-fish.facing * 1024 / Math.PI) - 512 & 2047;
-		fish.object.setOrientation(heading + look.turn * 2048 / 360 & 2047);
+		fish.object.setOrientation(heading + fish.look.turn * 2048 / 360 & 2047);
 		fish.object.setX((int) Math.round(fish.x));
 		fish.object.setY((int) Math.round(fish.y));
-		// With 117 HD's see-through water, always all under it: its whole height and a little more below the surface.
-		double under = seeThrough ? fish.height + UNDER_CLEAR : look.sink;
-		fish.object.setZ((int) Math.round(water + under + DEPTH_SPREAD * fish.deeper));
+	}
+
+	/**
+	 * The stop shape's radius (local units) at scale 1: ORBIT_RADIUS for a shoal, a sea spot's radius.
+	 */
+	private static double orbitRadius(Pack pack)
+	{
+		return pack.spot == null ? ORBIT_RADIUS : pack.spotRadius;
 	}
 
 	/**
@@ -1198,12 +1645,20 @@ class ShoalFish
 		{
 			return;
 		}
-		for (Pack pack : packs.values())
+		List<Pack> all = new ArrayList<>(packs.values());
+		all.addAll(spots.values());
+		for (Pack pack : all)
 		{
+			// A sea spot's circle and gentle zone by the sea-wide tuning.
+			double scale = pack.spot == null ? 1 : SeaTuning.sea().shape;
+			if (pack.spot != null)
+			{
+				pack.free = pack.spotRadius * scale * (1 + SeaTuning.sea().circleSpread) * 1.1;
+			}
 			double[] shape = new double[2 * 65];
 			for (int n = 0; n <= 64; n++)
 			{
-				pathAt(pack, 2 * Math.PI * n / 64, 1);
+				pathAt(pack, 2 * Math.PI * n / 64, scale);
 				shape[2 * n] = pack.x + pack.pathX;
 				shape[2 * n + 1] = pack.y + pack.pathY;
 			}
@@ -1262,7 +1717,9 @@ class ShoalFish
 	 */
 	void retune(int item)
 	{
-		for (Pack pack : packs.values())
+		List<Pack> all = new ArrayList<>(packs.values());
+		all.addAll(spots.values());
+		for (Pack pack : all)
 		{
 			for (Fish fish : pack.fish)
 			{
@@ -1279,7 +1736,9 @@ class ShoalFish
 	 */
 	void addKinds(Set<Integer> swimming)
 	{
-		for (Pack pack : packs.values())
+		List<Pack> all = new ArrayList<>(packs.values());
+		all.addAll(spots.values());
+		for (Pack pack : all)
 		{
 			pack.fish.forEach(fish ->
 			{

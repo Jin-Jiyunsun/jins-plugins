@@ -106,9 +106,9 @@ public class LivelyFishingSpotsPlugin extends Plugin
 	protected void startUp()
 	{
 		fishModels = new FishModels(client);
-		seaSpotFish = new SeaSpotFish(client, fishModels);
-		riverSpotFish = new RiverSpotFish(client, fishModels);
 		shoalFish = new ShoalFish(client, fishModels);
+		seaSpotFish = new SeaSpotFish(client, fishModels, shoalFish);
+		riverSpotFish = new RiverSpotFish(client, fishModels);
 		shoalFish.setShown(config.shoalFish());
 		shoalFish.setAmount(config.shoalFishAmount());
 		seeThrough = seeThroughWater();

@@ -1,11 +1,51 @@
 # Fish flocking round the sea spots: "sea" lines set every kind, then a kind's own lines override them.
 # Kinds: shrimp anchovies sardine herring mackerel cod bass shark lobster tuna swordfish karambwan anglerfish monkfish
+# trout salmon pike rainbow leapingtrout leapingsalmon sturgeon (the last seven only at lakes and rivers)
 
 # Flock (0: the old lanes, for a spot with any kind set so), and the share of each kind's count shown (hunters, on a
 # ring, always all). lanebend 1: in the old lanes a kind wags its tail and leans by its values below (wag, poses,
 # lean, leanstep; no turn bend) instead of swinging and tipping, and goes its depth (below) lower with 117 HD.
 sea flock 1
 sea lanebend 0
+
+# Lakes and shores: lakebend 1 has a kind wag its tail and lean by its values here (wag, poses, lean, leanstep; no turn
+# or head bend) instead of swinging, bobbing, dipping and tipping; laketurn, with it, is how fast it turns while roaming
+# (degrees per client tick, 50 a second; 0 as usual: 4.6, sharks and swordfish 3.2).
+sea lakebend 0
+sea laketurn 0
+sardine lakebend 1
+herring lakebend 1
+mackerel lakebend 1
+cod lakebend 1
+bass lakebend 1
+tuna lakebend 1
+swordfish lakebend 1
+swordfish laketurn 1.6
+shark lakebend 1
+shark laketurn 1.6
+monkfish lakebend 1
+anglerfish lakebend 1
+trout lakebend 1
+salmon lakebend 1
+pike lakebend 1
+rainbow lakebend 1
+leapingtrout lakebend 1
+leapingsalmon lakebend 1
+sturgeon lakebend 1
+
+# Rivers: riverbend 1 does the same in rivers, but tipped on sloping water and through leaps (without wag or lean then).
+# inlandhead: at lakes, shores and rivers, how far a kind's head bends into the sharpest turn (degrees; 0 none).
+sea riverbend 0
+sea inlandhead 0
+sturgeon inlandhead 25
+sturgeon wave 0.02
+trout riverbend 1
+salmon riverbend 1
+pike riverbend 1
+rainbow riverbend 1
+leapingtrout riverbend 1
+leapingsalmon riverbend 1
+sturgeon riverbend 1
 sea amount 1
 
 # How many of each kind its spot has, varying up to countspread of that either way each time the spot starts (not

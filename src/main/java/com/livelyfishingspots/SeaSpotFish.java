@@ -1138,13 +1138,9 @@ final class SeaSpotFish
 		{
 			// Its kind's sea tuning: tail wag in stepped poses and lean, in its kind's lean steps; no turn bend.
 			SeaTuning.Tune t = SeaTuning.tune(FLOCK_ITEMS.getOrDefault(swimmer.item, swimmer.item));
-			double pose = (Math.floor(swimmer.wag / (2 * Math.PI) * t.poses) + 0.5) * 2 * Math.PI / t.poses;
-			frame = (int) Math.max(-FishModels.BENDER_MOST, Math.min(FishModels.BENDER_MOST,
-				Math.round(t.wag * pace * Math.sin(pose) / FishModels.TAIL_STEP))) & 15;
+			frame = t.frame(swimmer.item, swimmer.wag, pace, 0);
 			swimmer.lean = FishModels.lean(swimmer.lean, speed, -speed / Math.max(1, out), t.lean);
-			double step = FishModels.pitchStep(swimmer.item);
-			int every = Math.max(1, (int) Math.round(t.leanStep / step));
-			bank = (int) Math.round(swimmer.lean / (step * every)) * every;
+			bank = t.bank(swimmer.item, swimmer.lean);
 		}
 		else if (swimmer.bends)
 		{

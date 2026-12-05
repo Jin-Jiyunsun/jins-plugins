@@ -23,9 +23,17 @@ final class SeaTuning
 	static final class Tune
 	{
 		// Whether it flocks; a spot with any kind that doesn't keeps the old lanes. In those, whether it wags its tail
-		// and leans by these values (no turn bend) instead of swinging and tipping.
+		// and leans by these values (no turn bend) instead of swinging and tipping; and at lakes and shores, whether it
+		// wags and leans by them (no turn or head bend) instead of swinging, bobbing, dipping and tipping.
 		final boolean flock;
 		final boolean laneBend;
+		final boolean lakeBend;
+		// In rivers, likewise (tipped only on sloping water and through leaps, then without wag or lean).
+		final boolean riverBend;
+		// At lakes and shores, how fast it turns while roaming (radians per client tick; 0 as usual).
+		final double lakeTurn;
+		// At lakes, shores and rivers, how far its head bends into the sharpest turn (degrees; 0 none).
+		final double inlandHead;
 		// How many its spot has, varying up to countSpread of that either way each time the spot starts (not
 		// hunters).
 		final double count;
@@ -110,6 +118,10 @@ final class SeaTuning
 		{
 			flock = values.getOrDefault("flock", 1.0) != 0;
 			laneBend = values.getOrDefault("lanebend", 0.0) != 0;
+			lakeBend = values.getOrDefault("lakebend", 0.0) != 0;
+			riverBend = values.getOrDefault("riverbend", 0.0) != 0;
+			lakeTurn = Math.toRadians(values.getOrDefault("laketurn", 0.0));
+			inlandHead = values.getOrDefault("inlandhead", 0.0);
 			count = values.getOrDefault("count", 0.0);
 			countSpread = Math.max(0, Math.min(1, values.getOrDefault("countspread", 0.0)));
 			separate = values.getOrDefault("separate", 0.0);
@@ -163,6 +175,32 @@ final class SeaTuning
 			dives = values.getOrDefault("dives", 0.0);
 			diveTime = values.getOrDefault("divetime", 0.0);
 		}
+
+		/**
+		 * Its model frame for a wag phase (radians) and pace (0 to 1), its head bent so far (degrees): a wave pose if its
+		 * body ripples, else its tail's step.
+		 */
+		int frame(int item, double wag, double pace, double headBend)
+		{
+			int tail = FishModels.waveFrame(item, wag);
+			if (tail < 0)
+			{
+				double pose = (Math.floor(wag / (2 * Math.PI) * poses) + 0.5) * 2 * Math.PI / poses;
+				tail = (int) Math.max(-FishModels.BENDER_MOST, Math.min(FishModels.BENDER_MOST,
+					Math.round(this.wag * pace * Math.sin(pose) / FishModels.TAIL_STEP))) & 15;
+			}
+			return tail | FishModels.headFrame(headBend);
+		}
+
+		/**
+		 * Its bank step for a lean (degrees), in whole lean steps.
+		 */
+		int bank(int item, double lean)
+		{
+			double step = FishModels.pitchStep(item);
+			int every = Math.max(1, (int) Math.round(leanStep / step));
+			return (int) Math.round(lean / (step * every)) * every;
+		}
 	}
 
 	// Kinds by their names in the file (shrimps and anchovies are the shore's single-fish models).
@@ -172,7 +210,10 @@ final class SeaTuning
 		Map.entry("cod", ItemID.RAW_COD), Map.entry("bass", ItemID.RAW_BASS), Map.entry("shark", ItemID.RAW_SHARK),
 		Map.entry("lobster", ItemID.RAW_LOBSTER), Map.entry("tuna", ItemID.RAW_TUNA),
 		Map.entry("swordfish", ItemID.RAW_SWORDFISH), Map.entry("karambwan", ItemID.TBWT_RAW_KARAMBWAN),
-		Map.entry("anglerfish", ItemID.RAW_ANGLERFISH), Map.entry("monkfish", ItemID.RAW_MONKFISH));
+		Map.entry("anglerfish", ItemID.RAW_ANGLERFISH), Map.entry("monkfish", ItemID.RAW_MONKFISH),
+		Map.entry("trout", ItemID.RAW_TROUT), Map.entry("salmon", ItemID.RAW_SALMON), Map.entry("pike", ItemID.RAW_PIKE),
+		Map.entry("rainbow", ItemID.HUNTING_RAW_FISH_SPECIAL), Map.entry("leapingtrout", ItemID.BRUT_SPAWNING_TROUT),
+		Map.entry("leapingsalmon", ItemID.BRUT_SPAWNING_SALMON), Map.entry("sturgeon", ItemID.BRUT_STURGEON));
 
 	// The plugin's own sea-tuning.txt.
 	static String shipped = "";

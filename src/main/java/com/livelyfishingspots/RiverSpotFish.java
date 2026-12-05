@@ -168,6 +168,9 @@ final class RiverSpotFish
 	private static final double LAKE_GOAL_REACHED = 128;
 	private static final double LAKE_GOAL_LEAST = 384;
 	private static final int LAKE_GOAL_CHOICES = 6;
+	// Sharks and swordfish, never pausing, try this many new legs for one within AHEAD_MOST degrees of their heading.
+	private static final int AHEAD_TRIES = 6;
+	private static final double AHEAD_COS = Math.cos(Math.toRadians(60));
 	// A lake with a current ("current" line): this share of goals lie further round its middle (its spawn points'
 	// average) the current's way, between these many degrees on (tuning spinners).
 	static double CURRENT_SHARE = 0.8;
@@ -1259,6 +1262,11 @@ final class RiverSpotFish
 		private double curve;
 		// And its lean into turns, degrees, right side down.
 		private double lean;
+		// Whether it wags and leans by its kind's sea tuning instead (lakebend at a lake or shore, riverbend in a
+		// river): never bobbing or dipping, and tipped only with the water's slope and through leaps; and its head's bend
+		// into turns (degrees), eased.
+		private boolean tuned;
+		private double headBend;
 		// Nose up along the water's slope, degrees: as last read, and eased towards it.
 		private double slopeWant;
 		private double slope;
@@ -1445,7 +1453,7 @@ final class RiverSpotFish
 				roundRing(river, point[0] + away[0] * CIRCLE_OFFSET, point[1] + away[1] * CIRCLE_OFFSET);
 				Shoal shoal = new Shoal(saved.route, 0, 0, river, KIND_FISH.get(bakedKind(saved.route[0])), 0,
 					fishCount(saved.route, river, false), null);
-				queueModels(spare, shoal.kinds);
+				queueModels(spare, shoal.kinds, false);
 				shoal.spacing = riverSpacing(saved.route);
 				updateWindow(shoal);
 				fillStretch(shoal, shoal.windowFrom, shoal.windowTo, random);
@@ -2080,7 +2088,7 @@ final class RiverSpotFish
 	 * smallest at the very front, as new fish start at it and none come until it's made; then the tipped
 	 * full-size ones.
 	 */
-	private static void queueModels(FishModels models, int[] kinds)
+	private static void queueModels(FishModels models, int[] kinds, boolean lake)
 	{
 		for (int item : kinds)
 		{
@@ -2092,9 +2100,16 @@ final class RiverSpotFish
 			double most = look.tip / 100.0 * ((look.rise > 0 ? BOB_PITCH : 0) + (look.dipDepth > 0 ? DIP_PITCH : 0));
 			most = kinds == LEAPING_FISH ? Math.max(most, LEAP_PITCH) : most;
 			int steps = (int) Math.ceil(most / FishModels.pitchStep(item));
-			// Tail benders are never tipped: their full-size tail poses instead, or wave poses if their bodies ripple.
-			if (FishModels.TAIL_BENDERS.contains(item))
+			// Tail benders and tuned kinds are never tipped: their full-size tail poses instead, or wave poses if their
+			// bodies ripple; tuned leapers, their leap's tips too, level-tailed.
+			boolean tuned = lake ? SeaTuning.tune(item).lakeBend : SeaTuning.tune(item).riverBend;
+			if (FishModels.TAIL_BENDERS.contains(item) || tuned)
 			{
+				int leapSteps = tuned && kinds == LEAPING_FISH ? (int) Math.ceil(LEAP_PITCH / FishModels.pitchStep(item)) : 0;
+				for (int pitch = -leapSteps; pitch <= leapSteps; pitch++)
+				{
+					models.queue(item, size(item, growSteps(item)), pitch, 0, false);
+				}
 				int poses = FishModels.wavePoses(item);
 				for (int pose = 0; pose < poses; pose++)
 				{
@@ -2131,7 +2146,7 @@ final class RiverSpotFish
 		River river = mapping.river;
 		List<double[]> spawns = mapping.spawns;
 		int[] kinds = KIND_FISH.get(bakedKind(route[0]));
-		queueModels(models, kinds);
+		queueModels(models, kinds, lake);
 		int cycle = client.getGameCycle();
 		Shoal shoal = new Shoal(route, plane, view.getId(), river, kinds, cycle, fishCount(route, river, lake),
 			lake ? spawns.toArray(new double[0][]) : null);
@@ -3079,6 +3094,33 @@ final class RiverSpotFish
 	}
 
 	/**
+	 * A new place on a lake, as lakeGoal, for a fish that never pauses: one within AHEAD_COS of its heading if any of
+	 * AHEAD_TRIES is, so it doesn't turn sharply; else the first found, or null.
+	 */
+	private static double[] aheadGoal(Shoal shoal, Swimmer swimmer, double fromX, double fromY,
+		ThreadLocalRandom random)
+	{
+		double[] any = null;
+		for (int tries = 0; tries < AHEAD_TRIES; tries++)
+		{
+			double[] goal = lakeGoal(shoal, fromX, fromY, random);
+			if (goal == null)
+			{
+				continue;
+			}
+			any = any == null ? goal : any;
+			double dx = goal[0] - fromX;
+			double dy = goal[1] - fromY;
+			double length = hypot(dx, dy);
+			if (length > 0 && (dx * swimmer.headX + dy * swimmer.headY) / length >= AHEAD_COS)
+			{
+				return goal;
+			}
+		}
+		return any;
+	}
+
+	/**
 	 * How far a point is from the straight way between two others.
 	 */
 	private static double apartFromWay(double x, double y, double fromX, double fromY, double toX, double toY)
@@ -3625,7 +3667,9 @@ final class RiverSpotFish
 					&& random.nextDouble() < ShoreFish.LOBSTER_HOME_CHANCE
 					? homeGoal(shoal, swimmer.item, fromX, fromY, random) : goal;
 				goal = goal != null ? goal : SPREAD_GOALS.contains(swimmer.item)
-					? spreadGoal(shoal, swimmer, fromX, fromY, random) : lakeGoal(shoal, fromX, fromY, random);
+					? spreadGoal(shoal, swimmer, fromX, fromY, random)
+					: ShoreFish.isBig(swimmer.item) ? aheadGoal(shoal, swimmer, fromX, fromY, random)
+					: lakeGoal(shoal, fromX, fromY, random);
 			}
 			if (goal != null)
 			{
@@ -3643,8 +3687,8 @@ final class RiverSpotFish
 				}
 			}
 			// Pause before the new leg, unless heading for a circle or just arrived; trout at a hiding spot longer; sharks
-			// never (always on the move).
-			if (hadGoal && swimmer.bound == null && swimmer.item != ItemID.RAW_SHARK)
+			// and swordfish never (always on the move).
+			if (hadGoal && swimmer.bound == null && !ShoreFish.isBig(swimmer.item))
 			{
 				boolean hiding = reached && hasTrout(swimmer, group) && atHidingSpot(shoal, fromX, fromY);
 				double longer = hiding ? LAKE_HIDE_PAUSE : 1;
@@ -5476,7 +5520,7 @@ final class RiverSpotFish
 				Look look = swimmer.look;
 				boolean resting = swimmer.bobClock % (BOB_CYCLES + BOB_REST_CYCLES) >= BOB_CYCLES;
 				if (swimmer.dippingSince >= 0 ? cycle - swimmer.dippingSince >= Math.max(1, look.dipMillis / 20)
-					: resting && !swimmer.surfacing && look.dipDepth > 0 && swimmer.leapingSince < 0
+					: resting && !swimmer.surfacing && !swimmer.tuned && look.dipDepth > 0 && swimmer.leapingSince < 0
 						&& random.nextDouble() < ticks / (look.dipEvery * 50.0))
 				{
 					swimmer.dippingSince = swimmer.dippingSince >= 0 ? -1 : cycle;
@@ -6812,23 +6856,36 @@ final class RiverSpotFish
 		// off the water.
 		boolean air = leapAge >= LEAP_RUN_TICKS && leapAge < LEAP_RUN_TICKS + LEAP_TICKS;
 		boolean holding = air && landsOnWater(river, swimmer, leapAge);
-		// Swordfish and sharks turn wider while roaming; not joining or round a circle (they'd swing wide, over land).
-		double turnRate = swimmer.circle == null && swimmer.bound == null && ShoreFish.isBig(swimmer.item)
-			? TURN_RATE * ShoreFish.BIG_TURN
+		// Swordfish and sharks turn wider while roaming, and tuned kinds as their tuning says; not joining or round a
+		// circle (they'd swing wide, over land).
+		SeaTuning.Tune kindTune = SeaTuning.tune(swimmer.item);
+		swimmer.tuned = shoal.lake ? kindTune.lakeBend : kindTune.riverBend;
+		boolean roaming = swimmer.circle == null && swimmer.bound == null;
+		double lakeTurn = swimmer.tuned && shoal.lake ? kindTune.lakeTurn : 0;
+		double turnRate = roaming && lakeTurn > 0 ? lakeTurn
+			: roaming && ShoreFish.isBig(swimmer.item) ? TURN_RATE * ShoreFish.BIG_TURN
 			: TURN_RATE;
 		double most = holding ? 0 : turnRate * ticks * (swimmer.circle != null ? JOIN_TURN + (1 - JOIN_TURN) * near : 1);
 		double turned = Math.max(-most, Math.min(most, turn));
 		swimmer.facing = wrap(swimmer.facing + turned);
-		if (swimmer.bends)
+		if (swimmer.bends || swimmer.tuned)
 		{
-			// The tail follows the turn, as much as the turn is of its sharpest.
+			// The tail follows the turn (a tuned kind's head, if its tuning says), as much as the turn is of its sharpest.
 			double tailEase = Math.min(1, TAIL_EASE * ticks);
 			swimmer.turning += (turned / Math.max(1, ticks) - swimmer.turning) * tailEase;
 			double share = Math.max(-1, Math.min(1, swimmer.turning / turnRate));
 			share = Math.abs(share) < TAIL_TURN_DEAD ? 0
 				: (share - Math.signum(share) * TAIL_TURN_DEAD) / (1 - TAIL_TURN_DEAD);
-			swimmer.curve += (-FishModels.BENDER_TURN * share - swimmer.curve) * tailEase;
-			swimmer.lean = FishModels.benderLean(swimmer.lean, swimmer.swimming, swimmer.turning);
+			if (swimmer.tuned)
+			{
+				swimmer.headBend += (-kindTune.inlandHead * share - swimmer.headBend) * tailEase;
+				swimmer.lean = FishModels.lean(swimmer.lean, swimmer.swimming, swimmer.turning, kindTune.lean);
+			}
+			else
+			{
+				swimmer.curve += (-FishModels.BENDER_TURN * share - swimmer.curve) * tailEase;
+				swimmer.lean = FishModels.benderLean(swimmer.lean, swimmer.swimming, swimmer.turning);
+			}
 		}
 		swimmer.headX = Math.cos(swimmer.facing);
 		swimmer.headY = Math.sin(swimmer.facing);
@@ -7256,8 +7313,8 @@ final class RiverSpotFish
 		// Wagging as hard at its own pace as others at theirs, so slow kinds don't look limp.
 		double pace = Math.min(1, swimmer.swimming / (REFERENCE_SPEED * ownPace(look)));
 		double wag = Perspective.SINE[(int) (swimmer.wag * 1024 / Math.PI) & 2047] / 65536.0;
-		// Full-size sharks and swordfish wag their tails instead (below).
-		int swung = swimmer.bends && swimmer.step == swimmer.steps ? heading
+		// Full-size sharks, swordfish and tuned kinds wag their tails instead (below).
+		int swung = (swimmer.bends || swimmer.tuned) && swimmer.step == swimmer.steps ? heading
 			: heading + (int) Math.round(WAG * look.wag / 100.0 * pace * pace * wag) & 2047;
 		swimmer.fish.setOrientation(swung + look.turn * 2048 / 360 & 2047);
 		int x = (int) Math.round(swimmer.x) + (look.pivot * (Perspective.SINE[swung] - Perspective.SINE[heading]) >> 16);
@@ -7316,7 +7373,7 @@ final class RiverSpotFish
 		// Leaping: its depth under the surface from the leap, and nose up or down along its way; no bobs or dips.
 		int leapAge = swimmer.leapingSince < 0 ? -1 : cycle - swimmer.leapingSince;
 		calm *= leapAge < 0 ? 1 : leapAge < LEAP_RUN_TICKS ? 1 - leapAge / (double) LEAP_RUN_TICKS : 0;
-		double under = look.sink + calm * (bobbed + look.dipDepth * dip * dip) + swimmer.depthNow;
+		double under = look.sink + (swimmer.tuned ? 0 : calm * (bobbed + look.dipDepth * dip * dip)) + swimmer.depthNow;
 		// Lobsters (117 HD) swim at their usual depth, but where 117 HD's bed comes up to it, along the bed, tipped to its
 		// slope along their heading; off it again, they swim back down nose first. Dark crabs always keep to the bed.
 		boolean onBed = FOLLOW_BED && seeThrough && ShoreFish.isLobster(swimmer.item);
@@ -7371,13 +7428,24 @@ final class RiverSpotFish
 		// Only at full size, so growing and shrinking fish make no tilted models; rolled at most 75 degrees.
 		double step = FishModels.pitchStep(swimmer.item);
 		boolean tilts = swimmer.wantStep == swimmer.steps;
-		int pitch = tilts && !swimmer.bends ? (int) Math.round(tip / step) : 0;
+		int pitch = tilts && !swimmer.bends && !swimmer.tuned ? (int) Math.round(tip / step) : 0;
 		int most = (int) (75 / step);
+		// A tuned kind tips only with the water's slope and through a leap, and then neither wags nor leans.
+		SeaTuning.Tune tune = swimmer.tuned ? SeaTuning.tune(swimmer.item) : null;
+		int tipped = (int) Math.round((swimmer.slope + leapTip) / step);
+		if (tilts && tune != null && (swimmer.leapingSince >= 0 || tipped != 0))
+		{
+			pitch = tipped;
+			tune = null;
+		}
 		int bank = onBed && tilts ? Math.max(-most, Math.min(most, (int) Math.round(bedBank / step)))
-			: tilts && swimmer.bends ? (int) Math.round(swimmer.lean / step) : 0;
-		// Wiggle frame, as at sea; or for full-size sharks and swordfish, their tail's pose.
+			: tilts && tune != null ? tune.bank(swimmer.item, swimmer.lean)
+			: tilts && swimmer.bends && !swimmer.tuned ? (int) Math.round(swimmer.lean / step) : 0;
+		// Wiggle frame, as at sea; or for full-size sharks, swordfish and tuned kinds, their tail's pose.
 		int frame = tilts && swimmer.wiggles ? (int) swimmer.wiggle
-			: tilts && swimmer.bends ? FishModels.benderFrame(swimmer.item, swimmer.wag, pace, swimmer.curve) : 0;
+			: tilts && tune != null ? tune.frame(swimmer.item, swimmer.wag, pace, swimmer.headBend)
+			: tilts && swimmer.bends && !swimmer.tuned
+			? FishModels.benderFrame(swimmer.item, swimmer.wag, pace, swimmer.curve) : 0;
 		if (pitch != swimmer.pitch || bank != swimmer.bank || frame != swimmer.frame || swimmer.wantStep != swimmer.step)
 		{
 			// Use only made models; queue a missing one and keep the current model meanwhile.

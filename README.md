@@ -47,8 +47,9 @@ appear. Other renderers draw the water solid, so only fish at the surface are sh
 - **Fish behaviour**: how fish swim in rivers, lakes and shores: Schooled (groups of fish swimming
   together), Random (each fish on its own), or Only at my spot (no fish swimming down the rivers or round
   the lakes, just those coming to the spot you're fishing; lightest on slower computers).
-- **River amount**, **Free roam amount** and **Shoal amount**: how many fish swim down the rivers, roam the
-  lakes and shores, and swim with each Sailing shoal, from 25% to 125%.
+- **River amount**, **Free roam amount**, **Shoal amount** and **Sea amount**: how many fish swim down the
+  rivers, roam the lakes and shores, swim with each Sailing shoal, and swim round each fishing spot at sea,
+  from 25% to 125%.
 - **Deep fish (117 HD)**: river, lake and shore fish swim deeper, rising to circle the spot being
   fished.
 - **Hide game's shoal fish (117 HD)**: with 117 HD, hides the few fish the game itself shows swimming about

@@ -623,6 +623,12 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		{
 			return;
 		}
+		// New wave values: their poses are made again; a new thickness or lightness, all that kind's models.
+		if (SeaTuning.wavesChanged)
+		{
+			main.fishModels().remakeWaves();
+		}
+		SeaTuning.reshaped.forEach(main.fishModels()::remake);
 		if (before.equals(SeaTuning.starts()))
 		{
 			main.shoalFish().retuneSpots();

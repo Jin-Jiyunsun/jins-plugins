@@ -2092,10 +2092,15 @@ final class RiverSpotFish
 			double most = look.tip / 100.0 * ((look.rise > 0 ? BOB_PITCH : 0) + (look.dipDepth > 0 ? DIP_PITCH : 0));
 			most = kinds == LEAPING_FISH ? Math.max(most, LEAP_PITCH) : most;
 			int steps = (int) Math.ceil(most / FishModels.pitchStep(item));
-			// Tail benders are never tipped: their full-size tail poses instead.
+			// Tail benders are never tipped: their full-size tail poses instead, or wave poses if their bodies ripple.
 			if (FishModels.TAIL_BENDERS.contains(item))
 			{
-				for (int tail = -FishModels.BENDER_MOST; tail <= FishModels.BENDER_MOST; tail++)
+				int poses = FishModels.wavePoses(item);
+				for (int pose = 0; pose < poses; pose++)
+				{
+					models.queue(item, size(item, growSteps(item)), 0, FishModels.WAVE_FRAME + pose, false);
+				}
+				for (int tail = -FishModels.BENDER_MOST; poses == 0 && tail <= FishModels.BENDER_MOST; tail++)
 				{
 					models.queue(item, size(item, growSteps(item)), 0, tail & 15, false);
 				}
@@ -7372,7 +7377,7 @@ final class RiverSpotFish
 			: tilts && swimmer.bends ? (int) Math.round(swimmer.lean / step) : 0;
 		// Wiggle frame, as at sea; or for full-size sharks and swordfish, their tail's pose.
 		int frame = tilts && swimmer.wiggles ? (int) swimmer.wiggle
-			: tilts && swimmer.bends ? FishModels.benderFrame(swimmer.wag, pace, swimmer.curve) : 0;
+			: tilts && swimmer.bends ? FishModels.benderFrame(swimmer.item, swimmer.wag, pace, swimmer.curve) : 0;
 		if (pitch != swimmer.pitch || bank != swimmer.bank || frame != swimmer.frame || swimmer.wantStep != swimmer.step)
 		{
 			// Use only made models; queue a missing one and keep the current model meanwhile.

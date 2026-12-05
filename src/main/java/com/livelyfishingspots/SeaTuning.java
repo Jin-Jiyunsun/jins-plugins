@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.gameval.ItemID;
 
@@ -20,8 +22,10 @@ final class SeaTuning
 	 */
 	static final class Tune
 	{
-		// How many its spot has.
+		// How many its spot has, varying up to countSpread of that either way each time the spot starts (not
+		// hunters).
 		final double count;
+		final double countSpread;
 		// Flocking: away from fish within space (body lengths); along and towards its own kind within view, if it
 		// schools; back to the spot (gently within radius, local units); how many of its lengths others keep from it;
 		// and whether it swims right through other kinds, kept apart only from its own.
@@ -35,9 +39,17 @@ final class SeaTuning
 		final boolean schools;
 		final double room;
 		final boolean through;
-		// Its circle (share of the spot's radius), the pull along it, each fish's own size spread, its wander and how
-		// fast its steering eases; a ring above 0 circles alone that share of the spot's radius out instead.
+		// Share of its room it keeps side to side (1 all of it, as front to back).
+		final double side;
+		// Its circle's size (share of the spot's radius) and path (0 circle, 1 figure 8, 2 Lissajous), the pull along
+		// it, each fish's own size spread, its wander and how fast its steering eases; a ring above 0 circles alone
+		// that share of the spot's radius out instead. Now and then (seconds apart on average, 0 never) the kind's
+		// fish at a spot all take another path for a while (seconds).
 		final double shape;
+		final int path;
+		final int altPath;
+		final double altEvery;
+		final double altFor;
 		final double orbit;
 		final double circleSpread;
 		final double wander;
@@ -54,11 +66,26 @@ final class SeaTuning
 		// fastest, the speed it wags fastest at, and poses a beat.
 		final double lean;
 		final double bend;
+		// How far its head bends into the sharpest turn (degrees), less for gentler ones.
+		final double headBend;
 		final double wag;
 		final double beats;
 		final double fastBeats;
 		final double wagTop;
+		// Each fish's wag up to this share faster or slower than its kind's.
+		final double wagSpread;
 		final int poses;
+		// Its body rippling in a wave instead of its tail bending (sizes at the tail, share of its length; 0 none),
+		// waves along the body, and its share of that at the head; in poses a beat.
+		final double wave;
+		final double waveCount;
+		final double waveHead;
+		// Its body's thickness side to side (percent; 0 leaves the kind's own) and least lightness (0 to 127, 0 none;
+		// below 0 its look's own), the same model wherever it swims.
+		final double thickness;
+		final double lightest;
+		// Whether it's lit as NPCs are, mostly from above, rather than as items.
+		final boolean npcLight;
 		// With 117 HD: depth spread and drift below the surface, and extra depth (local units); or at its kind's sink
 		// all the same, as without (a shark's fin out of the water), diving under that way now and then (seconds
 		// apart on average, 0 never) for a while (seconds on average).
@@ -72,6 +99,7 @@ final class SeaTuning
 		private Tune(Map<String, Double> values)
 		{
 			count = values.getOrDefault("count", 0.0);
+			countSpread = Math.max(0, Math.min(1, values.getOrDefault("countspread", 0.0)));
 			separate = values.getOrDefault("separate", 0.0);
 			align = values.getOrDefault("align", 0.0);
 			cohere = values.getOrDefault("cohere", 0.0);
@@ -82,7 +110,12 @@ final class SeaTuning
 			schools = values.getOrDefault("schools", 0.0) != 0;
 			room = values.getOrDefault("room", 0.0);
 			through = values.getOrDefault("through", 0.0) != 0;
+			side = Math.max(0.1, Math.min(1, values.getOrDefault("side", 1.0)));
 			shape = values.getOrDefault("shape", 0.0);
+			path = (int) Math.max(0, Math.min(2, Math.round(values.getOrDefault("path", 0.0))));
+			altPath = (int) Math.max(0, Math.min(2, Math.round(values.getOrDefault("altpath", 0.0))));
+			altEvery = values.getOrDefault("altevery", 0.0);
+			altFor = values.getOrDefault("altfor", 0.0);
 			orbit = values.getOrDefault("orbit", 0.0);
 			circleSpread = values.getOrDefault("circlespread", 0.0);
 			wander = values.getOrDefault("wander", 0.0);
@@ -95,11 +128,19 @@ final class SeaTuning
 			arc = Math.max(0.1, values.getOrDefault("arc", 1.0));
 			lean = values.getOrDefault("lean", 0.0);
 			bend = values.getOrDefault("bend", 0.0);
+			headBend = values.getOrDefault("headbend", 0.0);
 			wag = values.getOrDefault("wag", 0.0);
 			beats = values.getOrDefault("beats", 0.0);
 			fastBeats = values.getOrDefault("fastbeats", 0.0);
 			wagTop = values.getOrDefault("wagtop", 0.0);
-			poses = (int) Math.max(1, Math.round(values.getOrDefault("poses", 1.0)));
+			wagSpread = Math.max(0, Math.min(0.9, values.getOrDefault("wagspread", 0.0)));
+			poses = (int) Math.max(1, Math.min(16, Math.round(values.getOrDefault("poses", 1.0))));
+			wave = values.getOrDefault("wave", 0.0);
+			waveCount = values.getOrDefault("wavecount", 1.0);
+			waveHead = values.getOrDefault("wavehead", 0.0);
+			thickness = values.getOrDefault("thickness", 0.0);
+			lightest = values.getOrDefault("lightest", -1.0);
+			npcLight = values.getOrDefault("npclight", 0.0) != 0;
 			depthSpread = values.getOrDefault("depthspread", 0.0);
 			drift = values.getOrDefault("drift", 0.0);
 			depth = values.getOrDefault("depth", 0.0);
@@ -109,9 +150,9 @@ final class SeaTuning
 		}
 	}
 
-	// Kinds by their names in the file.
-	private static final Map<String, Integer> KINDS = Map.ofEntries(Map.entry("shrimp", ItemID.RAW_SHRIMP),
-		Map.entry("anchovies", ItemID.RAW_ANCHOVIES), Map.entry("sardine", ItemID.RAW_SARDINE),
+	// Kinds by their names in the file (shrimps and anchovies are the shore's single-fish models).
+	private static final Map<String, Integer> KINDS = Map.ofEntries(Map.entry("shrimp", FishModels.SHORE_SHRIMP),
+		Map.entry("anchovies", FishModels.SHORE_ANCHOVIES), Map.entry("sardine", ItemID.RAW_SARDINE),
 		Map.entry("herring", ItemID.RAW_HERRING), Map.entry("mackerel", ItemID.RAW_MACKEREL),
 		Map.entry("cod", ItemID.RAW_COD), Map.entry("bass", ItemID.RAW_BASS), Map.entry("shark", ItemID.RAW_SHARK),
 		Map.entry("lobster", ItemID.RAW_LOBSTER), Map.entry("tuna", ItemID.RAW_TUNA),
@@ -123,6 +164,10 @@ final class SeaTuning
 	// Whether sea spots' fish flock (else the old lanes), and the share of each kind's count shown (hunters all).
 	static boolean flock = true;
 	static double amount = 1;
+	// Whether the last load changed any kind's wave, and which kinds' thickness or lightness it changed, so their
+	// models must be made again.
+	static boolean wavesChanged;
+	static Set<Integer> reshaped = Set.of();
 	private static Tune sea = new Tune(Map.of());
 	private static Map<Integer, Tune> tunes = Map.of();
 
@@ -197,6 +242,27 @@ final class SeaTuning
 			made.put(item, new Tune(values));
 		}
 		tunes = made;
+		Map<Integer, double[]> waves = new HashMap<>();
+		made.forEach((item, tune) ->
+		{
+			if (tune.wave > 0)
+			{
+				waves.put(item, new double[]{tune.wave, tune.waveCount, tune.waveHead, tune.poses});
+			}
+		});
+		wavesChanged = FishModels.setWaves(waves);
+		Set<Integer> changed = new HashSet<>();
+		made.forEach((item, tune) ->
+		{
+			boolean thicker = tune.thickness > 0 && FishModels.setThickness(item, (int) Math.round(tune.thickness));
+			boolean lighter = FishModels.setLightest(item, (int) Math.max(-1, Math.min(127, Math.round(tune.lightest))));
+			boolean relit = FishModels.setNpcLit(item, tune.npcLight);
+			if (thicker || lighter || relit)
+			{
+				changed.add(item);
+			}
+		});
+		reshaped = changed;
 	}
 
 	/**

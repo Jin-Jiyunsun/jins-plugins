@@ -208,6 +208,24 @@ final class FishModels
 	// Sharks and swordfish bend their tails like the shoal fish, never tipped: wag up to BENDER_WAG degrees at full
 	// pace in BENDER_POSES poses a beat, plus their turn bend, in TAIL_STEPs up to BENDER_MOST (tuning spinners).
 	static final Set<Integer> TAIL_BENDERS = Set.of(ItemID.RAW_SHARK, ItemID.RAW_SWORDFISH);
+	// Kinds whose bodies ripple in a wave instead (sea spot tuning), by item: see setWaves. Their poses are model
+	// frames from WAVE_FRAME on.
+	static final int WAVE_FRAME = 16;
+	// A sea spot fish's head bends into its turn: HEAD_STEP-degree steps up to HEAD_MOST, held in a frame's bits from
+	// HEAD_SHIFT (as tail steps are), its front HEAD_FROM of its length bending.
+	private static final int HEAD_SHIFT = 5;
+	private static final int HEAD_STEP = 5;
+	private static final int HEAD_MOST = 7;
+	private static final double HEAD_FROM = 0.5;
+	private static volatile Map<Integer, double[]> waves = Map.of();
+	// Least lightness by kind (sea spot tuning), over its look's.
+	private static final Map<Integer, Integer> LIGHTEST = new HashMap<>();
+	// Kinds lit as NPCs and players are (mostly from above) rather than as items (sea spot tuning): ambient,
+	// contrast and the light's way.
+	private static final Set<Integer> NPC_LIT = new HashSet<>();
+	private static final int NPC_AMBIENT = 64;
+	private static final int NPC_CONTRAST = 850;
+	private static final int[] NPC_LIGHT = {-30, -50, -30};
 	static double BENDER_WAG = 20;
 	static double BENDER_TURN = 20;
 	private static final int BENDER_POSES = 8;
@@ -504,6 +522,63 @@ final class FishModels
 		{
 			double behind = Math.max(0, (length[i] - start) * back);
 			across[i] += (float) (behind * behind * slope);
+		}
+	}
+
+	/**
+	 * Bends a model's front HEAD_FROM sideways, the head tip turned by degrees (the same side as a tail bend of the same
+	 * sign, so the two make a curve), the rest left straight; its head is towards (headX, headZ).
+	 */
+	private static void bendHead(ModelData model, int degrees, double headX, double headZ)
+	{
+		int count = model.getVerticesCount();
+		float[] x = model.getVerticesX();
+		float[] z = model.getVerticesZ();
+		boolean longX = spread(x, count) >= spread(z, count);
+		float[] length = longX ? x : z;
+		float[] across = longX ? z : x;
+		double back = (longX ? headX : headZ) < 0 ? 1 : -1;
+		double whole = Math.max(1, spread(length, count));
+		double front = back > 0 ? min(length, count) : max(length, count);
+		double span = Math.max(1, whole * HEAD_FROM);
+		double slope = Math.tan(Math.toRadians(degrees)) / (2 * span);
+		for (int i = 0; i < count; i++)
+		{
+			double ahead = Math.max(0, span - (length[i] - front) * back);
+			across[i] += (float) (ahead * ahead * slope);
+		}
+	}
+
+	/**
+	 * A frame's head step bits for a head bend (degrees).
+	 */
+	static int headFrame(double degrees)
+	{
+		return ((int) Math.max(-HEAD_MOST, Math.min(HEAD_MOST, Math.round(degrees / HEAD_STEP))) & 15) << HEAD_SHIFT;
+	}
+
+	/**
+	 * Ripples a model sideways in a wave running from head to tail: amplitude a share of its length at the tail and
+	 * head share of that at the head, so many waves along it, at a phase (radians); its head is towards (headX,
+	 * headZ).
+	 */
+	private static void wave(ModelData model, double amplitude, double count, double head, double phase, double headX,
+		double headZ)
+	{
+		int vertices = model.getVerticesCount();
+		float[] x = model.getVerticesX();
+		float[] z = model.getVerticesZ();
+		boolean longX = spread(x, vertices) >= spread(z, vertices);
+		float[] length = longX ? x : z;
+		float[] across = longX ? z : x;
+		double back = (longX ? headX : headZ) < 0 ? 1 : -1;
+		double whole = Math.max(1, spread(length, vertices));
+		double front = back > 0 ? min(length, vertices) : max(length, vertices);
+		for (int i = 0; i < vertices; i++)
+		{
+			double along = Math.max(0, Math.min(1, (length[i] - front) * back / whole));
+			double size = head + (1 - head) * along * along;
+			across[i] += (float) (whole * amplitude * size * Math.sin(2 * Math.PI * count * along - phase));
 		}
 	}
 
@@ -1191,10 +1266,16 @@ final class FishModels
 	}
 
 	/**
-	 * A shark's or swordfish's model frame for its tail: wag phase (radians), pace (0 to 1) and turn bend (degrees).
+	 * A shark's or swordfish's model frame for its tail: wag phase (radians), pace (0 to 1) and turn bend (degrees);
+	 * or its wave pose, if its body ripples.
 	 */
-	static int benderFrame(double wag, double pace, double curve)
+	static int benderFrame(int item, double wag, double pace, double curve)
 	{
+		int wave = waveFrame(item, wag);
+		if (wave >= 0)
+		{
+			return wave;
+		}
 		double pose = (Math.floor(wag / (2 * Math.PI) * BENDER_POSES) + 0.5) * 2 * Math.PI / BENDER_POSES;
 		double bend = curve + BENDER_WAG * pace * Math.sin(pose);
 		return (int) Math.max(-BENDER_MOST, Math.min(BENDER_MOST, Math.round(bend / TAIL_STEP))) & 15;
@@ -1260,7 +1341,7 @@ final class FishModels
 	 */
 	private static long key(int item, int size, int pitch, int bank, int frame)
 	{
-		return (((item * 1000L + size) * 64 + pitch + 32) * 32 + bank + 16) * 16 + frame;
+		return (((item * 1000L + size) * 64 + pitch + 32) * 32 + bank + 16) * 512 + frame;
 	}
 
 	/**
@@ -1268,7 +1349,7 @@ final class FishModels
 	 */
 	private static int itemOf(long key)
 	{
-		return (int) (key / 16 / 32 / 64 / 1000);
+		return (int) (key / 512 / 32 / 64 / 1000);
 	}
 
 	/**
@@ -1321,6 +1402,9 @@ final class FishModels
 
 	private Model load(int item, int size, int pitch, int bank, int frame)
 	{
+		// The head step above the tail step, wiggle or wave pose.
+		int head = frame >> HEAD_SHIFT;
+		frame &= (1 << HEAD_SHIFT) - 1;
 		ModelData model = loadItem(item);
 		Look look = look(item);
 		if (model == null)
@@ -1371,26 +1455,39 @@ final class FishModels
 		double step = pitchStep(item);
 		standUp(model, look.roll, look.tilt, pitch * step, bank * step, look.tipPivot * 100.0 / size,
 			look.tipPivotUp * 100.0 / size, Math.sin(turn), -Math.cos(turn), KEEP_HEIGHT.contains(item));
-		// Any other frame is a tail step, but for kinds whose arms wiggle in it.
-		if (frame != 0 && !wiggles(item))
+		// From WAVE_FRAME, a pose of a wave rippling down the body; any other frame a tail step, but for kinds whose arms
+		// wiggle in it.
+		double[] wave = frame >= WAVE_FRAME ? waves.get(item) : null;
+		if (wave != null)
+		{
+			wave(model, wave[0], wave[1], wave[2], 2 * Math.PI * (frame - WAVE_FRAME) / Math.max(1, wave[3]),
+				Math.sin(turn), -Math.cos(turn));
+		}
+		else if (frame != 0 && frame < WAVE_FRAME && !wiggles(item))
 		{
 			bendTail(model, (frame < 8 ? frame : frame - 16) * tailStep(item), Math.sin(turn), -Math.cos(turn),
 				WAG_FROM.getOrDefault(item, 50) / 100.0);
 		}
+		if (head != 0)
+		{
+			bendHead(model, (head < 8 ? head : head - 16) * HEAD_STEP, Math.sin(turn), -Math.cos(turn));
+		}
 		int scale = size * 128 / 100;
 		model.scale(scale, scale, scale);
 		// Lit as any item, then lightened where its look asks.
-		Model lit = model.light();
-		if (look.lightest > 0 && lit != null)
+		Model lit = NPC_LIT.contains(item)
+			? model.light(NPC_AMBIENT, NPC_CONTRAST, NPC_LIGHT[0], NPC_LIGHT[1], NPC_LIGHT[2]) : model.light();
+		int lightest = LIGHTEST.getOrDefault(item, look.lightest);
+		if (lightest > 0 && lit != null)
 		{
-			lighten(lit, look.lightest);
+			lighten(lit, lightest);
 		}
 		return lit;
 	}
 
 	/**
 	 * Raises each face to at least a lightness, keeping hue and saturation, in both the lit and unlit
-	 * colours (117 HD lights from the unlit ones). Colours pack 6 bits hue, 3 saturation, 7 lightness.
+	 * colours (117 HD's default shading starts from the lit ones; its None and Experimental modes use the unlit). Colours pack 6 bits hue, 3 saturation, 7 lightness.
 	 */
 	private static void lighten(Model model, int lightest)
 	{
@@ -1561,6 +1658,87 @@ final class FishModels
 			TUNED.put(item, new Look(values));
 			remake(item);
 		}
+	}
+
+	/**
+	 * Sets the kinds whose bodies ripple in a wave (sea spot tuning): by item, the wave's size at the tail (share of
+	 * the body's length), waves along the body, its share of that at the head, and poses a beat. True if any changed.
+	 */
+	static boolean setWaves(Map<Integer, double[]> made)
+	{
+		boolean changed = made.size() != waves.size();
+		for (Map.Entry<Integer, double[]> entry : made.entrySet())
+		{
+			changed |= !Arrays.equals(entry.getValue(), waves.get(entry.getKey()));
+		}
+		waves = made;
+		return changed;
+	}
+
+	/**
+	 * A rippling kind's wave pose frame at a wag phase (radians), or -1 if its body doesn't ripple.
+	 */
+	static int waveFrame(int item, double wag)
+	{
+		double[] wave = waves.get(item);
+		if (wave == null)
+		{
+			return -1;
+		}
+		int poses = (int) wave[3];
+		return WAVE_FRAME + (int) (wag / (2 * Math.PI) * poses) % poses;
+	}
+
+	/**
+	 * How many wave poses a rippling kind has, 0 if its body doesn't ripple.
+	 */
+	static int wavePoses(int item)
+	{
+		double[] wave = waves.get(item);
+		return wave == null ? 0 : (int) wave[3];
+	}
+
+	/**
+	 * Sets whether a kind is lit as NPCs are (sea spot tuning). True if it changed.
+	 */
+	static boolean setNpcLit(int item, boolean npc)
+	{
+		return npc ? NPC_LIT.add(item) : NPC_LIT.remove(item);
+	}
+
+	/**
+	 * Sets a kind's least lightness over its look's (sea spot tuning; 0 none, below 0 its look's own). True if it
+	 * changed.
+	 */
+	static boolean setLightest(int item, int lightest)
+	{
+		Integer was = lightest >= 0 ? LIGHTEST.put(item, lightest) : LIGHTEST.remove(item);
+		return was == null ? lightest >= 0 : was != lightest;
+	}
+
+	/**
+	 * Sets a kind's thickness side to side (percent; sea spot tuning). True if it changed.
+	 */
+	static boolean setThickness(int item, int percent)
+	{
+		if (THICKNESS.getOrDefault(item, 100) == percent)
+		{
+			return false;
+		}
+		THICKNESS.put(item, percent);
+		return true;
+	}
+
+	/**
+	 * Drops every wave pose model, so they're made again with new wave values.
+	 */
+	void remakeWaves()
+	{
+		models.keySet().removeIf(key -> key % 32 >= WAVE_FRAME);
+		recent.keySet().removeIf(key -> key % 32 >= WAVE_FRAME);
+		toMake.removeIf(wanted -> (wanted[4] & 31) >= WAVE_FRAME);
+		queued.removeIf(key -> key % 32 >= WAVE_FRAME);
+		failed.removeIf(key -> key % 32 >= WAVE_FRAME);
 	}
 
 	/**

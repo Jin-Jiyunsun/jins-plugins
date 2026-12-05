@@ -108,6 +108,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		fishModels = new FishModels(client);
 		shoalFish = new ShoalFish(client, fishModels);
 		seaSpotFish = new SeaSpotFish(client, fishModels, shoalFish);
+		seaSpotFish.setAmount(config.seaFishAmount());
 		riverSpotFish = new RiverSpotFish(client, fishModels);
 		shoalFish.setShown(config.shoalFish());
 		shoalFish.setAmount(config.shoalFishAmount());
@@ -341,11 +342,13 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		{
 			clientThread.invoke(() -> shoalFish.setShown(config.shoalFish()));
 		}
-		// Sea fish on or off: the sea spots' fish go, then come back at the spots in sight if on.
-		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && "seaFish".equals(key))
+		// Sea fish on or off, or a new sea amount: the sea spots' fish go, then come back at the spots in sight if on.
+		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && ("seaFish".equals(key)
+			|| "seaFishAmount".equals(key)))
 		{
 			clientThread.invoke(() ->
 			{
+				seaSpotFish.setAmount(config.seaFishAmount());
 				seaSpotFish.clear();
 				addSpotFish();
 			});

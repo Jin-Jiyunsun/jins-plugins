@@ -139,6 +139,9 @@ final class SeaSpotFish
 	private static final int SIZE_STEP = 4;
 	// Decisions per second (speed, room, lane changes, dips); fish still move every tick.
 	private static final double DECISIONS_PER_SECOND = 20;
+	// Flocking spots' models for some kinds: the shore's single shrimps and anchovies.
+	private static final Map<Integer, Integer> FLOCK_ITEMS = Map.of(ItemID.RAW_SHRIMP, FishModels.SHORE_SHRIMP,
+		ItemID.RAW_ANCHOVIES, FishModels.SHORE_ANCHOVIES);
 	// Kinds that swim under the water, invisible unless it's see-through.
 	private static final Set<Integer> UNDER_WATER = Set.of(ItemID.RAW_LOBSTER, ItemID.RAW_SHRIMP,
 		ItemID.RAW_ANCHOVIES);
@@ -177,6 +180,8 @@ final class SeaSpotFish
 	private final FishModels models;
 	private final ShoalFish shoals;
 	private final Map<NPC, School> schools = new HashMap<>();
+	// Share of each sea spot kind's count shown, hunters aside (player setting).
+	private double amount = 1;
 
 	/**
 	 * How many fish there are at all the sea spots, for the debug panel.
@@ -503,17 +508,22 @@ final class SeaSpotFish
 
 	/**
 	 * Starts a spot's fish flocking round it (ShoalFish): each kind's count from its tuning, all of its hunters and
-	 * the share SeaTuning.amount of the rest.
+	 * the share SeaTuning.amount of the rest, varied a little.
 	 */
 	private void addFlock(NPC spot, int[] kinds, double radius)
 	{
+		ThreadLocalRandom random = ThreadLocalRandom.current();
 		List<Integer> items = new ArrayList<>();
-		for (int item : kinds)
+		for (int kind : kinds)
 		{
+			// Shrimps and anchovies as single fish, the shore models.
+			int item = FLOCK_ITEMS.getOrDefault(kind, kind);
 			SeaTuning.Tune tune = SeaTuning.tune(item);
-			int count = (int) Math.round(tune.count * (tune.ring > 0 ? 1 : SeaTuning.amount));
+			double vary = tune.ring > 0 || tune.countSpread <= 0 ? 1
+				: 1 + random.nextDouble(-tune.countSpread, tune.countSpread);
+			int count = (int) Math.round(tune.count * vary * (tune.ring > 0 ? 1 : SeaTuning.amount * amount));
 			// Under-water kinds only where the water is see-through.
-			for (int n = 0; n < count && (seeThrough || !UNDER_WATER.contains(item)); n++)
+			for (int n = 0; n < count && (seeThrough || !UNDER_WATER.contains(kind)); n++)
 			{
 				items.add(item);
 			}
@@ -1124,7 +1134,7 @@ final class SeaSpotFish
 			double turning = speed / Math.max(1, out);
 			double share = Math.min(1, turning / SHARPEST_TURN);
 			swimmer.curve += (FishModels.BENDER_TURN * share - swimmer.curve) * TAIL_EASE;
-			frame = FishModels.benderFrame(swimmer.wag, pace, swimmer.curve);
+			frame = FishModels.benderFrame(swimmer.item, swimmer.wag, pace, swimmer.curve);
 			swimmer.lean = FishModels.benderLean(swimmer.lean, speed, -turning);
 			bank = (int) Math.round(swimmer.lean / FishModels.pitchStep(swimmer.item));
 		}
@@ -1204,6 +1214,15 @@ final class SeaSpotFish
 	void setSeeThrough(boolean seeThrough)
 	{
 		this.seeThrough = seeThrough;
+	}
+
+	/**
+	 * Sets the share of each kind's usual count shown at flocking spots (the Sea amount setting, percent), for spots
+	 * started from now on.
+	 */
+	void setAmount(int percent)
+	{
+		amount = percent / 100.0;
 	}
 
 	/**

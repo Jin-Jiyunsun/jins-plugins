@@ -190,7 +190,7 @@ class ShoalFish
 	// Sea spot hunters' rings: each fish's up to RING_SPREAD in or out, pulled back from RING_FREE times as far out.
 	private static final double RING_SPREAD = 0.1;
 	private static final double RING_FREE = 1.15;
-	// Leaning in steps of at least this many degrees, for kinds tipped in finer steps.
+	// Leaning in steps of at least this many degrees, for kinds tipped in finer steps (a sea spot kind's own).
 	private static final double LEAN_STEP = 10;
 	// How fast a sea spot fish kept at the surface goes under and back (share per client tick).
 	private static final double DIVE_EASE = 0.02;
@@ -1220,8 +1220,15 @@ class ShoalFish
 			// With 117 HD all under the water at its own depth, drifting; one kept at the surface (and any without 117
 			// HD) at its kind's sink, though now and then going under for a while.
 			show(fish);
-			double under = fish.height + UNDER_CLEAR + t.depthSpread * fish.deeper + t.drift * (1 + wave(fish, 1, cycle)) / 2
-				+ t.depth;
+			double spread = t.depthSpread * fish.deeper;
+			if (t.layer > 0)
+			{
+				// In layers its kind's layer heights apart.
+				double layer = Math.max(1, fish.height * t.layer);
+				int layers = (int) (t.depthSpread / layer) + 1;
+				spread = Math.min(layers - 1, (int) (fish.deeper * layers)) * layer;
+			}
+			double under = fish.height + UNDER_CLEAR + spread + t.drift * (1 + wave(fish, 1, cycle)) / 2 + t.depth;
 			if (seeThrough && t.surface && t.dives > 0
 				&& random.nextDouble() * 50 * Math.max(0.1, fish.diving ? t.diveTime : t.dives) < 1)
 			{
@@ -1513,10 +1520,11 @@ class ShoalFish
 			{
 				Fish other = all.get(j);
 				SeaTuning.Tune b = other.tune;
-				// Apart in depth too, so fish at different depths pass over and under each other.
+				// Apart in depth too (as much as their kinds count it), so fish at different depths pass over and under
+				// each other.
 				double dx = other.x - one.x;
 				double dy = other.y - one.y;
-				double dz = other.below - one.below;
+				double dz = (other.below - one.below) * (a.depthWeight + b.depthWeight) / 2;
 				double squared = dx * dx + dy * dy + dz * dz;
 				double view = a.view * one.length;
 				if (one.item == other.item && a.schools && squared < view * view)
@@ -1618,7 +1626,7 @@ class ShoalFish
 	{
 		// Banked in whole steps of the kind's, at least LEAN_STEP degrees each.
 		double step = FishModels.pitchStep(fish.item);
-		int every = Math.max(1, (int) Math.round(LEAN_STEP / step));
+		int every = Math.max(1, (int) Math.round((fish.tune != null ? fish.tune.leanStep : LEAN_STEP) / step));
 		int bank = FishModels.leans(fish.item) ? (int) Math.round(fish.lean / (step * every)) * every : 0;
 		int most = tailMost(fish.item);
 		// The model's frame: its arms' wiggle, its body's wave pose (a sea spot kind's), or its tail's step.

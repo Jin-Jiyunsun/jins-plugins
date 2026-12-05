@@ -275,9 +275,11 @@ final class SeaSpotFish
 		// Wiggle frame shown and start offset, client ticks.
 		private int frame;
 		private int wiggleStart;
-		// Whether its arms wiggle; whether its tail bends (sharks, swordfish) and how far into its turn (degrees).
+		// Whether its arms wiggle; whether its tail bends (sharks, swordfish, and kinds tuned to) and how far into its
+		// turn (degrees); whether it bends and leans by its kind's sea tuning.
 		private boolean wiggles;
 		private boolean bends;
+		private boolean tuned;
 		private double curve;
 		// Its lean into the ring (degrees, right side down) and the bank step shown.
 		private double lean;
@@ -371,7 +373,7 @@ final class SeaSpotFish
 		{
 			return;
 		}
-		if (SeaTuning.flock)
+		if (Arrays.stream(kinds).allMatch(kind -> SeaTuning.tune(FLOCK_ITEMS.getOrDefault(kind, kind)).flock))
 		{
 			addFlock(spot, kinds, crowd.radius);
 			return;
@@ -663,7 +665,8 @@ final class SeaSpotFish
 		swimmer.swayed = sway(swimmer, cycle);
 		swimmer.wiggleStart = random.nextInt(50 * FishModels.WIGGLE_FRAMES);
 		swimmer.wiggles = FishModels.wiggles(item);
-		swimmer.bends = FishModels.TAIL_BENDERS.contains(item);
+		swimmer.tuned = SeaTuning.tune(FLOCK_ITEMS.getOrDefault(item, item)).laneBend;
+		swimmer.bends = FishModels.TAIL_BENDERS.contains(item) || swimmer.tuned;
 		swimmer.deeper = deeper;
 		int points = model.getVerticesCount();
 		swimmer.length = Math.max(FishModels.spread(model.getVerticesX(), points), FishModels.spread(model.getVerticesZ(), points));
@@ -1117,7 +1120,10 @@ final class SeaSpotFish
 		double through = swimmer.dippingSince < 0 ? 0
 			: Math.PI * (cycle - swimmer.dippingSince) / Math.max(1, look.dipMillis / 20.0);
 		double dip = Math.sin(through);
-		swimmer.fish.setZ(school.z + look.sink + swimmer.deeper - risen
+		// A kind tuned to bend its tail in lanes goes its tuning's depth lower with 117 HD.
+		int lower = swimmer.tuned && seeThrough
+			? (int) Math.round(SeaTuning.tune(FLOCK_ITEMS.getOrDefault(swimmer.item, swimmer.item)).depth) : 0;
+		swimmer.fish.setZ(school.z + look.sink + swimmer.deeper + lower - risen
 			+ (int) Math.round(look.dipDepth * dip * dip));
 		// Tip with the bob and dip; level while resting.
 		double tip = look.tip / 100.0 * ((look.rise > 0 && bobAt >= 0 ? BOB_PITCH * Perspective.SINE[bobAt] / 65536 : 0)
@@ -1128,7 +1134,19 @@ final class SeaSpotFish
 		int frame = swimmer.wiggles
 			? (int) ((long) (cycle + swimmer.wiggleStart) * look.wiggleRate / 50 % FishModels.WIGGLE_FRAMES) : 0;
 		int bank = 0;
-		if (swimmer.bends)
+		if (swimmer.tuned)
+		{
+			// Its kind's sea tuning: tail wag in stepped poses and lean, in its kind's lean steps; no turn bend.
+			SeaTuning.Tune t = SeaTuning.tune(FLOCK_ITEMS.getOrDefault(swimmer.item, swimmer.item));
+			double pose = (Math.floor(swimmer.wag / (2 * Math.PI) * t.poses) + 0.5) * 2 * Math.PI / t.poses;
+			frame = (int) Math.max(-FishModels.BENDER_MOST, Math.min(FishModels.BENDER_MOST,
+				Math.round(t.wag * pace * Math.sin(pose) / FishModels.TAIL_STEP))) & 15;
+			swimmer.lean = FishModels.lean(swimmer.lean, speed, -speed / Math.max(1, out), t.lean);
+			double step = FishModels.pitchStep(swimmer.item);
+			int every = Math.max(1, (int) Math.round(t.leanStep / step));
+			bank = (int) Math.round(swimmer.lean / (step * every)) * every;
+		}
+		else if (swimmer.bends)
 		{
 			// Round the ring its heading turns the way a right turn does elsewhere.
 			double turning = speed / Math.max(1, out);

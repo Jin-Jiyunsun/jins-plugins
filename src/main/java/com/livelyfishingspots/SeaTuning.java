@@ -22,6 +22,10 @@ final class SeaTuning
 	 */
 	static final class Tune
 	{
+		// Whether it flocks; a spot with any kind that doesn't keeps the old lanes. In those, whether it wags its tail
+		// and leans by these values (no turn bend) instead of swinging and tipping.
+		final boolean flock;
+		final boolean laneBend;
 		// How many its spot has, varying up to countSpread of that either way each time the spot starts (not
 		// hunters).
 		final double count;
@@ -41,6 +45,8 @@ final class SeaTuning
 		final boolean through;
 		// Share of its room it keeps side to side (1 all of it, as front to back).
 		final double side;
+		// How much depth counts in keeping apart (1 fully, 0 kept apart across the water whatever their depths).
+		final double depthWeight;
 		// Its circle's size (share of the spot's radius) and path (0 circle, 1 figure 8, 2 Lissajous), the pull along
 		// it, each fish's own size spread, its wander and how fast its steering eases; a ring above 0 circles alone
 		// that share of the spot's radius out instead. Now and then (seconds apart on average, 0 never) the kind's
@@ -65,6 +71,8 @@ final class SeaTuning
 		// Lean into turns, tail bend into turns (share), wag swing (degrees), beats a second at its slowest and
 		// fastest, the speed it wags fastest at, and poses a beat.
 		final double lean;
+		// Its lean in steps of at least this many degrees (its kind's model steps the finest).
+		final double leanStep;
 		final double bend;
 		// How far its head bends into the sharpest turn (degrees), less for gentler ones.
 		final double headBend;
@@ -90,6 +98,8 @@ final class SeaTuning
 		// all the same, as without (a shark's fin out of the water), diving under that way now and then (seconds
 		// apart on average, 0 never) for a while (seconds on average).
 		final double depthSpread;
+		// Its depths in layers this many of its heights apart (0 any depth).
+		final double layer;
 		final double drift;
 		final double depth;
 		final boolean surface;
@@ -98,6 +108,8 @@ final class SeaTuning
 
 		private Tune(Map<String, Double> values)
 		{
+			flock = values.getOrDefault("flock", 1.0) != 0;
+			laneBend = values.getOrDefault("lanebend", 0.0) != 0;
 			count = values.getOrDefault("count", 0.0);
 			countSpread = Math.max(0, Math.min(1, values.getOrDefault("countspread", 0.0)));
 			separate = values.getOrDefault("separate", 0.0);
@@ -111,6 +123,7 @@ final class SeaTuning
 			room = values.getOrDefault("room", 0.0);
 			through = values.getOrDefault("through", 0.0) != 0;
 			side = Math.max(0.1, Math.min(1, values.getOrDefault("side", 1.0)));
+			depthWeight = Math.max(0, Math.min(1, values.getOrDefault("depthweight", 1.0)));
 			shape = values.getOrDefault("shape", 0.0);
 			path = (int) Math.max(0, Math.min(2, Math.round(values.getOrDefault("path", 0.0))));
 			altPath = (int) Math.max(0, Math.min(2, Math.round(values.getOrDefault("altpath", 0.0))));
@@ -127,6 +140,7 @@ final class SeaTuning
 			turn = Math.toRadians(values.getOrDefault("turn", 0.0));
 			arc = Math.max(0.1, values.getOrDefault("arc", 1.0));
 			lean = values.getOrDefault("lean", 0.0);
+			leanStep = values.getOrDefault("leanstep", 10.0);
 			bend = values.getOrDefault("bend", 0.0);
 			headBend = values.getOrDefault("headbend", 0.0);
 			wag = values.getOrDefault("wag", 0.0);
@@ -142,6 +156,7 @@ final class SeaTuning
 			lightest = values.getOrDefault("lightest", -1.0);
 			npcLight = values.getOrDefault("npclight", 0.0) != 0;
 			depthSpread = values.getOrDefault("depthspread", 0.0);
+			layer = values.getOrDefault("layer", 0.0);
 			drift = values.getOrDefault("drift", 0.0);
 			depth = values.getOrDefault("depth", 0.0);
 			surface = values.getOrDefault("surface", 0.0) != 0;
@@ -161,8 +176,7 @@ final class SeaTuning
 
 	// The plugin's own sea-tuning.txt.
 	static String shipped = "";
-	// Whether sea spots' fish flock (else the old lanes), and the share of each kind's count shown (hunters all).
-	static boolean flock = true;
+	// The share of each kind's count shown at flocking spots (hunters all).
 	static double amount = 1;
 	// Whether the last load changed any kind's wave, and which kinds' thickness or lightness it changed, so their
 	// models must be made again.
@@ -231,7 +245,6 @@ final class SeaTuning
 				}
 			}
 		}
-		flock = wide.getOrDefault("flock", 1.0) != 0;
 		amount = wide.getOrDefault("amount", 1.0);
 		sea = new Tune(wide);
 		Map<Integer, Tune> made = new HashMap<>();
@@ -279,10 +292,11 @@ final class SeaTuning
 	 */
 	static String starts()
 	{
-		StringBuilder text = new StringBuilder(flock + " " + amount);
+		StringBuilder text = new StringBuilder(String.valueOf(amount));
 		for (int item : KINDS.values())
 		{
-			text.append(' ').append(tune(item).count);
+			text.append(' ').append(tune(item).flock).append(' ').append(tune(item).laneBend).append(' ')
+				.append(tune(item).count);
 		}
 		return text.toString();
 	}

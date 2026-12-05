@@ -1287,7 +1287,15 @@ final class FishModels
 	 */
 	static double benderLean(double was, double speed, double turning)
 	{
-		double lean = Math.max(-BENDER_LEAN_MOST, Math.min(BENDER_LEAN_MOST, -BENDER_LEAN * speed * turning));
+		return lean(was, speed, turning, BENDER_LEAN);
+	}
+
+	/**
+	 * A lean as benderLean's, leaning so many degrees per unit of speed times turn.
+	 */
+	static double lean(double was, double speed, double turning, double weight)
+	{
+		double lean = Math.max(-BENDER_LEAN_MOST, Math.min(BENDER_LEAN_MOST, -weight * speed * turning));
 		return was + (lean - was) * BENDER_LEAN_EASE;
 	}
 

@@ -1,8 +1,11 @@
 # Fish flocking round the sea spots: "sea" lines set every kind, then a kind's own lines override them.
 # Kinds: shrimp anchovies sardine herring mackerel cod bass shark lobster tuna swordfish karambwan anglerfish monkfish
 
-# Flock (0: the old lanes), and the share of each kind's count shown (hunters, on a ring, always all).
+# Flock (0: the old lanes, for a spot with any kind set so), and the share of each kind's count shown (hunters, on a
+# ring, always all). lanebend 1: in the old lanes a kind wags its tail and leans by its values below (wag, poses,
+# lean, leanstep; no turn bend) instead of swinging and tipping, and goes its depth (below) lower with 117 HD.
 sea flock 1
+sea lanebend 0
 sea amount 1
 
 # How many of each kind its spot has, varying up to countspread of that either way each time the spot starts (not
@@ -19,14 +22,15 @@ shark count 3
 lobster count 11
 tuna count 33
 swordfish count 8
-karambwan count 66
-anglerfish count 66
+karambwan count 17
+anglerfish count 17
 monkfish count 66
 
 # Flocking: away from fish within space (body lengths); along and towards its own kind within view, if it schools
 # (1 or 0); back to the spot, gently within radius (local units); how many of its lengths others keep from it; and
 # through 1 to swim right through other kinds, kept apart only from its own; side, the share of its room it keeps side
-# to side (1: as front to back).
+# to side (1: as front to back); depthweight, how much depth counts in keeping apart (1 fully, 0 kept apart across
+# the water whatever the depths).
 sea separate 1
 sea align 0.75
 sea cohere 0.6
@@ -38,6 +42,7 @@ sea schools 1
 sea room 0
 sea through 0
 sea side 1
+sea depthweight 1
 
 # Its circle's size (share of the spot's radius) and path (0 circle, 1 figure 8, 2 Lissajous), the pull along it,
 # each fish's own size spread, wander and steering ease; ring above 0 circles alone on a ring that share of the
@@ -62,10 +67,12 @@ sea swell 0.7
 sea turn 2
 sea arc 1.5
 
-# Body: lean into turns, tail bend into turns (share), head bend into the sharpest turn (degrees, front half; 5-degree
+# Body: lean into turns and its steps (degrees, at least the kind's model steps: 5 for most, 7.5 lobsters, 10
+# sharks and swordfish), tail bend into turns (share), head bend into the sharpest turn (degrees, front half; 5-degree
 # steps up to 35), wag swing (degrees), beats a second at slowest and at fastest, the speed it wags fastest at, each
 # fish's wag up to this share faster or slower, and poses a beat.
 sea lean 85
+sea leanstep 10
 sea bend 0
 sea headbend 25
 sea wag 25
@@ -93,8 +100,10 @@ sea npclight 0
 
 # With 117 HD: depth spread and drift below the surface, and extra depth (local units); surface 1 keeps a kind at its
 # usual sink as without 117 HD (a shark's fin out of the water), going under like the rest now and then: dives
-# seconds apart on average (0 never), for divetime seconds on average.
+# seconds apart on average (0 never), for divetime seconds on average. layer puts a kind's depths in layers that many
+# of its heights apart (0: any depth).
 sea depthspread 40
+sea layer 0
 sea drift 15
 sea depth 0
 sea surface 0
@@ -175,3 +184,26 @@ swordfish thickness 70
 swordfish ring 1.3
 swordfish room 2.5
 swordfish schools 0
+
+# Karambwan: the old lanes.
+karambwan flock 0
+
+# Anglerfish: on a wide circle, well apart, swimming along with each other but never drawn together, kept apart at any depth.
+anglerfish flock 0
+anglerfish lanebend 1
+anglerfish shape 1
+anglerfish radius 420
+anglerfish space 2
+anglerfish cohere 0
+anglerfish depthweight 0
+anglerfish depthspread 220
+anglerfish lean 340
+anglerfish leanstep 5
+anglerfish layer 1
+
+# Monkfish: as the anglerfish, the old lanes with tail wag and lean.
+monkfish flock 0
+monkfish lanebend 1
+monkfish lean 150
+monkfish leanstep 5
+monkfish depth 9

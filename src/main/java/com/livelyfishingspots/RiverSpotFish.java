@@ -1373,8 +1373,6 @@ final class RiverSpotFish
 	private static final int GROW_STAGGER = 25;
 	// Whether the water is see-through (117 HD), so fish can swim deep.
 	private boolean seeThrough;
-	// Whether, with see-through water, fish swim deeper (player setting).
-	private boolean deep = true;
 	// Whether river fish, and lake and shore fish, are shown (player settings).
 	private boolean riversShown = true;
 	private boolean freeRoamShown = true;
@@ -3228,7 +3226,7 @@ final class RiverSpotFish
 			}
 			// A karambwan waits for its full-size model, to know how deep keeps it all under.
 			int keepUnder = 0;
-			if (kind == ItemID.TBWT_RAW_KARAMBWAN && seeThrough && deep)
+			if (kind == ItemID.TBWT_RAW_KARAMBWAN && seeThrough)
 			{
 				keepUnder = allUnder(kind);
 				if (keepUnder < 0)
@@ -4766,11 +4764,11 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * Whether a shore fish shows: those under the water only with see-through, deep water.
+	 * Whether a shore fish shows: those under the water only with see-through water.
 	 */
 	private boolean shoreShown(int item)
 	{
-		return !ShoreFish.UNDER_WATER.contains(item) || seeThrough && deep;
+		return !ShoreFish.UNDER_WATER.contains(item) || seeThrough;
 	}
 
 	/**
@@ -4882,7 +4880,7 @@ final class RiverSpotFish
 		boolean karambwan = item == ItemID.TBWT_RAW_KARAMBWAN;
 		least = karambwan ? Math.min(most, Math.max(least, KARAMBWAN_DEEPER)) : least;
 		// Sharks keep to their own sink.
-		swimmer.deep = seeThrough && deep && item != ItemID.RAW_SHARK ? random.nextInt(least, most + 1) : 0;
+		swimmer.deep = seeThrough && item != ItemID.RAW_SHARK ? random.nextInt(least, most + 1) : 0;
 		swimmer.depthNow = swimmer.deep;
 		if (group != null)
 		{
@@ -7560,14 +7558,6 @@ final class RiverSpotFish
 	void setSeeThrough(boolean seeThrough)
 	{
 		this.seeThrough = seeThrough;
-	}
-
-	/**
-	 * Sets whether fish swim deeper with see-through water, for fish made from now on.
-	 */
-	void setDeep(boolean deep)
-	{
-		this.deep = deep;
 	}
 
 	/**

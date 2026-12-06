@@ -120,21 +120,10 @@ public interface LivelyFishingSpotsConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "riverDeep",
-		name = "Deep fish (117 HD)",
-		description = "With 117 HD's transparent water, river, lake<br>and shore fish swim deeper, rising to circle<br>the spot being fished",
-		position = 9
-	)
-	default boolean riverDeep()
-	{
-		return true;
-	}
-
-	@ConfigItem(
 		keyName = "hideWanderingFish",
 		name = "Hide game's shoal fish (117 HD)",
 		description = "With 117 HD's transparent water, hides<br>the game's own few fish swimming<br>about the Sailing shoals",
-		position = 10
+		position = 9
 	)
 	default boolean hideWanderingFish()
 	{

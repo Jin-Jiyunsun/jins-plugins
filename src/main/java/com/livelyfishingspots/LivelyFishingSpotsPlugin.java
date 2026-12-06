@@ -99,7 +99,6 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		riverSpotFish.setSwimming(config.riverSwimming());
 		riverSpotFish.setAmount(config.riverFishAmount());
 		riverSpotFish.setLakeAmount(config.lakeFishAmount());
-		riverSpotFish.setDeep(config.riverDeep());
 	}
 
 	@Override
@@ -317,7 +316,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		String key = event.getKey();
 		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && ("riverFish".equals(key)
 			|| "freeRoamFish".equals(key) || "riverSwimming".equals(key)
-			|| "riverFishAmount".equals(key) || "lakeFishAmount".equals(key) || "riverDeep".equals(key)))
+			|| "riverFishAmount".equals(key) || "lakeFishAmount".equals(key)))
 		{
 			clientThread.invoke(() ->
 			{

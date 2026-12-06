@@ -11,13 +11,13 @@ swimming along the shore.
 
 ## Features
 
-- **The spot's own fish**: each fishing spot at sea shows the fish you can catch there, mixed into a circling shoal.
+- **The spot's own fish**: each fishing spot at sea shows the fish you can catch there, flocking round it.
   - Small net: shrimps, anchovies, sardines and herring.
   - Big net: mackerel, cod and bass, circled by three sharks.
-  - Harpoon and lobster pot: lobsters, tuna and swordfish.
+  - Harpoon and lobster pot: lobsters, tuna, and swordfish dashing round the outside.
   - Karambwan, anglerfish and monkfish are lonely fish who only swim alone. :(
-- **Lifelike movement**: fish speed up and slow down, wag their tails, bob and dip, follow each
-  other round, change lanes, and make room for each other and for the sharks.
+- **Lifelike movement**: fish school with their own kind, wag their tails and lean into turns, speed up and
+  slow down, and make room for each other and for the sharks and swordfish.
 - **Lure & Bait**: trout, salmon and pike swim down every river and around every lake that
   has a lure and bait fishing spot, in schools or on their own, round islands and down waterfalls.
   - When you fish a spot, passing fish come to circle it: Lure draws trout and salmon, Bait draws
@@ -31,8 +31,8 @@ swimming along the shore.
   halibut, bluefin or marlin, and a mix in the special shoals), streaming round it at its stops and
   following it as it swims, at its depth.
 
-With 117 HD, since it has transparent water, fish swim deeper, and lobsters, shrimps and anchovies
-appear. Other renderers draw the water solid, so only fish at the surface are shown.
+With 117 HD, since it has transparent water, fish swim deeper, following the river and lake beds, and
+lobsters, shrimps and anchovies appear. Other renderers draw the water solid, so only fish at the surface are shown.
 
 <p align="center">
 <img width="624" height="572" alt="shoal" src="https://github.com/user-attachments/assets/dc5efc06-e515-4ab2-a8ac-472109ffcc50" />
@@ -50,8 +50,6 @@ appear. Other renderers draw the water solid, so only fish at the surface are sh
 - **River amount**, **Free roam amount**, **Shoal amount** and **Sea amount**: how many fish swim down the
   rivers, roam the lakes and shores, swim with each Sailing shoal, and swim round each fishing spot at sea,
   from 25% to 125%.
-- **Deep fish (117 HD)**: river, lake and shore fish swim deeper, rising to circle the spot being
-  fished.
 - **Hide game's shoal fish (117 HD)**: with 117 HD, hides the few fish the game itself shows swimming about
   the shoals.
 

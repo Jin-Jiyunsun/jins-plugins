@@ -556,8 +556,9 @@ final class RiverSpotFish
 	// through the gentlest TAIL_TURN_DEAD of it, eased at TAIL_EASE a client tick.
 	private static final double TAIL_TURN_DEAD = 0.1;
 	private static final double TAIL_EASE = 0.08;
-	// Leaps: leaping fish on their way jump clear now and then (every LEAP_EVERY s each on average): a run-up, time in
-	// the air up to LEAP_HEIGHT high, then carried on and eased back to speed, pointing along their way (LEAP_PITCH).
+	// Leaps (set from sea-tuning.txt's leap lines): leaping fish on their way jump clear now and then (every LEAP_EVERY
+	// s each on average): a run-up, time in the air up to LEAP_HEIGHT high, then carried on and eased back to speed,
+	// pointing along their way (LEAP_PITCH).
 	static double LEAP_EVERY = 20;
 	static int LEAP_RUN_TICKS = 25;
 	static int LEAP_TICKS = 35;
@@ -566,6 +567,10 @@ final class RiverSpotFish
 	// Each leap that much higher or lower, at random, up to this (local units).
 	static int LEAP_HEIGHT_SPREAD = 5;
 	static double LEAP_SPEED = 2;
+	// In the air it goes at least this far along, however slow it swam (local units), so it never leaps straight up.
+	static double LEAP_LEAST_REACH = 160;
+	// It only leaps if it'd come down at least this far from the bank (local units), over water at the top.
+	static double LEAP_SHORE = 96;
 	// A school, as a whole, leaps together this share as often as one fish leaps on its own, its fish each within so
 	// many client ticks of the first.
 	static double SCHOOL_LEAP_CHANCE = 0.15;
@@ -577,6 +582,8 @@ final class RiverSpotFish
 	// In the air: this share of the time falling, picking up speed as the fall's share to this power (2 as thrown).
 	static double LEAP_FALL_SHARE = 0.45;
 	static double LEAP_FALL_POWER = 1.75;
+	// Rising, it slows to the top as the rise's share to this power (2 as thrown; lower, less time near the top).
+	static double LEAP_RISE_POWER = 2;
 	// Landed, it keeps its leaping speed for this share of the settle before easing down.
 	static double LEAP_CARRY = 0.9;
 	// Its pointing eased this much each client tick, so it turns smoothly.
@@ -4271,6 +4278,30 @@ final class RiverSpotFish
 	}
 
 	/**
+	 * The deepest a deep fish swims of its own (117 HD), lake fish a little deeper.
+	 */
+	private static int deepest(Shoal shoal)
+	{
+		return Math.max(DEEP_LEAST, shoal.lake ? (int) (DEEP_MOST * LAKE_DEEPER) : DEEP_MOST);
+	}
+
+	/**
+	 * A deep fish's depth over 117 HD's bed, within its kind's share of the bed's depth (anglerfish counting their
+	 * sink): with bedDeepest above 0, that share of the water under it (counted at most bedDeepest deep) times its own
+	 * depth against the deepest, so it rises and sinks with the bed; else its own depth, kept above the bed.
+	 */
+	private static double bedDepth(River river, Swimmer swimmer, double x, double y, double bedDeepest, int deepest)
+	{
+		boolean angler = swimmer.item == ItemID.RAW_ANGLERFISH;
+		double share = angler ? ANGLERFISH_BED_SHARE
+			: swimmer.item == ItemID.RAW_SWORDFISH ? SWORDFISH_BED_SHARE : BED_SHARE;
+		double bed = river.bedAt(x, y);
+		double room = Math.max(0,
+			(bedDeepest > 0 ? Math.min(bed, bedDeepest) : bed) * share - (angler ? swimmer.look.sink : 0));
+		return bedDeepest > 0 ? room * Math.min(1, schoolDeep(swimmer) / deepest) : Math.min(schoolDeep(swimmer), room);
+	}
+
+	/**
 	 * How deep a deep fish swims: its own depth, drawn towards its school's average.
 	 */
 	private static double schoolDeep(Swimmer swimmer)
@@ -4847,7 +4878,7 @@ final class RiverSpotFish
 		swimmer.group = group;
 		swimmer.slot = slot;
 		swimmer.scale = scale(item);
-		int deepest = Math.max(DEEP_LEAST, shoal.lake ? (int) (DEEP_MOST * LAKE_DEEPER) : DEEP_MOST);
+		int deepest = deepest(shoal);
 		double[] band = DEPTHS.getOrDefault(item, ANY_DEPTH);
 		// Shrimps and anchovies spread up to KRILL_TOP under the surface (above their sink).
 		int least = ShoreFish.isKrill(item) ? ShoreFish.KRILL_TOP - FishModels.look(item).sink
@@ -5542,13 +5573,14 @@ final class RiverSpotFish
 				{
 					// Following its school's leap, if it still may.
 					swimmer.leapsWithSchool = -1;
-					if (mayLeap(shoal, swimmer, cycle))
+					if (mayLeap(shoal, swimmer, cycle) && leapsClear(shoal.river, swimmer))
 					{
 						startLeap(swimmer, cycle);
 					}
 				}
 				else if (swimmer.leapingSince < 0 && mayLeap(shoal, swimmer, cycle)
-					&& random.nextDouble() < ticks / (LEAP_EVERY * 50) * leapRate(swimmer.item))
+					&& random.nextDouble() < ticks / (LEAP_EVERY * 50) * leapRate(swimmer.item)
+					&& leapsClear(shoal.river, swimmer))
 				{
 					startLeap(swimmer, cycle);
 				}
@@ -5582,7 +5614,7 @@ final class RiverSpotFish
 				int past = Math.max(left, over(leapAge, ticks, LEAP_RUN_TICKS + LEAP_TICKS));
 				if (past >= 0 && swimmer.shown)
 				{
-					double back = past * swimmer.swimming * LEAP_SPEED * swimmer.along - (left >= 0 ? 0 : SPLASH_AHEAD);
+					double back = past * leapAir(swimmer.swimming) * swimmer.along - (left >= 0 ? 0 : SPLASH_AHEAD);
 					double[] at = lowestPoint(swimmer.fish);
 					splash(shoal, left >= 0 ? 0 : 1, at[0] - swimmer.headX * back, at[1] - swimmer.headY * back,
 						(int) Math.round(swimmer.surface));
@@ -5602,8 +5634,22 @@ final class RiverSpotFish
 	 */
 	private static boolean landsOnWater(River river, Swimmer swimmer, int leapAge)
 	{
-		double rest = (LEAP_RUN_TICKS + LEAP_TICKS - leapAge) * swimmer.swimming * LEAP_SPEED * swimmer.along;
+		double rest = (LEAP_RUN_TICKS + LEAP_TICKS - leapAge) * leapAir(swimmer.swimming) * swimmer.along;
 		return river.isWater(swimmer.x + swimmer.headX * rest, swimmer.y + swimmer.headY * rest);
+	}
+
+	/**
+	 * Whether a leap starting now, carrying on as the fish is heading, would be over water at its top and come down at
+	 * least LEAP_SHORE from the bank.
+	 */
+	private static boolean leapsClear(River river, Swimmer swimmer)
+	{
+		double air = leapAir(swimmer.swimming);
+		double run = LEAP_RUN_TICKS * (swimmer.swimming + air) / 2;
+		double top = run + air * LEAP_TICKS * (1 - LEAP_FALL_SHARE);
+		double down = run + air * LEAP_TICKS;
+		return river.isWater(swimmer.x + swimmer.headX * top, swimmer.y + swimmer.headY * top)
+			&& river.clearanceAt(swimmer.x + swimmer.headX * down, swimmer.y + swimmer.headY * down) >= LEAP_SHORE;
 	}
 
 	/**
@@ -5643,7 +5689,7 @@ final class RiverSpotFish
 			if (age < rise)
 			{
 				double u = 1 - age / rise;
-				return -height * (1 - u * u);
+				return -height * (1 - Math.pow(u, LEAP_RISE_POWER));
 			}
 			return -height * (1 - Math.pow((age - rise) / fall, LEAP_FALL_POWER));
 		}
@@ -5684,20 +5730,68 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * A leaping fish's speed so many client ticks into its leap, against its usual: speeding up to LEAP_SPEED in the
-	 * run-up, at it in the air, then easing back down.
+	 * A leaping fish's speed in the air (local units a client tick), from its own: LEAP_SPEED times it, but at least
+	 * LEAP_LEAST_REACH over the time in the air.
 	 */
-	private static double leapPace(int age)
+	private static double leapAir(double own)
 	{
+		return Math.max(LEAP_SPEED * own, LEAP_LEAST_REACH / LEAP_TICKS);
+	}
+
+	/**
+	 * A leaping fish's speed (local units a client tick) so many client ticks into its leap, from its own: speeding
+	 * up to its speed in the air in the run-up, at it in the air, then easing back down.
+	 */
+	private static double leapSpeed(double own, int age)
+	{
+		double air = leapAir(own);
 		if (age < LEAP_RUN_TICKS)
 		{
-			return 1 + (LEAP_SPEED - 1) * age / LEAP_RUN_TICKS;
+			return own + (air - own) * age / LEAP_RUN_TICKS;
 		}
 		age -= LEAP_RUN_TICKS + LEAP_TICKS;
 		double settled = age < 0 ? 0 : Math.min(1, age / (double) LEAP_SETTLE_TICKS);
-		// Carrying on at speed a while, then easing off gently at first and last.
+		// Carried on at speed a while, then slowing fast at first, as the water drags, and gently into its own speed.
 		double s = Math.max(0, (settled - LEAP_CARRY) / (1 - LEAP_CARRY));
-		return 1 + (LEAP_SPEED - 1) * (1 - s * s * (3 - 2 * s));
+		return own + (air - own) * (1 - s) * (1 - s);
+	}
+
+	/**
+	 * Takes the leap values from sea-tuning.txt's leap lines (times in milliseconds), keeping the current value of
+	 * any not there.
+	 */
+	static void setLeaps(Map<String, Double> values)
+	{
+		LEAP_EVERY = values.getOrDefault("every", LEAP_EVERY);
+		LEAP_RUN_TICKS = ticks(values, "runup", LEAP_RUN_TICKS, 1);
+		LEAP_TICKS = ticks(values, "air", LEAP_TICKS, 1);
+		LEAP_SETTLE_TICKS = ticks(values, "settle", LEAP_SETTLE_TICKS, 1);
+		LEAP_HEIGHT = (int) Math.round(values.getOrDefault("height", (double) LEAP_HEIGHT));
+		LEAP_HEIGHT_SPREAD = (int) Math.max(0, Math.round(values.getOrDefault("heightspread", (double) LEAP_HEIGHT_SPREAD)));
+		LEAP_SPEED = values.getOrDefault("speed", LEAP_SPEED);
+		LEAP_LEAST_REACH = values.getOrDefault("leastreach", LEAP_LEAST_REACH);
+		LEAP_SHORE = values.getOrDefault("shore", LEAP_SHORE);
+		LEAP_PITCH = values.getOrDefault("pitch", LEAP_PITCH);
+		LEAP_DIVE_TILT = values.getOrDefault("divetilt", LEAP_DIVE_TILT);
+		LEAP_TIP_EASE = values.getOrDefault("tipease", LEAP_TIP_EASE);
+		LEAP_FALL_SHARE = Math.max(0.05, Math.min(0.95, values.getOrDefault("fallshare", LEAP_FALL_SHARE)));
+		LEAP_FALL_POWER = Math.max(1, values.getOrDefault("fallpower", LEAP_FALL_POWER));
+		LEAP_RISE_POWER = Math.max(1, values.getOrDefault("risepower", LEAP_RISE_POWER));
+		LEAP_LANDING = values.getOrDefault("landing", LEAP_LANDING);
+		LEAP_CARRY = Math.max(0, Math.min(0.95, values.getOrDefault("carry", LEAP_CARRY)));
+		SCHOOL_LEAP_CHANCE = values.getOrDefault("schoolchance", SCHOOL_LEAP_CHANCE);
+		SCHOOL_LEAP_SPREAD = ticks(values, "schoolspread", SCHOOL_LEAP_SPREAD, 1);
+		SCATTER_LEAP_WAIT = ticks(values, "afterscatter", SCATTER_LEAP_WAIT, 0);
+		LURE_LEAP_SHARE = values.getOrDefault("lureshare", LURE_LEAP_SHARE);
+	}
+
+	/**
+	 * A time in milliseconds from leap values, in client ticks and at least so many; the current one if not there.
+	 */
+	private static int ticks(Map<String, Double> values, String name, int was, int least)
+	{
+		Double millis = values.get(name);
+		return millis == null ? was : Math.max(least, (int) Math.round(millis / 20));
 	}
 
 	/**
@@ -5791,7 +5885,7 @@ final class RiverSpotFish
 	private static boolean leapStaysShown(Shoal shoal, Swimmer swimmer)
 	{
 		double after = swimmer.s
-			+ (LEAP_RUN_TICKS + LEAP_TICKS + LEAP_SETTLE_TICKS) * swimmer.swimming * LEAP_SPEED;
+			+ (LEAP_RUN_TICKS + LEAP_TICKS + LEAP_SETTLE_TICKS) * leapAir(swimmer.swimming);
 		return after < shrinksFrom(shoal, swimmer) && Math.abs(after - shoal.playerAt) <= FISH_RANGE * 128.0;
 	}
 
@@ -6809,11 +6903,9 @@ final class RiverSpotFish
 		}
 		double ease = pausing ? LAKE_STOP_EASE : in >= 1 ? 0.02 : 0.05;
 		swimmer.swimming += (want - swimmer.swimming) * Math.min(1, ease * ticks);
-		// Up steep water, only some of it goes along the ground.
-		double moved = swimmer.swimming * ticks * swimmer.along;
-		// Leaping, faster.
+		// Leaping, faster; up steep water, only some of it goes along the ground.
 		int leapAge = swimmer.leapingSince < 0 ? -1 : cycle - swimmer.leapingSince;
-		moved *= leapAge < 0 ? 1 : leapPace(leapAge);
+		double moved = (leapAge < 0 ? swimmer.swimming : leapSpeed(swimmer.swimming, leapAge)) * ticks * swimmer.along;
 		double toward = swimmer.aim;
 		if (shoal.deciding || Double.isNaN(toward))
 		{
@@ -6953,10 +7045,7 @@ final class RiverSpotFish
 			: diving ? DIVE_DEPTH
 			: swimmer.deep == 0 || swimmer.surfacing ? 0
 			: krill && swimmer.deep < 0 ? swimmer.deep
-			: FOLLOW_BED && swimmer.item == ItemID.RAW_ANGLERFISH ? Math.min(schoolDeep(swimmer),
-				Math.max(0, river.bedAt(x, y) * ANGLERFISH_BED_SHARE - swimmer.look.sink))
-			: FOLLOW_BED ? Math.min(schoolDeep(swimmer),
-				river.bedAt(x, y) * (swimmer.item == ItemID.RAW_SWORDFISH ? SWORDFISH_BED_SHARE : BED_SHARE))
+			: FOLLOW_BED ? bedDepth(river, swimmer, x, y, kindTune.bedDeepest, deepest(shoal))
 			: schoolDeep(swimmer) * Math.min(1, river.clearanceAt(x, y) / SHALLOW_ROOM);
 		// Karambwanji (117 HD only) stay all under the water, circling too, once their full-size model is made.
 		if (swimmer.item == ItemID.TBWT_RAW_KARAMBWANJI && swimmer.keepUnder == 0)
@@ -7413,7 +7502,7 @@ final class RiverSpotFish
 		{
 			// Along its way: how far it rises next client tick against how far it goes along.
 			double rises = below - leapDepth(leapAge + 1, under, height);
-			double along = Math.max(1, swimmer.swimming * leapPace(leapAge));
+			double along = Math.max(1, leapSpeed(swimmer.swimming, leapAge));
 			double way = Math.toDegrees(Math.atan2(rises, along));
 			// Coming down, steeper.
 			leapTip = way >= 0 ? Math.min(LEAP_PITCH, way) : Math.max(-LEAP_PITCH, way * LEAP_DIVE_TILT);

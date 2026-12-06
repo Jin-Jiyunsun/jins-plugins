@@ -12,7 +12,8 @@ import net.runelite.api.gameval.ItemID;
 
 /**
  * How the fish flocking round the sea spots look and swim, from sea-tuning.txt: lines of "kind name value", where
- * kind "sea" sets every kind and a kind's own lines override it. The debug plugin loads changed copies while playing.
+ * kind "sea" sets every kind and a kind's own lines override it; "leap" lines set leaps. The debug plugin loads changed
+ * copies while playing.
  */
 @Slf4j
 final class SeaTuning
@@ -32,8 +33,10 @@ final class SeaTuning
 		final boolean riverBend;
 		// At lakes and shores, how fast it turns while roaming (radians per client tick; 0 as usual).
 		final double lakeTurn;
-		// At lakes, shores and rivers, how far its head bends into the sharpest turn (degrees; 0 none).
+		// At lakes, shores and rivers, how far its head bends into the sharpest turn (degrees; 0 none); and with 117 HD,
+		// above 0, its depth a share of the water under it, counted at most this deep (local units; 0: its own depth).
 		final double inlandHead;
+		final double bedDeepest;
 		// How many its spot has, varying up to countSpread of that either way each time the spot starts (not
 		// hunters).
 		final double count;
@@ -122,6 +125,7 @@ final class SeaTuning
 			riverBend = values.getOrDefault("riverbend", 0.0) != 0;
 			lakeTurn = Math.toRadians(values.getOrDefault("laketurn", 0.0));
 			inlandHead = values.getOrDefault("inlandhead", 0.0);
+			bedDeepest = values.getOrDefault("beddeepest", 0.0);
 			count = values.getOrDefault("count", 0.0);
 			countSpread = Math.max(0, Math.min(1, values.getOrDefault("countspread", 0.0)));
 			separate = values.getOrDefault("separate", 0.0);
@@ -252,6 +256,7 @@ final class SeaTuning
 	static void load(String... texts)
 	{
 		Map<String, Double> wide = new HashMap<>();
+		Map<String, Double> leaps = new HashMap<>();
 		Map<Integer, Map<String, Double>> own = new HashMap<>();
 		for (String text : texts)
 		{
@@ -276,6 +281,10 @@ final class SeaTuning
 				{
 					wide.put(words[1], value);
 				}
+				else if ("leap".equals(words[0]))
+				{
+					leaps.put(words[1], value);
+				}
 				else if (KINDS.containsKey(words[0]))
 				{
 					own.computeIfAbsent(KINDS.get(words[0]), item -> new HashMap<>()).put(words[1], value);
@@ -287,6 +296,7 @@ final class SeaTuning
 			}
 		}
 		amount = wide.getOrDefault("amount", 1.0);
+		RiverSpotFish.setLeaps(leaps);
 		sea = new Tune(wide);
 		Map<Integer, Tune> made = new HashMap<>();
 		for (int item : KINDS.values())

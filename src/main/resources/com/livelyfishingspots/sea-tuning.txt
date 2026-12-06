@@ -37,6 +37,10 @@ sturgeon lakebend 1
 # inlandhead: at lakes, shores and rivers, how far a kind's head bends into the sharpest turn (degrees; 0 none).
 sea riverbend 0
 sea inlandhead 0
+# beddeepest: with 117 HD at lakes, shores and rivers, above 0 a fish's depth is its share of the water under it
+# (counted at most this deep, local units), so it rises and sinks with the bed; 0 keeps its own depth, only rising
+# over shallow beds.
+sea beddeepest 300
 sturgeon inlandhead 25
 sturgeon wave 0.02
 trout riverbend 1
@@ -247,3 +251,40 @@ monkfish lanebend 1
 monkfish lean 150
 monkfish leanstep 5
 monkfish depth 9
+
+# Leaps (rivers and lakes): leaping trout and salmon on their way jump clear every so many seconds each on average,
+# ordinary trout and salmon lureshare as often; a school leaps together schoolchance as often as one fish alone, its
+# fish within schoolspread ms of each other, and none for afterscatter ms after scattering.
+leap every 20
+leap lureshare 0.05
+leap schoolchance 0.15
+leap schoolspread 400
+leap afterscatter 5000
+# A fish only leaps if, carrying on as it's heading, it'd be over water at the top and come down at least shore from
+# the bank (local units, 128 a tile); else it waits for another chance, so leaps head away from the shore.
+leap shore 96
+
+# A run-up (ms), time in the air (ms) up to height high (local units; each leap up to heightspread higher or lower),
+# rising slower to the top as the rise's share to the power risepower, falling for fallshare of it and speeding up as
+# that to the power fallpower (both 2 as thrown, lower for less time near the top, at least 1); then a settle (ms),
+# going in at landing of the speed it fell at and carried on at speed for carry of the settle, then slowing, fast at
+# first and gently into its own speed. In the air it goes speed times its own speed, but at least leastreach along
+# (local units), so it never leaps straight up.
+leap runup 500
+leap air 550
+leap height 70
+leap heightspread 5
+leap fallshare 0.5
+leap risepower 2
+leap fallpower 2
+leap settle 1500
+leap landing 0.6
+leap carry 0
+leap speed 2
+leap leastreach 160
+
+# Pointing along its way, at most pitch degrees, coming down divetilt times steeper, eased tipease of the way each
+# client tick.
+leap pitch 80
+leap divetilt 1.3
+leap tipease 0.25

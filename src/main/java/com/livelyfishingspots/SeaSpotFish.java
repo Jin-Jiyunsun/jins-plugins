@@ -227,12 +227,10 @@ final class SeaSpotFish
 		// Wiggle frame shown and start offset, client ticks.
 		private int frame;
 		private int wiggleStart;
-		// Whether its arms wiggle, and whether it wags its tail and leans by its kind's sea tuning; that tuning and the
-		// load it's from.
+		// Whether its arms wiggle; its kind's tuning, and whether it wags its tail and leans by it.
 		private boolean wiggles;
-		private boolean tuned;
 		private SeaTuning.Tune tune;
-		private int tuneLoad = -1;
+		private boolean tuned;
 		// Its lean into the ring (degrees, right side down) and the bank step shown.
 		private double lean;
 		private int bank;
@@ -302,7 +300,7 @@ final class SeaSpotFish
 		this.client = client;
 		this.models = models;
 		this.shoals = shoals;
-		SeaTuning.loadShipped();
+		SeaTuning.apply();
 	}
 
 	/**
@@ -423,7 +421,7 @@ final class SeaSpotFish
 
 	/**
 	 * Starts a spot's fish flocking round it (ShoalFish): each kind's count from its tuning, all of its hunters and
-	 * the share SeaTuning.amount of the rest, varied a little.
+	 * the Sea amount setting's share of the rest, varied a little.
 	 */
 	private void addFlock(NPC spot, int[] kinds, double radius)
 	{
@@ -436,7 +434,7 @@ final class SeaSpotFish
 			SeaTuning.Tune tune = SeaTuning.tune(item);
 			double vary = tune.ring > 0 || tune.countSpread <= 0 ? 1
 				: 1 + random.nextDouble(-tune.countSpread, tune.countSpread);
-			int count = (int) Math.round(tune.count * vary * (tune.ring > 0 ? 1 : SeaTuning.amount * amount));
+			int count = (int) Math.round(tune.count * vary * (tune.ring > 0 ? 1 : amount));
 			// Under-water kinds only where the water is see-through.
 			for (int n = 0; n < count && (seeThrough || !UNDER_WATER.contains(kind)); n++)
 			{
@@ -468,7 +466,8 @@ final class SeaSpotFish
 		swimmer.swayed = sway(swimmer, cycle);
 		swimmer.wiggleStart = random.nextInt(50 * FishModels.WIGGLE_FRAMES);
 		swimmer.wiggles = FishModels.wiggles(item);
-		swimmer.tuned = SeaTuning.tune(item).laneBend;
+		swimmer.tune = SeaTuning.tune(item);
+		swimmer.tuned = swimmer.tune.laneBend;
 		swimmer.deeper = deeper;
 		int points = model.getVerticesCount();
 		swimmer.length = Math.max(FishModels.spread(model.getVerticesX(), points), FishModels.spread(model.getVerticesZ(), points));
@@ -852,11 +851,6 @@ final class SeaSpotFish
 			: Math.PI * (cycle - swimmer.dippingSince) / Math.max(1, look.dipMillis / 20.0);
 		double dip = Math.sin(through);
 		// A kind tuned to bend its tail in lanes goes its tuning's depth lower with 117 HD.
-		if (swimmer.tuned && swimmer.tuneLoad != SeaTuning.loads)
-		{
-			swimmer.tune = SeaTuning.tune(swimmer.item);
-			swimmer.tuneLoad = SeaTuning.loads;
-		}
 		SeaTuning.Tune t = swimmer.tuned ? swimmer.tune : null;
 		int lower = t != null && seeThrough ? (int) Math.round(t.depth) : 0;
 		swimmer.fish.setZ(school.z + look.sink + swimmer.deeper + lower - risen

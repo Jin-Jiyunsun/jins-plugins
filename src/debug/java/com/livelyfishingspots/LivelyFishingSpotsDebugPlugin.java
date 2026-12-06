@@ -105,9 +105,6 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 	// Checks for changed bake files, and when each was last changed, by name.
 	private ScheduledFuture<?> bakeWatch;
 	private final Map<String, Long> bakeTimes = new ConcurrentHashMap<>();
-	// Checks for a changed sea-tuning.txt, and when it was last changed.
-	private ScheduledFuture<?> seaWatch;
-	private volatile long seaTime = -1;
 	// The picked route start awaiting its end, or null; whether it's a fork of a baked river; its waypoints.
 	private WorldPoint pickedStart;
 	private boolean pickingFork;
@@ -145,9 +142,6 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		// The bakes in .runelite, read now and whenever they change; they take over the plugin's own of the same name.
 		bakeTimes.clear();
 		bakeWatch = executor.scheduleWithFixedDelay(() -> checkBakes(true), 0, 2, TimeUnit.SECONDS);
-		// The sea tuning in .runelite, likewise.
-		seaTime = -1;
-		seaWatch = executor.scheduleWithFixedDelay(this::checkSeaTuning, 0, 2, TimeUnit.SECONDS);
 		clientThread.invoke(this::attached);
 	}
 
@@ -160,13 +154,6 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 			bakeWatch.cancel(false);
 			bakeWatch = null;
 		}
-		if (seaWatch != null)
-		{
-			seaWatch.cancel(false);
-			seaWatch = null;
-		}
-		// Back to the plugin's own sea tuning.
-		clientThread.invoke(() -> applySeaTuning(SeaTuning.shipped));
 		overlayManager.remove(riverDebugOverlay);
 		overlayManager.remove(fishCountOverlay);
 		rivers = null;
@@ -254,9 +241,8 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 				main.fishModels().clear();
 				main.refresh();
 				baker.layBranches();
-				// The bakes and sea tuning in .runelite are read into the new plugin on the next check.
+				// The bakes in .runelite are read into the new rivers on the next check.
 				bakeTimes.clear();
-				seaTime = -1;
 			}
 		}
 		return rivers != null;
@@ -603,69 +589,6 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		catch (IOException | RuntimeException e)
 		{
 			log.warn("Couldn't check the bakes", e);
-		}
-	}
-
-	/**
-	 * Reads .runelite/plugin-data/lively-fishing-spots-debug/sea-tuning.txt when it changes, first writing the
-	 * plugin's own there if there's none, and uses it on the client thread. Off the client thread.
-	 */
-	private void checkSeaTuning()
-	{
-		try
-		{
-			Filepath file = getPluginDirectory().join("sea-tuning.txt");
-			if (!file.isFile())
-			{
-				file.write(SeaTuning.shipped);
-			}
-			long changed = file.getLastModifiedTime().toMillis();
-			if (changed == seaTime)
-			{
-				return;
-			}
-			seaTime = changed;
-			String text;
-			try (InputStream in = file.openInputStream())
-			{
-				text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-			}
-			clientThread.invoke(() -> applySeaTuning(text));
-			log.debug("Sea tuning read from {}", file);
-		}
-		catch (IOException | RuntimeException e)
-		{
-			log.warn("Couldn't check the sea tuning", e);
-		}
-	}
-
-	/**
-	 * Uses a sea tuning over the plugin's own: the sea spots start again if their counts, flocking or amount
-	 * changed, else their fish take the new values where they are.
-	 */
-	private void applySeaTuning(String text)
-	{
-		String before = SeaTuning.starts();
-		SeaTuning.load(SeaTuning.shipped, text);
-		if (main == null || main.seaSpotFish() == null)
-		{
-			return;
-		}
-		// New wave values: their poses are made again; a new thickness or lightness, all that kind's models.
-		if (SeaTuning.wavesChanged)
-		{
-			main.fishModels().remakeWaves();
-		}
-		SeaTuning.reshaped.forEach(main.fishModels()::remake);
-		main.shoalFish().retuneModels();
-		if (before.equals(SeaTuning.starts()))
-		{
-			main.shoalFish().retuneSpots();
-		}
-		else
-		{
-			main.seaSpotFish().clear();
-			main.addSpotFish();
 		}
 	}
 

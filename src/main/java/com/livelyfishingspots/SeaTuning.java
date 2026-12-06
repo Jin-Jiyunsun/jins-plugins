@@ -1,21 +1,14 @@
 package com.livelyfishingspots;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.gameval.ItemID;
 
 /**
- * How the fish flocking round the sea spots look and swim, from sea-tuning.txt: lines of "kind name value", where
- * kind "sea" sets every kind and a kind's own lines override it; "leap" lines set leaps. The debug plugin loads changed
- * copies while playing.
+ * How each kind swims and looks: flocking round the sea spots or in their lanes, at lakes and shores with lakebend and
+ * in rivers with riverbend, and the shapes of Sailing shoal marlin. The sea's values hold for every kind, each kind's
+ * own over them.
  */
-@Slf4j
 final class SeaTuning
 {
 	/**
@@ -232,163 +225,142 @@ final class SeaTuning
 		}
 	}
 
-	// Kinds by their names in the file (shrimps and anchovies are the shore's single-fish models).
-	private static final Map<String, Integer> KINDS = Map.ofEntries(Map.entry("shrimp", FishModels.SHORE_SHRIMP),
-		Map.entry("anchovies", FishModels.SHORE_ANCHOVIES), Map.entry("sardine", ItemID.RAW_SARDINE),
-		Map.entry("herring", ItemID.RAW_HERRING), Map.entry("mackerel", ItemID.RAW_MACKEREL),
-		Map.entry("cod", ItemID.RAW_COD), Map.entry("bass", ItemID.RAW_BASS), Map.entry("shark", ItemID.RAW_SHARK),
-		Map.entry("lobster", ItemID.RAW_LOBSTER), Map.entry("tuna", ItemID.RAW_TUNA),
-		Map.entry("swordfish", ItemID.RAW_SWORDFISH), Map.entry("karambwan", ItemID.TBWT_RAW_KARAMBWAN),
-		Map.entry("anglerfish", ItemID.RAW_ANGLERFISH), Map.entry("monkfish", ItemID.RAW_MONKFISH),
-		Map.entry("trout", ItemID.RAW_TROUT), Map.entry("salmon", ItemID.RAW_SALMON),
-		Map.entry("pike", ItemID.RAW_PIKE), Map.entry("rainbow", ItemID.HUNTING_RAW_FISH_SPECIAL),
-		Map.entry("leapingtrout", ItemID.BRUT_SPAWNING_TROUT), Map.entry("leapingsalmon", ItemID.BRUT_SPAWNING_SALMON),
-		Map.entry("sturgeon", ItemID.BRUT_STURGEON), Map.entry("karambwanji", ItemID.TBWT_RAW_KARAMBWANJI),
-		Map.entry("marlin", ItemID.RAW_MARLIN));
+	// The sea's values, for every kind.
+	private static final Map<String, Double> SEA = values(
+		"flock", 1, "lanebend", 0, "lakebend", 0, "laketurn", 0, "riverbend", 0, "inlandhead", 0, "beddeepest", 300,
+		"inlandbeats", 0, "inlandwag", 0, "countspread", 0.1, "separate", 1, "align", 0.75, "cohere", 0.6, "seek", 7,
+		"space", 1.2, "view", 3, "radius", 200, "schools", 1, "room", 0, "through", 0, "side", 1, "depthweight", 1,
+		"shape", 0.7, "path", 0, "altpath", 0, "altevery", 0, "altfor", 0, "orbit", 1, "circlespread", 0.4,
+		"wander", 0.5, "steer", 0.06, "ring", 0, "speed", 3.5, "slowest", 3.5, "swell", 0.7, "turn", 2, "arc", 1.5,
+		"dashevery", 0, "dash", 1, "dashfor", 0, "slowease", 0, "lean", 85, "leanstep", 10, "bend", 0, "headbend", 25,
+		"wag", 25, "beats", 1.4, "fastbeats", 4, "wagtop", 8, "wagspread", 0.15, "poses", 8, "wave", 0, "wavecount", 1,
+		"wavehead", 0.15, "thickness", 0, "lightest", -1, "wagfrom", 0, "npclight", 0, "depthspread", 40, "layer", 0,
+		"drift", 15, "depth", 0, "surface", 0, "dives", 0, "divetime", 0);
+	// Each kind's own values over the sea's, by item (shrimps and anchovies are the shore's single-fish models).
+	private static final Map<Integer, Map<String, Double>> OWN = Map.ofEntries(
+		Map.entry(FishModels.SHORE_SHRIMP, values(
+			"count", 60, "depth", 80, "shape", 0.3, "circlespread", 0.25, "space", 0.6, "orbit", 2, "wander", 0.3,
+			"speed", 2.5, "slowest", 2.5, "beats", 1, "wag", 0, "bend", 0, "lean", 0, "headbend", 0)),
+		Map.entry(FishModels.SHORE_ANCHOVIES, values(
+			"count", 8, "depth", 80, "shape", 0.3, "circlespread", 0.25, "speed", 2.5, "slowest", 2.5, "beats", 1,
+			"wag", 0, "bend", 0, "lean", 0, "headbend", 0)),
+		Map.entry(ItemID.RAW_SARDINE, values(
+			"lakebend", 1, "count", 22)),
+		Map.entry(ItemID.RAW_HERRING, values(
+			"lakebend", 1, "count", 22, "depth", 20)),
+		Map.entry(ItemID.RAW_MACKEREL, values(
+			"lakebend", 1, "count", 20)),
+		Map.entry(ItemID.RAW_COD, values(
+			"lakebend", 1, "count", 20, "depth", 40)),
+		Map.entry(ItemID.RAW_BASS, values(
+			"lakebend", 1, "count", 20, "depth", 80, "altpath", 1, "altevery", 60, "altfor", 15)),
+		Map.entry(ItemID.RAW_SHARK, values(
+			"lakebend", 1, "laketurn", 1.6, "count", 3, "speed", 1.925, "slowest", 1.925, "beats", 0.77, "wag", 22,
+			"ring", 1.21, "room", 2.5, "space", 1.75, "side", 0.5, "swell", 0.3, "schools", 0, "through", 1,
+			"surface", 1, "dives", 25, "divetime", 6, "depthspread", 0, "drift", 0)),
+		Map.entry(ItemID.RAW_LOBSTER, values(
+			"count", 11, "speed", 1.4, "slowest", 1.4, "beats", 0.56, "lean", 531, "space", 3, "schools", 0,
+			"depth", 120, "depthspread", 80, "path", 1, "headbend", 0)),
+		Map.entry(ItemID.RAW_TUNA, values(
+			"lakebend", 1, "count", 33, "lightest", 0, "npclight", 1)),
+		Map.entry(ItemID.RAW_SWORDFISH, values(
+			"lakebend", 1, "laketurn", 1.6, "count", 6, "wag", 12, "wave", 0.04, "thickness", 70, "ring", 1.1,
+			"room", 2.5, "schools", 0, "through", 1, "depthweight", 3, "depthspread", 120, "dashevery", 6, "dash", 3,
+			"dashfor", 1, "slowease", 0.008)),
+		Map.entry(ItemID.TBWT_RAW_KARAMBWAN, values(
+			"flock", 0)),
+		Map.entry(ItemID.RAW_ANGLERFISH, values(
+			"lakebend", 1, "count", 17, "flock", 0, "lanebend", 1, "shape", 1, "radius", 420, "space", 2, "cohere", 0,
+			"depthweight", 0, "depthspread", 220, "lean", 340, "leanstep", 5, "layer", 1)),
+		Map.entry(ItemID.RAW_MONKFISH, values(
+			"lakebend", 1, "count", 66, "flock", 0, "lanebend", 1, "lean", 150, "leanstep", 5, "depth", 9)),
+		Map.entry(ItemID.RAW_TROUT, values(
+			"lakebend", 1, "inlandbeats", 1.6, "inlandwag", 0.7, "riverbend", 1)),
+		Map.entry(ItemID.RAW_SALMON, values(
+			"lakebend", 1, "inlandbeats", 1.6, "inlandwag", 0.7, "riverbend", 1, "wagfrom", 40)),
+		Map.entry(ItemID.RAW_PIKE, values(
+			"lakebend", 1, "riverbend", 1)),
+		Map.entry(ItemID.HUNTING_RAW_FISH_SPECIAL, values(
+			"lakebend", 1, "riverbend", 1)),
+		Map.entry(ItemID.BRUT_SPAWNING_TROUT, values(
+			"lakebend", 1, "inlandbeats", 1.6, "inlandwag", 0.7, "leanstep", 20, "riverbend", 1)),
+		Map.entry(ItemID.BRUT_SPAWNING_SALMON, values(
+			"lakebend", 1, "inlandbeats", 1.6, "inlandwag", 0.7, "leanstep", 20, "riverbend", 1, "wagfrom", 40)),
+		Map.entry(ItemID.BRUT_STURGEON, values(
+			"lakebend", 1, "inlandhead", 25, "wave", 0.02, "poses", 6, "leanstep", 20, "riverbend", 1)),
+		Map.entry(ItemID.TBWT_RAW_KARAMBWANJI, values(
+			"lakebend", 1, "lean", 0, "inlandbeats", 2, "inlandwag", 0.7, "wagfrom", 45)),
+		Map.entry(ItemID.RAW_MARLIN, values(
+			"wave", 0.04, "leanstep", 5)));
+	private static final Tune SEA_TUNE = new Tune(SEA);
+	private static final Map<Integer, Tune> TUNES = new HashMap<>();
 
-	// The plugin's own sea-tuning.txt.
-	static String shipped = "";
-	// The share of each kind's count shown at flocking spots (hunters all).
-	static double amount = 1;
-	// Whether the last load changed any kind's wave, and which kinds' thickness or lightness it changed, so their
-	// models must be made again.
-	static boolean wavesChanged;
-	static Set<Integer> reshaped = Set.of();
-	// How many times it's loaded, so fish holding a kind's values know to look them up again.
-	static int loads;
-	private static Tune sea = new Tune(Map.of());
-	private static Map<Integer, Tune> tunes = Map.of();
+	static
+	{
+		OWN.forEach((item, own) ->
+		{
+			Map<String, Double> values = new HashMap<>(SEA);
+			values.putAll(own);
+			TUNES.put(item, new Tune(values));
+		});
+	}
 
 	private SeaTuning()
 	{
 	}
 
 	/**
-	 * Reads the plugin's own sea-tuning.txt and uses it.
+	 * Gives the model maker each kind's body wave, thickness, least lightness, lighting and tail joint.
 	 */
-	static void loadShipped()
+	static void apply()
 	{
-		try (InputStream in = SeaTuning.class.getResourceAsStream("sea-tuning.txt"))
-		{
-			shipped = in == null ? "" : new String(in.readAllBytes(), StandardCharsets.UTF_8);
-		}
-		catch (IOException e)
-		{
-			log.warn("Couldn't read sea-tuning.txt", e);
-		}
-		load(shipped);
-	}
-
-	/**
-	 * Uses these texts' values, each over the ones before.
-	 */
-	static void load(String... texts)
-	{
-		Map<String, Double> wide = new HashMap<>();
-		Map<String, Double> leaps = new HashMap<>();
-		Map<Integer, Map<String, Double>> own = new HashMap<>();
-		for (String text : texts)
-		{
-			for (String line : text.split("\n"))
-			{
-				String[] words = line.trim().split("\\s+");
-				if (words.length != 3 || words[0].startsWith("#"))
-				{
-					continue;
-				}
-				double value;
-				try
-				{
-					value = Double.parseDouble(words[2]);
-				}
-				catch (NumberFormatException e)
-				{
-					log.warn("Sea tuning: not a number in \"{}\"", line.trim());
-					continue;
-				}
-				if ("sea".equals(words[0]))
-				{
-					wide.put(words[1], value);
-				}
-				else if ("leap".equals(words[0]))
-				{
-					leaps.put(words[1], value);
-				}
-				else if (KINDS.containsKey(words[0]))
-				{
-					own.computeIfAbsent(KINDS.get(words[0]), item -> new HashMap<>()).put(words[1], value);
-				}
-				else
-				{
-					log.warn("Sea tuning: no kind \"{}\"", words[0]);
-				}
-			}
-		}
-		amount = wide.getOrDefault("amount", 1.0);
-		RiverSpotFish.setLeaps(leaps);
-		sea = new Tune(wide);
-		Map<Integer, Tune> made = new HashMap<>();
-		for (int item : KINDS.values())
-		{
-			Map<String, Double> values = new HashMap<>(wide);
-			values.putAll(own.getOrDefault(item, Map.of()));
-			made.put(item, new Tune(values));
-		}
-		tunes = made;
 		Map<Integer, double[]> waves = new HashMap<>();
-		made.forEach((item, tune) ->
+		TUNES.forEach((item, tune) ->
 		{
 			if (tune.wave > 0)
 			{
 				waves.put(item, new double[]{tune.wave, tune.waveCount, tune.waveHead, tune.poses});
 			}
-		});
-		wavesChanged = FishModels.setWaves(waves);
-		Set<Integer> changed = new HashSet<>();
-		made.forEach((item, tune) ->
-		{
-			boolean thicker = tune.thickness > 0 && FishModels.setThickness(item, (int) Math.round(tune.thickness));
-			boolean bent = tune.wagFrom > 0 && FishModels.setWagFrom(item, (int) Math.round(tune.wagFrom));
-			boolean lighter = FishModels.setLightest(item,
-				(int) Math.max(-1, Math.min(127, Math.round(tune.lightest))));
-			boolean relit = FishModels.setNpcLit(item, tune.npcLight);
-			if (thicker || bent || lighter || relit)
+			if (tune.thickness > 0)
 			{
-				changed.add(item);
+				FishModels.setThickness(item, (int) Math.round(tune.thickness));
 			}
+			if (tune.wagFrom > 0)
+			{
+				FishModels.setWagFrom(item, (int) Math.round(tune.wagFrom));
+			}
+			FishModels.setLightest(item, (int) Math.max(-1, Math.min(127, Math.round(tune.lightest))));
+			FishModels.setNpcLit(item, tune.npcLight);
 		});
-		reshaped = changed;
-		loads++;
+		FishModels.setWaves(waves);
 	}
 
 	/**
-	 * A kind's values; the sea-wide ones for a kind not in the file's list.
+	 * A kind's values; the sea's for a kind with none of its own.
 	 */
 	static Tune tune(int item)
 	{
-		return tunes.getOrDefault(item, sea);
+		return TUNES.getOrDefault(item, SEA_TUNE);
 	}
 
 	/**
-	 * For the debug plugin: what the sea spots start from (flocking, amount and counts), to tell when they must
-	 * start again.
-	 */
-	static String starts()
-	{
-		StringBuilder text = new StringBuilder(String.valueOf(amount));
-		for (int item : KINDS.values())
-		{
-			text.append(' ').append(tune(item).flock).append(' ').append(tune(item).laneBend).append(' ')
-				.append(tune(item).count);
-		}
-		return text.toString();
-	}
-
-	/**
-	 * The sea-wide values.
+	 * The sea's values.
 	 */
 	static Tune sea()
 	{
-		return sea;
+		return SEA_TUNE;
+	}
+
+	/**
+	 * Values from names and numbers in turn.
+	 */
+	private static Map<String, Double> values(Object... pairs)
+	{
+		Map<String, Double> values = new HashMap<>();
+		for (int i = 0; i < pairs.length; i += 2)
+		{
+			values.put((String) pairs[i], ((Number) pairs[i + 1]).doubleValue());
+		}
+		return values;
 	}
 }

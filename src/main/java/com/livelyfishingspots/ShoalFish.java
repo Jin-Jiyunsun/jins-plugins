@@ -575,47 +575,6 @@ class ShoalFish
 	}
 
 	/**
-	 * Gives every sea spot fish its kind's tuning again, after it changed.
-	 */
-	void retuneSpots()
-	{
-		for (Pack pack : spots.values())
-		{
-			for (Fish fish : pack.fish)
-			{
-				int path = pathOf(fish);
-				fish.tune = SeaTuning.tune(fish.item);
-				// A new path: found on it afresh.
-				if (pathOf(fish) != path)
-				{
-					findAlong(pack, fish);
-				}
-			}
-		}
-	}
-
-	/**
-	 * Gives every fish its kind's wave poses and lean steps again, after the sea tuning changed.
-	 */
-	void retuneModels()
-	{
-		for (Pack pack : packs.values())
-		{
-			pack.fish.forEach(ShoalFish::retuneModel);
-		}
-		for (Pack pack : spots.values())
-		{
-			pack.fish.forEach(ShoalFish::retuneModel);
-		}
-	}
-
-	private static void retuneModel(Fish fish)
-	{
-		fish.wavePoses = FishModels.wavePoses(fish.item);
-		fish.leanStep = SeaTuning.tune(fish.item).leanStep;
-	}
-
-	/**
 	 * After a map load: each sea spot's fish go with the spot now at the same place (matched by world location and
 	 * id), moved with the scene; spots no longer in sight lose theirs.
 	 */

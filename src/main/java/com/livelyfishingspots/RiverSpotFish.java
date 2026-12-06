@@ -416,7 +416,7 @@ final class RiverSpotFish
 	// Karambwanji, being small, need less.
 	private static final double KARAMBWANJI_SCATTER_ROOM = 192;
 	// Scattered fish don't leap for this many client ticks after.
-	static int SCATTER_LEAP_WAIT = 250;
+	private static final int SCATTER_LEAP_WAIT = 250;
 	private static final double BURST_SPEED = 1.8;
 	private static final int BURST_CYCLES = 40;
 	private static final double SCATTER_PUSH = 2;
@@ -556,42 +556,41 @@ final class RiverSpotFish
 	// TURN_EASE a client tick.
 	private static final double TURN_DEAD = 0.1;
 	private static final double TURN_EASE = 0.08;
-	// Leaps (set from sea-tuning.txt's leap lines): leaping fish on their way jump clear now and then (every LEAP_EVERY
-	// s each on average): a run-up, time in the air up to LEAP_HEIGHT high, then carried on and eased back to speed,
-	// pointing along their way (LEAP_PITCH).
-	static double LEAP_EVERY = 20;
-	static int LEAP_RUN_TICKS = 25;
-	static int LEAP_TICKS = 28;
-	static int LEAP_SETTLE_TICKS = 75;
-	static int LEAP_HEIGHT = 70;
+	// Leaps: leaping fish on their way jump clear now and then (every LEAP_EVERY s each on average): a run-up, time in
+	// the air up to LEAP_HEIGHT high, then carried on and eased back to speed, pointing along their way (LEAP_PITCH).
+	private static final double LEAP_EVERY = 20;
+	private static final int LEAP_RUN_TICKS = 25;
+	private static final int LEAP_TICKS = 28;
+	private static final int LEAP_SETTLE_TICKS = 75;
+	private static final int LEAP_HEIGHT = 70;
 	// Each leap that much higher or lower, at random, up to this (local units).
-	static int LEAP_HEIGHT_SPREAD = 5;
-	static double LEAP_SPEED = 2;
+	private static final int LEAP_HEIGHT_SPREAD = 5;
+	private static final double LEAP_SPEED = 2;
 	// In the air it goes at least this far along, however slow it swam (local units), so it never leaps straight up,
 	// and at most this far, however fast.
-	static double LEAP_LEAST_REACH = 160;
-	static double LEAP_MOST_REACH = 190;
+	private static final double LEAP_LEAST_REACH = 160;
+	private static final double LEAP_MOST_REACH = 190;
 	// It only leaps if it'd come down at least this far from the bank (local units), over water at the top.
-	static double LEAP_SHORE = 96;
+	private static final double LEAP_SHORE = 96;
 	// A school, as a whole, leaps together this share as often as one fish leaps on its own, its fish each within so
 	// many client ticks of the first.
-	static double SCHOOL_LEAP_CHANCE = 0.15;
+	private static final double SCHOOL_LEAP_CHANCE = 0.15;
 	// Ordinary trout and salmon (lure and bait spots) leap this share as often as leaping ones.
-	static double LURE_LEAP_SHARE = 0.05;
-	static int SCHOOL_LEAP_SPREAD = 20;
-	static double LEAP_LANDING = 0.6;
-	static double LEAP_PITCH = 80;
+	private static final double LURE_LEAP_SHARE = 0.05;
+	private static final int SCHOOL_LEAP_SPREAD = 20;
+	private static final double LEAP_LANDING = 0.6;
+	private static final double LEAP_PITCH = 80;
 	// In the air: this share of the time falling, picking up speed as the fall's share to this power (2 as thrown).
-	static double LEAP_FALL_SHARE = 0.5;
-	static double LEAP_FALL_POWER = 2;
+	private static final double LEAP_FALL_SHARE = 0.5;
+	private static final double LEAP_FALL_POWER = 2;
 	// Rising, it slows to the top as the rise's share to this power (2 as thrown; lower, less time near the top).
-	static double LEAP_RISE_POWER = 2;
+	private static final double LEAP_RISE_POWER = 2;
 	// Landed, it keeps its leaping speed for this share of the settle before slowing.
-	static double LEAP_CARRY = 0;
+	private static final double LEAP_CARRY = 0;
 	// Its pointing eased this much each client tick, so it turns smoothly.
-	static double LEAP_TIP_EASE = 0.25;
+	private static final double LEAP_TIP_EASE = 0.25;
 	// Coming down, it points this much steeper than its way.
-	static double LEAP_DIVE_TILT = 1.3;
+	private static final double LEAP_DIVE_TILT = 1.3;
 
 	/**
 	 * A river or lake's water, saved from the scene once, in world cells; and a river's path, in world local units.
@@ -1265,11 +1264,10 @@ final class RiverSpotFish
 		// Its turn rate (radians per client tick), eased, and its lean into turns, degrees, right side down.
 		private double turning;
 		private double lean;
-		// Its kind's tuning and the load it's from; whether it wags and leans by it instead (lakebend at a lake or
-		// shore, riverbend in a river): never bobbing or dipping, and tipped only with the water's slope and through
-		// leaps; and its head's bend into turns (degrees), eased.
-		private SeaTuning.Tune tune;
-		private int tuneLoad = -1;
+		// Its kind's tuning; whether it wags and leans by it instead (lakebend at a lake or shore, riverbend in a
+		// river): never bobbing or dipping, and tipped only with the water's slope and through leaps; and its head's
+		// bend into turns (degrees), eased.
+		private final SeaTuning.Tune tune;
 		private boolean tuned;
 		private double headBend;
 		// Nose up along the water's slope, degrees: as last read, and eased towards it.
@@ -1312,6 +1310,7 @@ final class RiverSpotFish
 			wag = random.nextDouble(2 * Math.PI);
 			bobClock = random.nextInt(BOB_CYCLES + BOB_REST_CYCLES);
 			wiggles = FishModels.wiggles(item);
+			tune = SeaTuning.tune(item);
 			steps = growSteps(item);
 			wiggle = random.nextDouble(FishModels.WIGGLE_FRAMES);
 		}
@@ -5749,46 +5748,6 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * Takes the leap values from sea-tuning.txt's leap lines (times in milliseconds), keeping the current value of
-	 * any not there.
-	 */
-	static void setLeaps(Map<String, Double> values)
-	{
-		LEAP_EVERY = values.getOrDefault("every", LEAP_EVERY);
-		LEAP_RUN_TICKS = ticks(values, "runup", LEAP_RUN_TICKS, 1);
-		LEAP_TICKS = ticks(values, "air", LEAP_TICKS, 1);
-		LEAP_SETTLE_TICKS = ticks(values, "settle", LEAP_SETTLE_TICKS, 1);
-		LEAP_HEIGHT = (int) Math.round(values.getOrDefault("height", (double) LEAP_HEIGHT));
-		LEAP_HEIGHT_SPREAD = (int) Math.max(0,
-			Math.round(values.getOrDefault("heightspread", (double) LEAP_HEIGHT_SPREAD)));
-		LEAP_SPEED = values.getOrDefault("speed", LEAP_SPEED);
-		LEAP_LEAST_REACH = values.getOrDefault("leastreach", LEAP_LEAST_REACH);
-		LEAP_MOST_REACH = values.getOrDefault("mostreach", LEAP_MOST_REACH);
-		LEAP_SHORE = values.getOrDefault("shore", LEAP_SHORE);
-		LEAP_PITCH = values.getOrDefault("pitch", LEAP_PITCH);
-		LEAP_DIVE_TILT = values.getOrDefault("divetilt", LEAP_DIVE_TILT);
-		LEAP_TIP_EASE = values.getOrDefault("tipease", LEAP_TIP_EASE);
-		LEAP_FALL_SHARE = Math.max(0.05, Math.min(0.95, values.getOrDefault("fallshare", LEAP_FALL_SHARE)));
-		LEAP_FALL_POWER = Math.max(1, values.getOrDefault("fallpower", LEAP_FALL_POWER));
-		LEAP_RISE_POWER = Math.max(1, values.getOrDefault("risepower", LEAP_RISE_POWER));
-		LEAP_LANDING = values.getOrDefault("landing", LEAP_LANDING);
-		LEAP_CARRY = Math.max(0, Math.min(0.95, values.getOrDefault("carry", LEAP_CARRY)));
-		SCHOOL_LEAP_CHANCE = values.getOrDefault("schoolchance", SCHOOL_LEAP_CHANCE);
-		SCHOOL_LEAP_SPREAD = ticks(values, "schoolspread", SCHOOL_LEAP_SPREAD, 1);
-		SCATTER_LEAP_WAIT = ticks(values, "afterscatter", SCATTER_LEAP_WAIT, 0);
-		LURE_LEAP_SHARE = values.getOrDefault("lureshare", LURE_LEAP_SHARE);
-	}
-
-	/**
-	 * A time in milliseconds from leap values, in client ticks and at least so many; the current one if not there.
-	 */
-	private static int ticks(Map<String, Double> values, String name, int was, int least)
-	{
-		Double millis = values.get(name);
-		return millis == null ? was : Math.max(least, (int) Math.round(millis / 20));
-	}
-
-	/**
 	 * How many client ticks past so many into its leap a fish is, if it got there in this step of so many; else -1.
 	 */
 	private static int over(int age, int ticks, int at)
@@ -6944,11 +6903,6 @@ final class RiverSpotFish
 		boolean holding = air && landsOnWater(river, swimmer, leapAge);
 		// Tuned kinds turn as their tuning says while roaming; not joining or round a circle (they'd swing wide, over
 		// land).
-		if (swimmer.tuneLoad != SeaTuning.loads)
-		{
-			swimmer.tune = SeaTuning.tune(swimmer.item);
-			swimmer.tuneLoad = SeaTuning.loads;
-		}
 		SeaTuning.Tune kindTune = swimmer.tune;
 		swimmer.tuned = shoal.lake ? kindTune.lakeBend : kindTune.riverBend;
 		boolean roaming = swimmer.circle == null && swimmer.bound == null;

@@ -1648,18 +1648,12 @@ final class FishModels
 	}
 
 	/**
-	 * Sets the kinds whose bodies ripple in a wave (sea spot tuning): by item, the wave's size at the tail (share of
-	 * the body's length), waves along the body, its share of that at the head, and poses a beat. True if any changed.
+	 * Sets the kinds whose bodies ripple in a wave (SeaTuning): by item, the wave's size at the tail (share of the
+	 * body's length), waves along the body, its share of that at the head, and poses a beat.
 	 */
-	static boolean setWaves(Map<Integer, double[]> made)
+	static void setWaves(Map<Integer, double[]> made)
 	{
-		boolean changed = made.size() != waves.size();
-		for (Map.Entry<Integer, double[]> entry : made.entrySet())
-		{
-			changed |= !Arrays.equals(entry.getValue(), waves.get(entry.getKey()));
-		}
 		waves = made;
-		return changed;
 	}
 
 	/**
@@ -1672,59 +1666,49 @@ final class FishModels
 	}
 
 	/**
-	 * Sets whether a kind is lit as NPCs are (sea spot tuning). True if it changed.
+	 * Sets whether a kind is lit as NPCs are (SeaTuning).
 	 */
-	static boolean setNpcLit(int item, boolean npc)
+	static void setNpcLit(int item, boolean npc)
 	{
-		return npc ? NPC_LIT.add(item) : NPC_LIT.remove(item);
-	}
-
-	/**
-	 * Sets a kind's least lightness over its look's (sea spot tuning; 0 none, below 0 its look's own). True if it
-	 * changed.
-	 */
-	static boolean setLightest(int item, int lightest)
-	{
-		Integer was = lightest >= 0 ? LIGHTEST.put(item, lightest) : LIGHTEST.remove(item);
-		return was == null ? lightest >= 0 : was != lightest;
-	}
-
-	/**
-	 * Sets where a kind's tail bend starts (percent of its length from the head; sea spot tuning). True if it changed.
-	 */
-	static boolean setWagFrom(int item, int percent)
-	{
-		if (WAG_FROM.getOrDefault(item, 50) == percent)
+		if (npc)
 		{
-			return false;
+			NPC_LIT.add(item);
 		}
+		else
+		{
+			NPC_LIT.remove(item);
+		}
+	}
+
+	/**
+	 * Sets a kind's least lightness over its look's (SeaTuning; 0 none, below 0 its look's own).
+	 */
+	static void setLightest(int item, int lightest)
+	{
+		if (lightest >= 0)
+		{
+			LIGHTEST.put(item, lightest);
+		}
+		else
+		{
+			LIGHTEST.remove(item);
+		}
+	}
+
+	/**
+	 * Sets where a kind's tail bend starts (percent of its length from the head; SeaTuning).
+	 */
+	static void setWagFrom(int item, int percent)
+	{
 		WAG_FROM.put(item, percent);
-		return true;
 	}
 
 	/**
-	 * Sets a kind's thickness side to side (percent; sea spot tuning). True if it changed.
+	 * Sets a kind's thickness side to side (percent; SeaTuning).
 	 */
-	static boolean setThickness(int item, int percent)
+	static void setThickness(int item, int percent)
 	{
-		if (THICKNESS.getOrDefault(item, 100) == percent)
-		{
-			return false;
-		}
 		THICKNESS.put(item, percent);
-		return true;
-	}
-
-	/**
-	 * Drops every wave pose model, so they're made again with new wave values.
-	 */
-	void remakeWaves()
-	{
-		models.keySet().removeIf(key -> key % 32 >= WAVE_FRAME);
-		recent.keySet().removeIf(key -> key % 32 >= WAVE_FRAME);
-		toMake.removeIf(wanted -> (wanted[4] & 31) >= WAVE_FRAME);
-		queued.removeIf(key -> key % 32 >= WAVE_FRAME);
-		failed.removeIf(key -> key % 32 >= WAVE_FRAME);
 	}
 
 	/**

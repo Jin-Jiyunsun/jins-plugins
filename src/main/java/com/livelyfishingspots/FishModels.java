@@ -351,6 +351,22 @@ final class FishModels
 	}
 
 	/**
+	 * How many made models each item has still held, for the debug plugin.
+	 */
+	Map<Integer, Integer> countsByItem()
+	{
+		Map<Integer, Integer> counts = new HashMap<>();
+		models.forEach((key, ref) ->
+		{
+			if (ref.get() != null)
+			{
+				counts.merge(itemOf(key), 1, Integer::sum);
+			}
+		});
+		return counts;
+	}
+
+	/**
 	 * The made models still held, for the debug panel.
 	 */
 	Collection<Model> made()
@@ -1722,6 +1738,19 @@ final class FishModels
 	{
 		Integer was = lightest >= 0 ? LIGHTEST.put(item, lightest) : LIGHTEST.remove(item);
 		return was == null ? lightest >= 0 : was != lightest;
+	}
+
+	/**
+	 * Sets where a kind's tail bend starts (percent of its length from the head; sea spot tuning). True if it changed.
+	 */
+	static boolean setWagFrom(int item, int percent)
+	{
+		if (WAG_FROM.getOrDefault(item, 50) == percent)
+		{
+			return false;
+		}
+		WAG_FROM.put(item, percent);
+		return true;
 	}
 
 	/**

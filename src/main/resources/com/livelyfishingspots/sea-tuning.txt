@@ -41,8 +41,26 @@ sea inlandhead 0
 # (counted at most this deep, local units), so it rises and sinks with the bed; 0 keeps its own depth, only rising
 # over shallow beds.
 sea beddeepest 300
+# inlandbeats and inlandwag: at lakes, shores and rivers, a tuned kind beats its tail at least so many times a second
+# and swings at least that share of its full swing, however slowly it swims.
+sea inlandbeats 0
+sea inlandwag 0
+trout inlandbeats 1.6
+trout inlandwag 0.7
+salmon inlandbeats 1.6
+salmon inlandwag 0.7
+leapingtrout inlandbeats 1.6
+leapingtrout inlandwag 0.7
+leapingsalmon inlandbeats 1.6
+leapingsalmon inlandwag 0.7
 sturgeon inlandhead 25
 sturgeon wave 0.02
+# Fewer sturgeon models (each wave pose, head step and lean step is its own): 6 poses, 20-degree lean steps.
+sturgeon poses 6
+sturgeon leanstep 20
+# Leaping trout and salmon too: 20-degree lean steps.
+leapingtrout leanstep 20
+leapingsalmon leanstep 20
 trout riverbend 1
 salmon riverbend 1
 pike riverbend 1
@@ -137,6 +155,12 @@ sea wavehead 0.15
 # its own look's). The same model wherever the kind swims, lakes and shores too.
 sea thickness 0
 sea lightest -1
+
+# Where its tail bend starts, percent of its length from the head (0 leaves the kind's own: 50, sharks 35, swordfish
+# 30). The same model wherever the kind swims.
+sea wagfrom 0
+salmon wagfrom 40
+leapingsalmon wagfrom 40
 
 # npclight 1 lights a kind as NPCs and players are, mostly from above, instead of as an item, from the side (117 HD's
 # default shading starts from this too). The same model everywhere.
@@ -269,7 +293,7 @@ leap shore 96
 # that to the power fallpower (both 2 as thrown, lower for less time near the top, at least 1); then a settle (ms),
 # going in at landing of the speed it fell at and carried on at speed for carry of the settle, then slowing, fast at
 # first and gently into its own speed. In the air it goes speed times its own speed, but at least leastreach along
-# (local units), so it never leaps straight up.
+# (local units), so it never leaps straight up, and at most mostreach, however fast it swam.
 leap runup 500
 leap air 550
 leap height 70
@@ -282,6 +306,7 @@ leap landing 0.6
 leap carry 0
 leap speed 2
 leap leastreach 160
+leap mostreach 190
 
 # Pointing along its way, at most pitch degrees, coming down divetilt times steeper, eased tipease of the way each
 # client tick.

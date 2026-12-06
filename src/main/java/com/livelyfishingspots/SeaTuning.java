@@ -37,6 +37,9 @@ final class SeaTuning
 		// above 0, its depth a share of the water under it, counted at most this deep (local units; 0: its own depth).
 		final double inlandHead;
 		final double bedDeepest;
+		// There, tuned, at least so many tail beats a second and so much of its tail's swing (share) however slow.
+		final double inlandBeats;
+		final double inlandWag;
 		// How many its spot has, varying up to countSpread of that either way each time the spot starts (not
 		// hunters).
 		final double count;
@@ -103,6 +106,8 @@ final class SeaTuning
 		// below 0 its look's own), the same model wherever it swims.
 		final double thickness;
 		final double lightest;
+		// Where its tail bend starts (percent of its length from the head; 0 leaves the kind's own).
+		final double wagFrom;
 		// Whether it's lit as NPCs are, mostly from above, rather than as items.
 		final boolean npcLight;
 		// With 117 HD: depth spread and drift below the surface, and extra depth (local units); or at its kind's sink
@@ -126,6 +131,8 @@ final class SeaTuning
 			lakeTurn = Math.toRadians(values.getOrDefault("laketurn", 0.0));
 			inlandHead = values.getOrDefault("inlandhead", 0.0);
 			bedDeepest = values.getOrDefault("beddeepest", 0.0);
+			inlandBeats = values.getOrDefault("inlandbeats", 0.0);
+			inlandWag = values.getOrDefault("inlandwag", 0.0);
 			count = values.getOrDefault("count", 0.0);
 			countSpread = Math.max(0, Math.min(1, values.getOrDefault("countspread", 0.0)));
 			separate = values.getOrDefault("separate", 0.0);
@@ -169,6 +176,7 @@ final class SeaTuning
 			waveCount = values.getOrDefault("wavecount", 1.0);
 			waveHead = values.getOrDefault("wavehead", 0.0);
 			thickness = values.getOrDefault("thickness", 0.0);
+			wagFrom = values.getOrDefault("wagfrom", 0.0);
 			lightest = values.getOrDefault("lightest", -1.0);
 			npcLight = values.getOrDefault("npclight", 0.0) != 0;
 			depthSpread = values.getOrDefault("depthspread", 0.0);
@@ -319,9 +327,10 @@ final class SeaTuning
 		made.forEach((item, tune) ->
 		{
 			boolean thicker = tune.thickness > 0 && FishModels.setThickness(item, (int) Math.round(tune.thickness));
+			boolean bent = tune.wagFrom > 0 && FishModels.setWagFrom(item, (int) Math.round(tune.wagFrom));
 			boolean lighter = FishModels.setLightest(item, (int) Math.max(-1, Math.min(127, Math.round(tune.lightest))));
 			boolean relit = FishModels.setNpcLit(item, tune.npcLight);
-			if (thicker || lighter || relit)
+			if (thicker || bent || lighter || relit)
 			{
 				changed.add(item);
 			}

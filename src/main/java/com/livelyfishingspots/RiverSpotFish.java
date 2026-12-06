@@ -567,8 +567,10 @@ final class RiverSpotFish
 	// Each leap that much higher or lower, at random, up to this (local units).
 	static int LEAP_HEIGHT_SPREAD = 5;
 	static double LEAP_SPEED = 2;
-	// In the air it goes at least this far along, however slow it swam (local units), so it never leaps straight up.
+	// In the air it goes at least this far along, however slow it swam (local units), so it never leaps straight up,
+	// and at most this far, however fast.
 	static double LEAP_LEAST_REACH = 160;
+	static double LEAP_MOST_REACH = 190;
 	// It only leaps if it'd come down at least this far from the bank (local units), over water at the top.
 	static double LEAP_SHORE = 96;
 	// A school, as a whole, leaps together this share as often as one fish leaps on its own, its fish each within so
@@ -5730,12 +5732,12 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * A leaping fish's speed in the air (local units a client tick), from its own: LEAP_SPEED times it, but at least
-	 * LEAP_LEAST_REACH over the time in the air.
+	 * A leaping fish's speed in the air (local units a client tick), from its own: LEAP_SPEED times it, but going at
+	 * least LEAP_LEAST_REACH and at most LEAP_MOST_REACH over the time in the air.
 	 */
 	private static double leapAir(double own)
 	{
-		return Math.max(LEAP_SPEED * own, LEAP_LEAST_REACH / LEAP_TICKS);
+		return Math.min(LEAP_MOST_REACH, Math.max(LEAP_SPEED * own * LEAP_TICKS, LEAP_LEAST_REACH)) / LEAP_TICKS;
 	}
 
 	/**
@@ -5770,6 +5772,7 @@ final class RiverSpotFish
 		LEAP_HEIGHT_SPREAD = (int) Math.max(0, Math.round(values.getOrDefault("heightspread", (double) LEAP_HEIGHT_SPREAD)));
 		LEAP_SPEED = values.getOrDefault("speed", LEAP_SPEED);
 		LEAP_LEAST_REACH = values.getOrDefault("leastreach", LEAP_LEAST_REACH);
+		LEAP_MOST_REACH = values.getOrDefault("mostreach", LEAP_MOST_REACH);
 		LEAP_SHORE = values.getOrDefault("shore", LEAP_SHORE);
 		LEAP_PITCH = values.getOrDefault("pitch", LEAP_PITCH);
 		LEAP_DIVE_TILT = values.getOrDefault("divetilt", LEAP_DIVE_TILT);
@@ -7017,8 +7020,11 @@ final class RiverSpotFish
 		}
 		// Wagging faster climbing.
 		double wagFaster = 1 + (CLIMB_WAG - 1) * Math.min(1, Math.max(0, swimmer.slope) / CLIMB_WAG_SLOPE);
-		// Slow kinds (sturgeon, sharks) wag as often at their own pace as others at theirs.
-		swimmer.wag += 2 * Math.PI * swimmer.swimming / Math.max(0.1, pace / 100) * ticks * wagFaster / WAG_DISTANCE;
+		// Slow kinds (sturgeon, sharks) wag as often at their own pace as others at theirs; tuned kinds at least their
+		// tuning's beats a second.
+		double beat = swimmer.swimming / Math.max(0.1, pace / 100) / WAG_DISTANCE;
+		beat = swimmer.tuned ? Math.max(beat, kindTune.inlandBeats / 50) : beat;
+		swimmer.wag += 2 * Math.PI * beat * ticks * wagFaster;
 		while (swimmer.wag >= 2 * Math.PI)
 		{
 			swimmer.wag -= 2 * Math.PI;
@@ -7532,7 +7538,7 @@ final class RiverSpotFish
 			: tilts && swimmer.bends && !swimmer.tuned ? (int) Math.round(swimmer.lean / step) : 0;
 		// Wiggle frame, as at sea; or for full-size sharks, swordfish and tuned kinds, their tail's pose.
 		int frame = tilts && swimmer.wiggles ? (int) swimmer.wiggle
-			: tilts && tune != null ? tune.frame(swimmer.item, swimmer.wag, pace, swimmer.headBend)
+			: tilts && tune != null ? tune.frame(swimmer.item, swimmer.wag, Math.max(pace, tune.inlandWag), swimmer.headBend)
 			: tilts && swimmer.bends && !swimmer.tuned
 			? FishModels.benderFrame(swimmer.item, swimmer.wag, pace, swimmer.curve) : 0;
 		if (pitch != swimmer.pitch || bank != swimmer.bank || frame != swimmer.frame || swimmer.wantStep != swimmer.step)

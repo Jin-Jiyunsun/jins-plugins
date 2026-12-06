@@ -262,9 +262,37 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		return rivers != null;
 	}
 
+	// Game ticks between logging the made models by kind, and the last logged.
+	private static final int MODEL_LOG_TICKS = 25;
+	private int modelLogTicks;
+	private String modelsLogged = "";
+
+	/**
+	 * Logs how many models each kind has made, when that's changed (every MODEL_LOG_TICKS game ticks at most).
+	 */
+	private void logModels()
+	{
+		if (++modelLogTicks < MODEL_LOG_TICKS || main == null || main.fishModels() == null)
+		{
+			return;
+		}
+		modelLogTicks = 0;
+		Map<Integer, Integer> counts = main.fishModels().countsByItem();
+		String text = counts.entrySet().stream()
+			.sorted(Map.Entry.<Integer, Integer>comparingByValue().reversed())
+			.map(entry -> client.getItemDefinition(entry.getKey()).getName() + " " + entry.getValue())
+			.collect(Collectors.joining(", "));
+		if (!text.equals(modelsLogged))
+		{
+			modelsLogged = text;
+			log.debug("Models by kind ({} in all): {}", counts.values().stream().mapToInt(Integer::intValue).sum(), text);
+		}
+	}
+
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
+		logModels();
 		long started = TickTimes.start();
 		// Kept to the plugin's rivers, should it have started again.
 		if (attached() && debugBake)

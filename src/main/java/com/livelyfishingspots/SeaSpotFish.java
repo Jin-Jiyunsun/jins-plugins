@@ -227,9 +227,12 @@ final class SeaSpotFish
 		// Wiggle frame shown and start offset, client ticks.
 		private int frame;
 		private int wiggleStart;
-		// Whether its arms wiggle, and whether it wags its tail and leans by its kind's sea tuning.
+		// Whether its arms wiggle, and whether it wags its tail and leans by its kind's sea tuning; that tuning and the
+		// load it's from.
 		private boolean wiggles;
 		private boolean tuned;
+		private SeaTuning.Tune tune;
+		private int tuneLoad = -1;
 		// Its lean into the ring (degrees, right side down) and the bank step shown.
 		private double lean;
 		private int bank;
@@ -849,7 +852,12 @@ final class SeaSpotFish
 			: Math.PI * (cycle - swimmer.dippingSince) / Math.max(1, look.dipMillis / 20.0);
 		double dip = Math.sin(through);
 		// A kind tuned to bend its tail in lanes goes its tuning's depth lower with 117 HD.
-		SeaTuning.Tune t = swimmer.tuned ? SeaTuning.tune(swimmer.item) : null;
+		if (swimmer.tuned && swimmer.tuneLoad != SeaTuning.loads)
+		{
+			swimmer.tune = SeaTuning.tune(swimmer.item);
+			swimmer.tuneLoad = SeaTuning.loads;
+		}
+		SeaTuning.Tune t = swimmer.tuned ? swimmer.tune : null;
 		int lower = t != null && seeThrough ? (int) Math.round(t.depth) : 0;
 		swimmer.fish.setZ(school.z + look.sink + swimmer.deeper + lower - risen
 			+ (int) Math.round(look.dipDepth * dip * dip));

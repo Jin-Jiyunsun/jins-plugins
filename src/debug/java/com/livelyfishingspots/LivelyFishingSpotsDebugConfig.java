@@ -2408,11 +2408,11 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 		return 0;
 	}
 
-	@Range(min = -2, max = 2)
+	@Range(min = -4, max = 4)
 	@ConfigItem(
 		keyName = "debugPreviewLean",
 		name = "Preview lean",
-		description = "The preview fish's lean, in<br>10-degree steps (giant krill<br>never lean)",
+		description = "The preview fish's lean, in its<br>kind's model steps (10 degrees,<br>marlin 5; giant krill never lean)",
 		section = debugLookShoal,
 		position = 54
 	)

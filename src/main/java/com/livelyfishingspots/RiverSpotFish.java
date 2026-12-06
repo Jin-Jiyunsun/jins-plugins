@@ -1265,10 +1265,11 @@ final class RiverSpotFish
 		// Its turn rate (radians per client tick), eased, and its lean into turns, degrees, right side down.
 		private double turning;
 		private double lean;
-		// Its kind's tuning, as last looked up; whether it wags and leans by it instead (lakebend at a lake or shore,
-		// riverbend in a river): never bobbing or dipping, and tipped only with the water's slope and through leaps; and
-		// its head's bend into turns (degrees), eased.
+		// Its kind's tuning and the load it's from; whether it wags and leans by it instead (lakebend at a lake or
+		// shore, riverbend in a river): never bobbing or dipping, and tipped only with the water's slope and through
+		// leaps; and its head's bend into turns (degrees), eased.
 		private SeaTuning.Tune tune;
+		private int tuneLoad = -1;
 		private boolean tuned;
 		private double headBend;
 		// Nose up along the water's slope, degrees: as last read, and eased towards it.
@@ -6943,8 +6944,12 @@ final class RiverSpotFish
 		boolean holding = air && landsOnWater(river, swimmer, leapAge);
 		// Tuned kinds turn as their tuning says while roaming; not joining or round a circle (they'd swing wide, over
 		// land).
-		SeaTuning.Tune kindTune = SeaTuning.tune(swimmer.item);
-		swimmer.tune = kindTune;
+		if (swimmer.tuneLoad != SeaTuning.loads)
+		{
+			swimmer.tune = SeaTuning.tune(swimmer.item);
+			swimmer.tuneLoad = SeaTuning.loads;
+		}
+		SeaTuning.Tune kindTune = swimmer.tune;
 		swimmer.tuned = shoal.lake ? kindTune.lakeBend : kindTune.riverBend;
 		boolean roaming = swimmer.circle == null && swimmer.bound == null;
 		double lakeTurn = swimmer.tuned && shoal.lake ? kindTune.lakeTurn : 0;

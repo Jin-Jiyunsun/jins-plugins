@@ -254,6 +254,8 @@ final class SeaTuning
 	// models must be made again.
 	static boolean wavesChanged;
 	static Set<Integer> reshaped = Set.of();
+	// How many times it's loaded, so fish holding a kind's values know to look them up again.
+	static int loads;
 	private static Tune sea = new Tune(Map.of());
 	private static Map<Integer, Tune> tunes = Map.of();
 
@@ -356,6 +358,7 @@ final class SeaTuning
 			}
 		});
 		reshaped = changed;
+		loads++;
 	}
 
 	/**

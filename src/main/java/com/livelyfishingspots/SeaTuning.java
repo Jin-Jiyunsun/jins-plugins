@@ -23,7 +23,7 @@ final class SeaTuning
 	 */
 	static final class Tune
 	{
-		// Whether it flocks; a spot with any kind that doesn't keeps the old lanes. In those, whether it wags its tail
+		// Whether it flocks; a spot with any kind that doesn't swims in lanes. In those, whether it wags its tail
 		// and leans by these values (no turn bend) instead of swinging and tipping; and at lakes and shores, whether it
 		// wags and leans by them (no turn or head bend) instead of swinging, bobbing, dipping and tipping.
 		final boolean flock;
@@ -33,8 +33,9 @@ final class SeaTuning
 		final boolean riverBend;
 		// At lakes and shores, how fast it turns while roaming (radians per client tick; 0 as usual).
 		final double lakeTurn;
-		// At lakes, shores and rivers, how far its head bends into the sharpest turn (degrees; 0 none); and with 117 HD,
-		// above 0, its depth a share of the water under it, counted at most this deep (local units; 0: its own depth).
+		// At lakes, shores and rivers, how far its head bends into the sharpest turn (degrees; 0 none); and with 117
+		// HD, above 0, its depth a share of the water under it, counted at most this deep (local units; 0: its own
+		// depth).
 		final double inlandHead;
 		final double bedDeepest;
 		// There, tuned, at least so many tail beats a second and so much of its tail's swing (share) however slow.
@@ -59,7 +60,8 @@ final class SeaTuning
 		final boolean through;
 		// Share of its room it keeps side to side (1 all of it, as front to back).
 		final double side;
-		// How much depth counts in keeping apart (1 fully, 0 kept apart across the water whatever their depths).
+		// How much depth counts in keeping apart (1 as distance across, more counts it more, 0 kept apart across the
+		// water whatever their depths).
 		final double depthWeight;
 		// Its circle's size (share of the spot's radius) and path (0 circle, 1 figure 8, 2 Lissajous), the pull along
 		// it, each fish's own size spread, its wander and how fast its steering eases; a ring above 0 circles alone
@@ -82,6 +84,13 @@ final class SeaTuning
 		final double swell;
 		final double turn;
 		final double arc;
+		// Now and then (seconds apart on average, 0 never) a dash at so many times its cruise for about so long
+		// (seconds).
+		final double dashEvery;
+		final double dash;
+		final double dashFor;
+		// How much of the way to a slower speed it eases a client tick (0: as to a faster one).
+		final double slowEase;
 		// Lean into turns, tail bend into turns (share), wag swing (degrees), beats a second at its slowest and
 		// fastest, the speed it wags fastest at, and poses a beat.
 		final double lean;
@@ -146,7 +155,7 @@ final class SeaTuning
 			room = values.getOrDefault("room", 0.0);
 			through = values.getOrDefault("through", 0.0) != 0;
 			side = Math.max(0.1, Math.min(1, values.getOrDefault("side", 1.0)));
-			depthWeight = Math.max(0, Math.min(1, values.getOrDefault("depthweight", 1.0)));
+			depthWeight = Math.max(0, Math.min(5, values.getOrDefault("depthweight", 1.0)));
 			shape = values.getOrDefault("shape", 0.0);
 			path = (int) Math.max(0, Math.min(2, Math.round(values.getOrDefault("path", 0.0))));
 			altPath = (int) Math.max(0, Math.min(2, Math.round(values.getOrDefault("altpath", 0.0))));
@@ -162,6 +171,10 @@ final class SeaTuning
 			swell = values.getOrDefault("swell", 0.0);
 			turn = Math.toRadians(values.getOrDefault("turn", 0.0));
 			arc = Math.max(0.1, values.getOrDefault("arc", 1.0));
+			dashEvery = values.getOrDefault("dashevery", 0.0);
+			dash = values.getOrDefault("dash", 1.0);
+			dashFor = values.getOrDefault("dashfor", 0.0);
+			slowEase = Math.max(0, Math.min(1, values.getOrDefault("slowease", 0.0)));
 			lean = values.getOrDefault("lean", 0.0);
 			leanStep = values.getOrDefault("leanstep", 10.0);
 			bend = values.getOrDefault("bend", 0.0);
@@ -189,16 +202,20 @@ final class SeaTuning
 		}
 
 		/**
-		 * Its model frame for a wag phase (radians) and pace (0 to 1), its head bent so far (degrees): a wave pose if its
-		 * body ripples, else its tail's step.
+		 * Its model frame for a wag phase (radians) and pace (0 to 1), its head bent so far (degrees): a wave pose if
+		 * its body ripples, else its tail's step.
 		 */
-		int frame(int item, double wag, double pace, double headBend)
+		int frame(double wag, double pace, double headBend)
 		{
-			int tail = FishModels.waveFrame(item, wag);
-			if (tail < 0)
+			int tail;
+			if (wave > 0)
+			{
+				tail = FishModels.WAVE_FRAME + (int) (wag / (2 * Math.PI) * poses) % poses;
+			}
+			else
 			{
 				double pose = (Math.floor(wag / (2 * Math.PI) * poses) + 0.5) * 2 * Math.PI / poses;
-				tail = (int) Math.max(-FishModels.BENDER_MOST, Math.min(FishModels.BENDER_MOST,
+				tail = (int) Math.max(-FishModels.TAIL_MOST, Math.min(FishModels.TAIL_MOST,
 					Math.round(this.wag * pace * Math.sin(pose) / FishModels.TAIL_STEP))) & 15;
 			}
 			return tail | FishModels.headFrame(headBend);
@@ -223,9 +240,11 @@ final class SeaTuning
 		Map.entry("lobster", ItemID.RAW_LOBSTER), Map.entry("tuna", ItemID.RAW_TUNA),
 		Map.entry("swordfish", ItemID.RAW_SWORDFISH), Map.entry("karambwan", ItemID.TBWT_RAW_KARAMBWAN),
 		Map.entry("anglerfish", ItemID.RAW_ANGLERFISH), Map.entry("monkfish", ItemID.RAW_MONKFISH),
-		Map.entry("trout", ItemID.RAW_TROUT), Map.entry("salmon", ItemID.RAW_SALMON), Map.entry("pike", ItemID.RAW_PIKE),
-		Map.entry("rainbow", ItemID.HUNTING_RAW_FISH_SPECIAL), Map.entry("leapingtrout", ItemID.BRUT_SPAWNING_TROUT),
-		Map.entry("leapingsalmon", ItemID.BRUT_SPAWNING_SALMON), Map.entry("sturgeon", ItemID.BRUT_STURGEON));
+		Map.entry("trout", ItemID.RAW_TROUT), Map.entry("salmon", ItemID.RAW_SALMON),
+		Map.entry("pike", ItemID.RAW_PIKE), Map.entry("rainbow", ItemID.HUNTING_RAW_FISH_SPECIAL),
+		Map.entry("leapingtrout", ItemID.BRUT_SPAWNING_TROUT), Map.entry("leapingsalmon", ItemID.BRUT_SPAWNING_SALMON),
+		Map.entry("sturgeon", ItemID.BRUT_STURGEON), Map.entry("karambwanji", ItemID.TBWT_RAW_KARAMBWANJI),
+		Map.entry("marlin", ItemID.RAW_MARLIN));
 
 	// The plugin's own sea-tuning.txt.
 	static String shipped = "";
@@ -328,7 +347,8 @@ final class SeaTuning
 		{
 			boolean thicker = tune.thickness > 0 && FishModels.setThickness(item, (int) Math.round(tune.thickness));
 			boolean bent = tune.wagFrom > 0 && FishModels.setWagFrom(item, (int) Math.round(tune.wagFrom));
-			boolean lighter = FishModels.setLightest(item, (int) Math.max(-1, Math.min(127, Math.round(tune.lightest))));
+			boolean lighter = FishModels.setLightest(item,
+				(int) Math.max(-1, Math.min(127, Math.round(tune.lightest))));
 			boolean relit = FishModels.setNpcLit(item, tune.npcLight);
 			if (thicker || bent || lighter || relit)
 			{

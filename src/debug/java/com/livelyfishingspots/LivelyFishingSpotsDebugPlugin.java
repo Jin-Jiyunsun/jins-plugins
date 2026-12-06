@@ -64,7 +64,7 @@ import net.runelite.client.util.Filepath;
 public class LivelyFishingSpotsDebugPlugin extends Plugin
 {
 	// The Look value each look spinner sets.
-	private static final int[] LOOK_PLACES = {4, 5, 0, 1, 2, 7, 15, 16, 17, 23, 24, 22, 6, 12, 13, 14, 36};
+	private static final int[] LOOK_PLACES = {3, 4, 0, 1, 2, 6, 13, 14, 15, 21, 22, 20, 5, 10, 11, 12, 34};
 
 	@Inject
 	private Client client;
@@ -657,6 +657,7 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 			main.fishModels().remakeWaves();
 		}
 		SeaTuning.reshaped.forEach(main.fishModels()::remake);
+		main.shoalFish().retuneModels();
 		if (before.equals(SeaTuning.starts()))
 		{
 			main.shoalFish().retuneSpots();
@@ -751,9 +752,6 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		{
 			main.fishModels().remake(ItemID.RAW_SWORDFISH);
 		}
-		FishModels.BENDER_WAG = config.debugLookSharkTailWag();
-		FishModels.BENDER_TURN = config.debugLookSharkTailTurn();
-		FishModels.BENDER_LEAN = config.debugLookSharkLean();
 		main.fishModels().tuneTilt(ItemID.RAW_SWORDFISH, config.debugLookSwordfishTilt());
 		// Sailing shoal fish, remade and put back on only when changed.
 		if (main.fishModels().tuneShoal(FishModels.SHOAL_KRILL, config.debugLookShoalKrillPreTurn(), config.debugLookShoalKrillRoll(), config.debugLookShoalKrillTilt(), config.debugLookShoalKrillTurn(), config.debugLookShoalKrillSize(), config.debugLookShoalKrillLightest(), config.debugLookShoalKrillThickness()))

@@ -190,8 +190,6 @@ class ShoalFish
 	// Sea spot hunters' rings: each fish's up to RING_SPREAD in or out, pulled back from RING_FREE times as far out.
 	private static final double RING_SPREAD = 0.1;
 	private static final double RING_FREE = 1.15;
-	// Leaning in steps of at least this many degrees, for kinds tipped in finer steps (a sea spot kind's own).
-	private static final double LEAN_STEP = 10;
 	// How fast a sea spot fish kept at the surface goes under and back (share per client tick).
 	private static final double DIVE_EASE = 0.02;
 
@@ -289,7 +287,7 @@ class ShoalFish
 		private double headCos;
 		private double headSin;
 		// Body length and height (local units), lean and curve now (degrees) and the model's leaning step and frame
-		// (tail step, wiggle or wave pose) shown.
+		// (tail step or wave pose) shown.
 		private double length;
 		private double height;
 		private double lean;
@@ -297,7 +295,7 @@ class ShoalFish
 		private int bank;
 		private int tail;
 		// At a sea spot, its kind's tuning, and for one kept at the surface whether it's diving and how far under (0
-		// to 1). Whether its arms wiggle (karambwan) instead of its tail bending, from when.
+		// to 1).
 		private SeaTuning.Tune tune;
 		private boolean diving;
 		private double dive;
@@ -305,12 +303,16 @@ class ShoalFish
 		// and whether it's on its kind's other path.
 		private double below;
 		private boolean alt;
-		private boolean wiggles;
-		private int wiggleStart;
 		// At a sea spot, its own share faster or slower than its kind's wag (-1 to 1, times the kind's wagspread), and
 		// how far its head is bent into its turn (degrees), eased.
 		private double wagRate;
 		private double headBend;
+		// Its body's wave poses a beat if it ripples, 0 if its tail bends, and its lean steps (degrees, at least its
+		// kind's model step), from its kind's sea tuning.
+		private int wavePoses;
+		private double leanStep;
+		// At a sea spot, the client tick its dash ends (past while not dashing).
+		private int dashUntil;
 
 		private Fish(RuneLiteObject object, ThreadLocalRandom random)
 		{
@@ -498,14 +500,8 @@ class ShoalFish
 			}
 			SeaTuning.Tune tune = SeaTuning.tune(item);
 			fish.tune = tune;
-			fish.wiggleStart = random.nextInt(50 * FishModels.WIGGLE_FRAMES);
 			fish.wag = random.nextDouble(2 * Math.PI);
 			fish.wagRate = random.nextDouble(-1, 1);
-			// A rippling kind's wave poses, made ahead.
-			for (int pose = 0; tune.wave > 0 && pose < tune.poses; pose++)
-			{
-				models.queue(item, fish.look.size, 0, 0, FishModels.WAVE_FRAME + pose, false);
-			}
 			// Anywhere within its circle (a hunter on its ring), heading round the spot its way.
 			double out = radius * (tune.ring > 0 ? tune.ring : tune.shape * Math.sqrt(random.nextDouble()));
 			double angle = random.nextDouble(2 * Math.PI);
@@ -596,6 +592,27 @@ class ShoalFish
 				}
 			}
 		}
+	}
+
+	/**
+	 * Gives every fish its kind's wave poses and lean steps again, after the sea tuning changed.
+	 */
+	void retuneModels()
+	{
+		for (Pack pack : packs.values())
+		{
+			pack.fish.forEach(ShoalFish::retuneModel);
+		}
+		for (Pack pack : spots.values())
+		{
+			pack.fish.forEach(ShoalFish::retuneModel);
+		}
+	}
+
+	private static void retuneModel(Fish fish)
+	{
+		fish.wavePoses = FishModels.wavePoses(fish.item);
+		fish.leanStep = SeaTuning.tune(fish.item).leanStep;
 	}
 
 	/**
@@ -814,16 +831,17 @@ class ShoalFish
 		fish.look = look;
 		fish.bank = 0;
 		fish.tail = 0;
-		fish.wiggles = FishModels.wiggles(item);
-		// Its wag shapes, or its arms' wiggle, made ahead.
-		int most = fish.wiggles ? 0 : tailMost(item);
+		// Its wave poses or wag shapes, made ahead.
+		fish.wavePoses = FishModels.wavePoses(item);
+		fish.leanStep = SeaTuning.tune(item).leanStep;
+		for (int pose = 0; pose < fish.wavePoses; pose++)
+		{
+			models.queue(item, look.size, 0, 0, FishModels.WAVE_FRAME + pose, false);
+		}
+		int most = fish.wavePoses > 0 ? -1 : tailMost(item);
 		for (int step = -most; step <= most; step++)
 		{
 			models.queue(item, look.size, 0, 0, step & 15, false);
-		}
-		for (int frame = 1; fish.wiggles && frame < FishModels.WIGGLE_FRAMES; frame++)
-		{
-			models.queue(item, look.size, 0, 0, frame, false);
 		}
 		int points = model.getVerticesCount();
 		fish.length = Math.max(FishModels.spread(model.getVerticesX(), points),
@@ -1067,7 +1085,7 @@ class ShoalFish
 			double pace = Math.min(1, Math.max(effort, SLOWEST) / REFERENCE_SPEED);
 			double pose = (Math.floor(fish.wag / (2 * Math.PI) * WAG_FRAMES) + 0.5) * 2 * Math.PI / WAG_FRAMES;
 			place(fish, water + pack.depth + WANDER_DEPTH * (1 + wave(fish, 1, cycle)) / 2);
-			lean(fish, fish.curve + TAIL_WAG * pace * Math.sin(pose), cycle);
+			lean(fish, fish.curve + TAIL_WAG * pace * Math.sin(pose));
 		}
 	}
 
@@ -1117,8 +1135,8 @@ class ShoalFish
 			double toX = pack.x - fish.x;
 			double toY = pack.y - fish.y;
 			double apart = Math.max(1, hypot(toX, toY));
-			// The pull back to the spot: gentle within reach of its circle and harder beyond; a hunter's only beyond its
-			// ring.
+			// The pull back to the spot: gentle within reach of its circle and harder beyond; a hunter's only beyond
+			// its ring.
 			double circle = pack.spotRadius * (ringed ? t.ring : t.shape);
 			double free = ringed ? circle * RING_FREE
 				: t.radius + Math.max(0, Math.max(circle * 1.5, circle * (1 + t.circleSpread) * 1.1) - t.radius)
@@ -1199,11 +1217,16 @@ class ShoalFish
 			fish.turning += (turned - fish.turning) * TURN_EASE;
 			double share = fish.turning / most;
 			share = Math.abs(share) < TURN_DEAD ? 0 : share - Math.signum(share) * TURN_DEAD;
-			// Speed: cruising with a swell, faster beyond its circle's reach (a hunter's ring).
+			// Speed: cruising with a swell, faster beyond its circle's reach (a hunter's ring); now and then a dash.
+			if (t.dashEvery > 0 && cycle >= fish.dashUntil && random.nextDouble() * t.dashEvery * 50 < 1)
+			{
+				fish.dashUntil = cycle + (int) (t.dashFor * 50 * random.nextDouble(0.5, 1.5));
+			}
 			double swell = t.swell * wave(fish, 0, cycle);
-			double want = t.speed * fish.speed * (1 + swell) + Math.max(0, apart - (ringed ? free : t.radius)) * CATCH_UP;
-			want = Math.max(t.slowest, Math.min(TOP * t.speed, want));
-			fish.swim += (want - fish.swim) * SPEED_EASE;
+			double want = cycle < fish.dashUntil ? t.dash * t.speed * fish.speed
+				: t.speed * fish.speed * (1 + swell) + Math.max(0, apart - (ringed ? free : t.radius)) * CATCH_UP;
+			want = Math.max(t.slowest, Math.min(Math.max(TOP, t.dash) * t.speed, want));
+			fish.swim += (want - fish.swim) * (want < fish.swim && t.slowEase > 0 ? t.slowEase : SPEED_EASE);
 			fish.x += fish.swim * Math.cos(fish.facing);
 			fish.y += fish.swim * Math.sin(fish.facing);
 			// Leaning and bending into the turn; the tail wags at its speed in stepped poses.
@@ -1235,10 +1258,11 @@ class ShoalFish
 				fish.diving = !fish.diving;
 			}
 			fish.dive += ((fish.diving ? 1 : 0) - fish.dive) * DIVE_EASE;
-			double z = !seeThrough ? fish.look.sink : t.surface ? fish.look.sink + (under - fish.look.sink) * fish.dive : under;
+			double z = !seeThrough ? fish.look.sink
+				: t.surface ? fish.look.sink + (under - fish.look.sink) * fish.dive : under;
 			fish.below = z;
 			fish.object.setZ((int) Math.round(water + z));
-			lean(fish, fish.curve + t.wag * pace * Math.sin(pose), cycle);
+			lean(fish, fish.curve + t.wag * pace * Math.sin(pose));
 		}
 	}
 
@@ -1260,9 +1284,10 @@ class ShoalFish
 	 */
 	private static void pickShape(Pack pack, ThreadLocalRandom random, boolean change)
 	{
-		// Changing mid stop, a different shape where the shares allow.
+		// Changing mid stop, a different shape where the shares allow; shoals with marlin always circle.
 		int was = pack.shape;
-		for (int tries = 0; tries < (change ? 8 : 1); tries++)
+		boolean marlin = pack.fish.stream().anyMatch(fish -> fish.item == ItemID.RAW_MARLIN);
+		for (int tries = 0; tries < (marlin ? 0 : change ? 8 : 1); tries++)
 		{
 			double roll = random.nextDouble();
 			pack.shape = roll < FIGURE_EIGHT_SHARE ? FIGURE_EIGHT
@@ -1272,6 +1297,7 @@ class ShoalFish
 				break;
 			}
 		}
+		pack.shape = marlin ? CIRCLE : pack.shape;
 		double turn = random.nextDouble(2 * Math.PI);
 		pack.shapeCos = Math.cos(turn);
 		pack.shapeSin = Math.sin(turn);
@@ -1619,25 +1645,20 @@ class ShoalFish
 	}
 
 	/**
-	 * Shows the model nearest its lean and a tail bend (degrees), or its arms' wiggle now, once made; queues it
-	 * meanwhile.
+	 * Shows the model nearest its lean and a tail bend (degrees), once made; queues it meanwhile.
 	 */
-	private void lean(Fish fish, double tailBend, int cycle)
+	private void lean(Fish fish, double tailBend)
 	{
-		// Banked in whole steps of the kind's, at least LEAN_STEP degrees each.
+		// Banked in whole steps of the kind's, at least its lean step each.
 		double step = FishModels.pitchStep(fish.item);
-		int every = Math.max(1, (int) Math.round((fish.tune != null ? fish.tune.leanStep : LEAN_STEP) / step));
+		int every = Math.max(1, (int) Math.round(fish.leanStep / step));
 		int bank = FishModels.leans(fish.item) ? (int) Math.round(fish.lean / (step * every)) * every : 0;
 		int most = tailMost(fish.item);
-		// The model's frame: its arms' wiggle, its body's wave pose (a sea spot kind's), or its tail's step.
+		// The model's frame: its body's wave pose, or its tail's step.
 		int frame;
-		if (fish.wiggles)
+		if (fish.wavePoses > 0)
 		{
-			frame = (int) ((long) (cycle + fish.wiggleStart) * fish.look.wiggleRate / 50 % FishModels.WIGGLE_FRAMES);
-		}
-		else if (fish.tune != null && fish.tune.wave > 0)
-		{
-			frame = FishModels.WAVE_FRAME + (int) (fish.wag / (2 * Math.PI) * fish.tune.poses) % fish.tune.poses;
+			frame = FishModels.WAVE_FRAME + (int) (fish.wag / (2 * Math.PI) * fish.wavePoses) % fish.wavePoses;
 		}
 		else
 		{

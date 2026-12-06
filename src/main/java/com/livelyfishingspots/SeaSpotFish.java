@@ -35,13 +35,6 @@ final class SeaSpotFish
 		NpcID.FISHING_BOAT_KARAMBWANFISH, new int[]{ItemID.TBWT_RAW_KARAMBWAN},
 		NpcID.FISHING_BOAT_PISCARILIUSFISH, new int[]{ItemID.RAW_ANGLERFISH},
 		NpcID.FISHING_BOAT_MONKFISH, new int[]{ItemID.RAW_MONKFISH});
-	// Relative odds of each fish, for spots not split evenly.
-	private static final Map<Integer, int[]> SPOT_FISH_ODDS = Map.of(
-		NpcID.FISHING_BOAT_SALTFISH, new int[]{8, 8, 42, 42},
-		NpcID.FISHING_BOAT_RAREFISH, new int[]{30, 85, 85});
-	// Fewest of each fish a spot always has.
-	private static final Map<Integer, int[]> SPOT_FISH_LEAST = Map.of(
-		NpcID.FISHING_BOAT_RAREFISH, new int[]{5, 5, 5});
 
 	// Reference lane spacing, local units: gaps and room scale with a spot's spacing against it. SCALE
 	// scales speeds and gaps from the size they were tuned at.
@@ -52,8 +45,8 @@ final class SeaSpotFish
 	private static final double LANE_STRAY = 4 * SCALE;
 
 	/**
-	 * A spot's shoal size: lanes, fish, lane spacing, outer radius (local units), and for kept-out kinds
-	 * the outer ring's gap and spacing. Gaps and room scale with spacing against LANE_SPACING.
+	 * A spot's shoal size: lanes, fish, lane spacing and outer radius (local units). Gaps and room scale with spacing
+	 * against LANE_SPACING.
 	 */
 	private static final class Crowd
 	{
@@ -61,8 +54,6 @@ final class SeaSpotFish
 		private final int count;
 		private final double spacing;
 		private final double radius;
-		private final double outerGap;
-		private final double outerSpacing;
 
 		private Crowd(int[] values)
 		{
@@ -70,19 +61,17 @@ final class SeaSpotFish
 			count = values[1];
 			spacing = values[2];
 			radius = values[3];
-			outerGap = values[4];
-			outerSpacing = values[5];
 		}
 	}
 
-	// Each spot's crowd, by NPC id: lanes, count, spacing, radius, outerGap, outerSpacing.
+	// Each spot's crowd, by NPC id: lanes, count, spacing, radius.
 	private static final Map<Integer, Crowd> CROWDS = Map.of(
-		NpcID.FISHING_BOAT_SALTFISH, new Crowd(new int[]{10, 25, 45, 270, 64, 64}),
-		NpcID.FISHING_BOAT_MEMBERFISH, new Crowd(new int[]{7, 27, 39, 270, -76, 87}),
-		NpcID.FISHING_BOAT_PISCARILIUSFISH, new Crowd(new int[]{6, 13, 44, 275, 64, 64}),
-		NpcID.FISHING_BOAT_MONKFISH, new Crowd(new int[]{5, 14, 57, 308, 64, 64}),
-		NpcID.FISHING_BOAT_RAREFISH, new Crowd(new int[]{7, 23, 38, 294, 64, 64}),
-		NpcID.FISHING_BOAT_KARAMBWANFISH, new Crowd(new int[]{5, 12, 46, 287, 64, 64}));
+		NpcID.FISHING_BOAT_SALTFISH, new Crowd(new int[]{10, 25, 45, 270}),
+		NpcID.FISHING_BOAT_MEMBERFISH, new Crowd(new int[]{7, 27, 39, 270}),
+		NpcID.FISHING_BOAT_PISCARILIUSFISH, new Crowd(new int[]{6, 13, 44, 275}),
+		NpcID.FISHING_BOAT_MONKFISH, new Crowd(new int[]{5, 14, 57, 308}),
+		NpcID.FISHING_BOAT_RAREFISH, new Crowd(new int[]{7, 23, 38, 294}),
+		NpcID.FISHING_BOAT_KARAMBWANFISH, new Crowd(new int[]{5, 12, 46, 287}));
 	// Sway in and out of the lane, local units, from two swings with random periods (client ticks).
 	private static final double SWAY = 10 * SCALE;
 	private static final int MIN_SWAY_CYCLES = 120;
@@ -128,15 +117,9 @@ final class SeaSpotFish
 	// wag.
 	private static final int WAG = 20;
 	private static final double WAG_DISTANCE = 100 * SCALE;
-	// Sharks and swordfish bend their tails into the ring, FishModels.BENDER_TURN at this turn rate (radians per
-	// client tick), eased at TAIL_EASE a client tick.
-	private static final double SHARPEST_TURN = 0.056;
-	private static final double TAIL_EASE = 0.08;
 	// Most tip in degrees, in a dip and in a bob.
 	private static final double DIP_PITCH = 20;
 	private static final double BOB_PITCH = 8;
-	// Percent smaller per size step, within a kind's size spread.
-	private static final int SIZE_STEP = 4;
 	// Decisions per second (speed, room, lane changes, dips); fish still move every tick.
 	private static final double DECISIONS_PER_SECOND = 20;
 	// Flocking spots' models for some kinds: the shore's single shrimps and anchovies.
@@ -145,36 +128,14 @@ final class SeaSpotFish
 	// Kinds that swim under the water, invisible unless it's see-through.
 	private static final Set<Integer> UNDER_WATER = Set.of(ItemID.RAW_LOBSTER, ItemID.RAW_SHRIMP,
 		ItemID.RAW_ANCHOVIES);
-	// Kinds kept out of the innermost lanes, and how many lanes.
-	private static final Map<Integer, Integer> KEPT_FROM_MIDDLE = Map.of(ItemID.RAW_SWORDFISH, 2,
-		ItemID.RAW_BASS, 1, ItemID.RAW_COD, 1);
-	// Kinds that give more room: most per lane, and lengths kept instead of FOLLOW_LENGTHS.
-	private static final Map<Integer, Integer> MOST_IN_LANE = Map.of(ItemID.RAW_SWORDFISH, 2);
-	private static final Map<Integer, Double> GAP_LENGTHS = Map.of(ItemID.RAW_SWORDFISH, 2.5, ItemID.RAW_SHARK, 4.0);
-	// Kinds in their own layer, like lobsters below the rest.
-	private static final Map<Integer, Integer> LAYERS = Map.of(ItemID.RAW_LOBSTER, 1);
-	// Kinds everyone makes room for; they make room only within their own layer.
-	private static final Set<Integer> GIVEN_ROOM = Set.of(ItemID.RAW_SHARK);
-	// Room given to those, and from how far, in local units at LANE_SPACING.
-	private static final double SHARK_ROOM = 50;
-	private static final double SHARK_ROOM_RANGE = 160;
-	// Most room easing speed, local units a second: from other fish, and (slower) from given-room kinds.
+	// Most room easing speed, local units a second.
 	private static final double MOST_ROOM_SPEED = 300;
-	private static final double SHARK_ROOM_SPEED = 60;
 	// Kinds with a depth range that keep at least this many fish at their shallowest.
 	private static final Map<Integer, Integer> SHALLOW_LEAST = Map.of(
 		ItemID.TBWT_RAW_KARAMBWAN, 4, ItemID.RAW_MONKFISH, 7, ItemID.RAW_ANGLERFISH, 7);
 	// Least extra depth for those not at their shallowest, local units.
 	private static final Map<Integer, Integer> LEAST_DEEPER = Map.of(
 		ItemID.TBWT_RAW_KARAMBWAN, 50, ItemID.RAW_MONKFISH, 50, ItemID.RAW_ANGLERFISH, 50);
-	// Size variation per fish; off to keep the model count down.
-	private static final boolean SIZE_VARIATION = false;
-
-	// Kinds kept apart in an outer ring, never changing lanes: how many per ring lane, innermost first.
-	private static final Map<Integer, int[]> KEPT_OUT = Map.of(
-		ItemID.RAW_SHARK, new int[]{1, 2});
-	// Most kept-out fish any spot has.
-	private static final int MOST_KEPT_OUT = KEPT_OUT.values().stream().flatMapToInt(Arrays::stream).sum();
 
 	private final Client client;
 	private final FishModels models;
@@ -208,17 +169,14 @@ final class SeaSpotFish
 		private int y;
 		private int z;
 		private final double[] lanes;
-		// Main lanes; the rest are the outer ring's.
-		private final int mainLanes;
 		private final double outer;
 		private final double inner;
 		private final double gaps;
 		private final List<Swimmer> fish = new ArrayList<>();
 		// Reused each tick: decided speeds.
 		private final double[] speeds;
-		// Reused each tick: room wanted, and the part of it for given-room kinds.
+		// Reused each tick: room wanted.
 		private final double[] room;
-		private final double[] sharkRoom;
 		// Reused each tick: speeds before following, and positions.
 		private final double[] own;
 		private final double[] placeX;
@@ -228,22 +186,20 @@ final class SeaSpotFish
 		private int decidedAt;
 		private double decideDue;
 
-		private School(WorldPoint spot, int x, int y, int z, Crowd crowd, int ringLanes, int cycle)
+		private School(WorldPoint spot, int x, int y, int z, Crowd crowd, int cycle)
 		{
 			this.spot = spot;
 			this.x = x;
 			this.y = y;
 			this.z = z;
-			mainLanes = crowd.lanes;
-			lanes = new double[crowd.lanes + ringLanes];
+			lanes = new double[crowd.lanes];
 			// Lanes that don't fit are squeezed in, keeping the innermost clear of the middle.
 			outer = crowd.radius;
 			double spacing = Math.min(crowd.spacing, (outer - LANE_SPACING / 2) / (crowd.lanes - 1));
 			inner = outer - spacing * (crowd.lanes - 1);
 			gaps = spacing / LANE_SPACING;
-			speeds = new double[crowd.count + MOST_KEPT_OUT];
-			room = new double[crowd.count + MOST_KEPT_OUT];
-			sharkRoom = new double[room.length];
+			speeds = new double[crowd.count];
+			room = new double[crowd.count];
 			own = new double[room.length];
 			placeX = new double[room.length];
 			placeY = new double[room.length];
@@ -253,7 +209,7 @@ final class SeaSpotFish
 
 		private double spacing()
 		{
-			return (outer - inner) / (mainLanes - 1);
+			return (outer - inner) / (lanes.length - 1);
 		}
 	}
 
@@ -261,12 +217,8 @@ final class SeaSpotFish
 	{
 		private final RuneLiteObject fish;
 		private final int item;
-		// Cached per kind: look, layer and gap lengths.
+		// Its kind's look.
 		private Look look;
-		private int layer;
-		// Whether others make room for it (GIVEN_ROOM).
-		private boolean givenRoom;
-		private double gapLengths;
 		// Last sway, local units.
 		private double swayed;
 		// Size in percent; tip in PITCH_STEPs, nose up positive.
@@ -275,12 +227,9 @@ final class SeaSpotFish
 		// Wiggle frame shown and start offset, client ticks.
 		private int frame;
 		private int wiggleStart;
-		// Whether its arms wiggle; whether its tail bends (sharks, swordfish, and kinds tuned to) and how far into its
-		// turn (degrees); whether it bends and leans by its kind's sea tuning.
+		// Whether its arms wiggle, and whether it wags its tail and leans by its kind's sea tuning.
 		private boolean wiggles;
-		private boolean bends;
 		private boolean tuned;
-		private double curve;
 		// Its lean into the ring (degrees, right side down) and the bank step shown.
 		private double lean;
 		private int bank;
@@ -308,13 +257,10 @@ final class SeaSpotFish
 		private double movedFrom;
 		private int movingSince = -1;
 		private double wag;
-		// Spin start, 2048ths of a turn.
-		private final int spinPhase;
 		private int thinkAt;
 		private int leaveBy = -1;
-		// Room eased so far (out positive), and the part from given-room kinds.
+		// Room eased so far (out positive).
 		private double eased;
-		private double sharkEased;
 		// Room easing speed, local units per client tick.
 		private double roomSpeed;
 		// Current speed, local units per client tick, or -1 before its first move.
@@ -344,7 +290,6 @@ final class SeaSpotFish
 			swayB = random.nextInt(MIN_SWAY_CYCLES, MAX_SWAY_CYCLES + 1);
 			swayBPhase = random.nextInt(swayB);
 			wag = random.nextDouble(2 * Math.PI);
-			spinPhase = random.nextInt(2048);
 			thinkAt = cycle + random.nextInt(MIN_THINK_CYCLES, MAX_THINK_CYCLES + 1);
 		}
 	}
@@ -378,28 +323,17 @@ final class SeaSpotFish
 			addFlock(spot, kinds, crowd.radius);
 			return;
 		}
-		int[] odds = SPOT_FISH_ODDS.get(spot.getId());
-		int[] least = SPOT_FISH_LEAST.get(spot.getId());
 		ThreadLocalRandom random = ThreadLocalRandom.current();
 		int cycle = client.getGameCycle();
 		int plane = spot.getWorldLocation().getPlane();
-		// Ring lanes for kept-out kinds, if any.
-		int ringLanes = Arrays.stream(kinds).filter(KEPT_OUT::containsKey).map(item -> KEPT_OUT.get(item).length)
-			.max().orElse(0);
 		School school = new School(spot.getWorldLocation(), at.getX(), at.getY(),
-			Perspective.getTileHeight(client, at, plane), crowd, ringLanes, cycle);
-		int lanes = school.mainLanes;
+			Perspective.getTileHeight(client, at, plane), crowd, cycle);
+		int lanes = school.lanes.length;
 		// Lane radii, then fish per lane: one each first, the rest weighted by room left.
-		int[] chosen = chooseFish(kinds, odds, least, crowd.count, random);
 		int[] counts = new int[lanes];
 		for (int lane = 0; lane < lanes; lane++)
 		{
 			school.lanes[lane] = school.inner + school.spacing() * lane + random.nextDouble(-LANE_STRAY, LANE_STRAY);
-		}
-		// Outer ring lanes.
-		for (int lane = lanes; lane < school.lanes.length; lane++)
-		{
-			school.lanes[lane] = school.outer + crowd.outerGap + crowd.outerSpacing * (lane - lanes);
 		}
 		for (int left = crowd.count; left > 0; left--)
 		{
@@ -430,8 +364,7 @@ final class SeaSpotFish
 				}
 			}
 		}
-		// Outermost first, so kinds kept from the middle still find room.
-		for (int lane = lanes - 1; lane >= 0; lane--)
+		for (int lane = 0; lane < lanes; lane++)
 		{
 			double turned = random.nextDouble(2 * Math.PI);
 			// Evenly round the lane.
@@ -440,32 +373,9 @@ final class SeaSpotFish
 			{
 				double angle = turned + place * 2 * Math.PI / count
 					+ random.nextDouble(-START_STRAY, START_STRAY);
-				int item = pickInner(kinds, chosen, lane, school, random);
-				if (!addFish(school, item, lane, angle, at, plane, cycle, random))
+				if (!addFish(school, kinds[random.nextInt(kinds.length)], lane, angle, at, plane, cycle, random))
 				{
 					return;
-				}
-			}
-		}
-		// Kept-out kinds in the ring, each ring lane offset by half a gap.
-		for (int item : kinds)
-		{
-			int[] perLane = KEPT_OUT.get(item);
-			if (perLane == null)
-			{
-				continue;
-			}
-			double turned = random.nextDouble(2 * Math.PI);
-			for (int ring = 0; ring < perLane.length; ring++)
-			{
-				for (int place = 0; place < perLane[ring]; place++)
-				{
-					double angle = turned + (place + ring / 2.0) * 2 * Math.PI / perLane[ring]
-						+ random.nextDouble(-START_STRAY, START_STRAY);
-					if (!addFish(school, item, lanes + ring, angle, at, plane, cycle, random))
-					{
-						return;
-					}
 				}
 			}
 		}
@@ -534,124 +444,17 @@ final class SeaSpotFish
 	}
 
 	/**
-	 * How many of each kind a spot's main lanes get: the minimums first, then by odds.
-	 */
-	private static int[] chooseFish(int[] kinds, int[] odds, int[] least, int count, ThreadLocalRandom random)
-	{
-		int[] chosen = new int[kinds.length];
-		int left = count;
-		for (int k = 0; least != null && k < kinds.length && k < least.length; k++)
-		{
-			if (!KEPT_OUT.containsKey(kinds[k]))
-			{
-				chosen[k] = Math.min(least[k], Math.max(0, left));
-				left -= chosen[k];
-			}
-		}
-		boolean any = Arrays.stream(kinds).anyMatch(kind -> !KEPT_OUT.containsKey(kind));
-		for (; left > 0 && any; left--)
-		{
-			int k;
-			do
-			{
-				k = pick(odds, kinds.length, random);
-			}
-			while (KEPT_OUT.containsKey(kinds[k]));
-			chosen[k]++;
-		}
-		return chosen;
-	}
-
-	/**
-	 * Takes one of the chosen fish allowed in a lane; failing that, any kind allowed there.
-	 */
-	private static int pickInner(int[] kinds, int[] chosen, int lane, School school, ThreadLocalRandom random)
-	{
-		int total = 0;
-		for (int k = 0; k < kinds.length; k++)
-		{
-			total += mayJoin(kinds[k], lane, school) ? chosen[k] : 0;
-		}
-		if (total > 0)
-		{
-			int roll = random.nextInt(total);
-			for (int k = 0; k < kinds.length; k++)
-			{
-				roll -= mayJoin(kinds[k], lane, school) ? chosen[k] : 0;
-				if (roll < 0)
-				{
-					chosen[k]--;
-					return kinds[k];
-				}
-			}
-		}
-		for (int item : kinds)
-		{
-			if (mayJoin(item, lane, school))
-			{
-				return item;
-			}
-		}
-		return kinds[0];
-	}
-
-	/**
-	 * Whether a kind may be placed in a main lane during layout.
-	 */
-	private static boolean mayJoin(int item, int lane, School school)
-	{
-		return !KEPT_OUT.containsKey(item) && lane >= KEPT_FROM_MIDDLE.getOrDefault(item, 0)
-			&& inLane(school, item, lane) < MOST_IN_LANE.getOrDefault(item, Integer.MAX_VALUE);
-	}
-
-	/**
-	 * Whether a fish may move into a lane.
-	 */
-	private static boolean allowed(int item, int lane, School school)
-	{
-		return lane < school.mainLanes && lane >= KEPT_FROM_MIDDLE.getOrDefault(item, 0);
-	}
-
-	/**
-	 * Picks a fish index by odds, or evenly.
-	 */
-	private static int pick(int[] odds, int count, ThreadLocalRandom random)
-	{
-		if (odds == null)
-		{
-			return random.nextInt(count);
-		}
-		int roll = random.nextInt(Arrays.stream(odds).sum());
-		for (int i = 0; i < odds.length; i++)
-		{
-			roll -= odds[i];
-			if (roll < 0)
-			{
-				return i;
-			}
-		}
-		return odds.length - 1;
-	}
-
-	/**
 	 * Adds a fish to a shoal. Returns false if its model couldn't be made.
 	 */
 	private boolean addFish(School school, int item, int lane, double angle, LocalPoint at, int plane, int cycle,
 		ThreadLocalRandom random)
 	{
-		// Size steps only with SIZE_VARIATION.
-		int size = !SIZE_VARIATION ? FishModels.look(item).size
-			: FishModels.look(item).size * (100 - SIZE_STEP * random.nextInt(FishModels.look(item).sizeSpread / SIZE_STEP + 1)) / 100;
+		int size = FishModels.look(item).size;
 		Model model = models.model(item, size, 0, 0);
 		if (model == null)
 		{
 			school.fish.forEach(swimmer -> swimmer.fish.setActive(false));
 			return false;
-		}
-		// Without see-through water, skip under-water kinds.
-		if (!seeThrough && UNDER_WATER.contains(item))
-		{
-			return true;
 		}
 		int deeper = deeper(item, random);
 		RuneLiteObject fish = client.createRuneLiteObject();
@@ -659,14 +462,10 @@ final class SeaSpotFish
 		fish.setLocation(at, plane);
 		Swimmer swimmer = new Swimmer(fish, item, size, lane, angle, school.lanes[lane], cycle, random);
 		swimmer.look = FishModels.look(item);
-		swimmer.layer = layer(item);
-		swimmer.givenRoom = GIVEN_ROOM.contains(item);
-		swimmer.gapLengths = GAP_LENGTHS.getOrDefault(item, FOLLOW_LENGTHS);
 		swimmer.swayed = sway(swimmer, cycle);
 		swimmer.wiggleStart = random.nextInt(50 * FishModels.WIGGLE_FRAMES);
 		swimmer.wiggles = FishModels.wiggles(item);
-		swimmer.tuned = SeaTuning.tune(FLOCK_ITEMS.getOrDefault(item, item)).laneBend;
-		swimmer.bends = FishModels.TAIL_BENDERS.contains(item) || swimmer.tuned;
+		swimmer.tuned = SeaTuning.tune(item).laneBend;
 		swimmer.deeper = deeper;
 		int points = model.getVerticesCount();
 		swimmer.length = Math.max(FishModels.spread(model.getVerticesX(), points), FishModels.spread(model.getVerticesZ(), points));
@@ -699,10 +498,10 @@ final class SeaSpotFish
 			Look look = swimmer.look;
 			double most = look.tip / 100.0 * ((look.rise > 0 ? BOB_PITCH : 0) + (look.dipDepth > 0 ? DIP_PITCH : 0));
 			int steps = (int) Math.ceil(most / FishModels.pitchStep(swimmer.item));
-			// Tail benders are never tipped: their tail poses instead.
-			if (swimmer.bends)
+			// Tuned kinds are never tipped: their tail poses instead.
+			if (swimmer.tuned)
 			{
-				for (int tail = -FishModels.BENDER_MOST; tail <= FishModels.BENDER_MOST; tail++)
+				for (int tail = -FishModels.TAIL_MOST; tail <= FishModels.TAIL_MOST; tail++)
 				{
 					models.queue(swimmer.item, swimmer.size, 0, tail & 15, false);
 				}
@@ -785,22 +584,16 @@ final class SeaSpotFish
 			{
 				Swimmer swimmer = school.fish.get(i);
 				double was = swimmer.radius + swimmer.swayed + swimmer.eased;
-				double share = Math.min(1, swimmer.look.roomEase / 100.0 * ticks);
-				double fishEased = swimmer.eased - swimmer.sharkEased;
 				// Critically damped spring, capped at the most room speed.
 				double spring = swimmer.look.roomEase / 100.0 * ROOM_SPRING;
 				double most = MOST_ROOM_SPEED / 50;
 				for (int t = 0; t < ticks; t++)
 				{
-					swimmer.roomSpeed += spring * spring * (school.room[i] - fishEased)
+					swimmer.roomSpeed += spring * spring * (school.room[i] - swimmer.eased)
 						- 2 * spring * swimmer.roomSpeed;
 					swimmer.roomSpeed = Math.max(-most, Math.min(most, swimmer.roomSpeed));
-					fishEased += swimmer.roomSpeed;
+					swimmer.eased += swimmer.roomSpeed;
 				}
-				double mostShark = SHARK_ROOM_SPEED / 50 * ticks;
-				swimmer.sharkEased += Math.max(-mostShark,
-					Math.min(mostShark, (school.sharkRoom[i] - swimmer.sharkEased) * share));
-				swimmer.eased = fishEased + swimmer.sharkEased;
 				if (swimmer.movingSince >= 0)
 				{
 					double through = Math.min(1, (cycle - swimmer.movingSince) / (double) MERGE_CYCLES);
@@ -827,7 +620,7 @@ final class SeaSpotFish
 			}
 			for (Swimmer swimmer : school.fish)
 			{
-				think(school, swimmer, cycle, random, SHARK_ROOM_RANGE * school.gaps);
+				think(school, swimmer, cycle, random);
 				// 50 client ticks a second. Fish below their kind's depth never dip.
 				Look look = swimmer.look;
 				if (swimmer.dippingSince >= 0 ? cycle - swimmer.dippingSince >= Math.max(1, look.dipMillis / 20)
@@ -847,7 +640,7 @@ final class SeaSpotFish
 		double out = (swimmer.radius - inner) / (school.outer - inner);
 		double surging = Math.sin(2 * Math.PI * ((cycle + swimmer.surgePhase) % swimmer.surge) / swimmer.surge);
 		// Faster outward; the innermost lane slower still.
-		double second = 1.0 / (school.mainLanes - 1);
+		double second = 1.0 / (school.lanes.length - 1);
 		double lane = out >= second
 			? INNER_SPEED + (OUTER_SPEED - INNER_SPEED) * out
 			: INNERMOST_SPEED + (INNER_SPEED + (OUTER_SPEED - INNER_SPEED) * second - INNERMOST_SPEED) * out / second;
@@ -872,7 +665,7 @@ final class SeaSpotFish
 			for (int j = 0; j < count; j++)
 			{
 				Swimmer other = school.fish.get(j);
-				if (j != i && other.lane == swimmer.lane && other.layer == swimmer.layer)
+				if (j != i && other.lane == swimmer.lane)
 				{
 					double turn = other.angle - swimmer.angle;
 					turn = turn < 0 ? turn + 2 * Math.PI : turn;
@@ -888,8 +681,7 @@ final class SeaSpotFish
 				continue;
 			}
 			Swimmer leader = school.fish.get(nearest);
-			double keep = Math.max(KEEP_GAP * school.gaps,
-				lengths(swimmer, leader) * (swimmer.length + leader.length) / 2);
+			double keep = Math.max(KEEP_GAP * school.gaps, FOLLOW_LENGTHS * (swimmer.length + leader.length) / 2);
 			if (ahead < keep)
 			{
 				school.speeds[i] = Math.min(own[i], own[nearest] * ahead / keep);
@@ -900,9 +692,9 @@ final class SeaSpotFish
 	/**
 	 * Moves a fish to a neighbouring lane when due and clear; one already there then looks to leave.
 	 */
-	private static void think(School school, Swimmer swimmer, int cycle, ThreadLocalRandom random, double sharkRange)
+	private static void think(School school, Swimmer swimmer, int cycle, ThreadLocalRandom random)
 	{
-		if (swimmer.movingSince >= 0 || KEPT_OUT.containsKey(swimmer.item))
+		if (swimmer.movingSince >= 0)
 		{
 			return;
 		}
@@ -917,8 +709,7 @@ final class SeaSpotFish
 		for (int way : new int[]{first, -first})
 		{
 			int lane = swimmer.lane + way;
-			if (lane < 0 || lane >= school.lanes.length || !allowed(swimmer.item, lane, school)
-				|| !clear(school, swimmer, lane, sharkRange))
+			if (lane < 0 || lane >= school.lanes.length || !clear(school, swimmer, lane))
 			{
 				continue;
 			}
@@ -939,69 +730,28 @@ final class SeaSpotFish
 	}
 
 	/**
-	 * Whether a fish can join a lane where it is: room, clear gaps, and no given-room kind nearby.
+	 * Whether a fish can join a lane where it is: room and clear gaps.
 	 */
-	private static boolean clear(School school, Swimmer swimmer, int lane, double sharkRange)
+	private static boolean clear(School school, Swimmer swimmer, int lane)
 	{
 		int in = 0;
-		double out = swimmer.radius + swimmer.eased;
 		for (Swimmer other : school.fish)
 		{
-			// Not near a given-room kind, which would hold it off then shove it over.
-			if (other.givenRoom)
-			{
-				double otherOut = other.radius + other.eased;
-				if (Math.hypot(out * Math.sin(swimmer.angle) - otherOut * Math.sin(other.angle),
-					out * Math.cos(swimmer.angle) - otherOut * Math.cos(other.angle)) < sharkRange)
-				{
-					return false;
-				}
-			}
 			boolean there = other.lane == lane;
 			boolean leaving = other.movingSince >= 0 && other.movedFrom == school.lanes[lane];
-			if (other == swimmer || !there && !leaving || other.layer != swimmer.layer)
+			if (other == swimmer || !there && !leaving)
 			{
 				continue;
 			}
 			in += there ? 1 : 0;
 			double turn = Math.abs(Math.IEEEremainder(other.angle - swimmer.angle, 2 * Math.PI));
 			if (turn * school.lanes[lane] < Math.max(MERGE_GAP * school.gaps,
-				lengths(swimmer, other) * (swimmer.length + other.length) / 2))
+				FOLLOW_LENGTHS * (swimmer.length + other.length) / 2))
 			{
 				return false;
 			}
 		}
-		return in < room(school, lane)
-			&& inLane(school, swimmer.item, lane) < MOST_IN_LANE.getOrDefault(swimmer.item, Integer.MAX_VALUE);
-	}
-
-	/**
-	 * A kind's layer; layers ignore each other. Kept-out kinds are -1, LAYERS as listed, the rest 0.
-	 */
-	private static int layer(int item)
-	{
-		return LAYERS.getOrDefault(item, KEPT_OUT.containsKey(item) ? -1 : 0);
-	}
-
-	/**
-	 * Fish of a kind in, or moving to, a lane.
-	 */
-	private static int inLane(School school, int item, int lane)
-	{
-		int in = 0;
-		for (Swimmer swimmer : school.fish)
-		{
-			in += swimmer.item == item && swimmer.lane == lane ? 1 : 0;
-		}
-		return in;
-	}
-
-	/**
-	 * Lengths two fish keep apart: the larger of their kinds' gaps.
-	 */
-	private static double lengths(Swimmer one, Swimmer other)
-	{
-		return Math.max(one.gapLengths, other.gapLengths);
+		return in < room(school, lane);
 	}
 
 	/**
@@ -1034,43 +784,23 @@ final class SeaSpotFish
 			double room = look.room * school.gaps;
 			double out = swimmer.radius + swimmer.eased;
 			double want = 0;
-			double wantShark = 0;
-			double mostShark = 0;
 			for (int j = 0; j < count; j++)
 			{
-				Swimmer other = school.fish.get(j);
-				// Different layers ignore each other, except given-room kinds.
-				if (j == i || other.layer != swimmer.layer && !(other.givenRoom && !swimmer.givenRoom))
-				{
-					continue;
-				}
-				// Given-room kinds get more room from further off. Squared distances first.
-				boolean givingWay = other.givenRoom && !swimmer.givenRoom;
-				double range = givingWay ? SHARK_ROOM_RANGE * school.gaps : roomRange;
+				// Squared distances first.
 				double dx = school.placeX[i] - school.placeX[j];
 				double dy = school.placeY[i] - school.placeY[j];
 				double apartSquared = dx * dx + dy * dy;
-				if (apartSquared >= range * range)
+				if (j == i || apartSquared >= roomRange * roomRange)
 				{
 					continue;
 				}
-				double apart = Math.sqrt(apartSquared);
+				Swimmer other = school.fish.get(j);
 				double otherOut = other.radius + other.eased;
-				double give = givingWay ? SHARK_ROOM * school.gaps : room;
 				// Out if further out; level fish part by order.
 				double way = Math.abs(out - otherOut) > 1 ? Math.signum(out - otherOut) : i < j ? -1 : 1;
-				if (givingWay)
-				{
-					wantShark += way * give * (1 - apart / range);
-					mostShark = give;
-				}
-				else
-				{
-					want += way * give * (1 - apart / range);
-				}
+				want += way * room * (1 - Math.sqrt(apartSquared) / roomRange);
 			}
 			school.room[i] = Math.max(-room, Math.min(room, want));
-			school.sharkRoom[i] = Math.max(-mostShark, Math.min(mostShark, wantShark));
 		}
 	}
 
@@ -1101,12 +831,10 @@ final class SeaSpotFish
 		int heading = (int) Math.round((swimmer.angle - drift) * 2048 / (2 * Math.PI)) + 1536 & 2047;
 		// Slower fish wag less.
 		double pace = Math.min(1, speed / REFERENCE_SPEED);
-		// Sharks and swordfish wag their tails instead (below).
-		int swung = swimmer.bends ? heading
+		// Tuned kinds wag their tails instead (below).
+		int swung = swimmer.tuned ? heading
 			: heading + (int) Math.round(WAG * look.wag / 100.0 * pace * pace * Math.sin(swimmer.wag)) & 2047;
-		// Spin at the kind's rate, if any.
-		int spun = look.spin == 0 ? 0 : swimmer.spinPhase - (int) ((long) look.spin * 2048 / 360 * cycle / 50);
-		swimmer.fish.setOrientation(swung + look.turn * 2048 / 360 + spun & 2047);
+		swimmer.fish.setOrientation(swung + look.turn * 2048 / 360 & 2047);
 		// Wag about a point ahead of its middle, so the tail sweeps.
 		swimmer.fish.setX(school.x + (int) Math.round(out * sine)
 			+ (look.pivot * (Perspective.SINE[swung] - Perspective.SINE[heading]) >> 16));
@@ -1121,36 +849,24 @@ final class SeaSpotFish
 			: Math.PI * (cycle - swimmer.dippingSince) / Math.max(1, look.dipMillis / 20.0);
 		double dip = Math.sin(through);
 		// A kind tuned to bend its tail in lanes goes its tuning's depth lower with 117 HD.
-		int lower = swimmer.tuned && seeThrough
-			? (int) Math.round(SeaTuning.tune(FLOCK_ITEMS.getOrDefault(swimmer.item, swimmer.item)).depth) : 0;
+		SeaTuning.Tune t = swimmer.tuned ? SeaTuning.tune(swimmer.item) : null;
+		int lower = t != null && seeThrough ? (int) Math.round(t.depth) : 0;
 		swimmer.fish.setZ(school.z + look.sink + swimmer.deeper + lower - risen
 			+ (int) Math.round(look.dipDepth * dip * dip));
 		// Tip with the bob and dip; level while resting.
 		double tip = look.tip / 100.0 * ((look.rise > 0 && bobAt >= 0 ? BOB_PITCH * Perspective.SINE[bobAt] / 65536 : 0)
 			- (swimmer.dippingSince >= 0 && look.dipDepth > 0 ? DIP_PITCH * Math.sin(2 * through) : 0));
-		int pitch = swimmer.bends ? 0 : (int) Math.round(tip / FishModels.pitchStep(swimmer.item));
-		// Wiggle frames at the kind's rate; or for sharks and swordfish, their tail's pose, bent into the ring as much
-		// as its turn is of SHARPEST_TURN.
+		int pitch = swimmer.tuned ? 0 : (int) Math.round(tip / FishModels.pitchStep(swimmer.item));
+		// Wiggle frames at the kind's rate.
 		int frame = swimmer.wiggles
 			? (int) ((long) (cycle + swimmer.wiggleStart) * look.wiggleRate / 50 % FishModels.WIGGLE_FRAMES) : 0;
 		int bank = 0;
-		if (swimmer.tuned)
+		if (t != null)
 		{
 			// Its kind's sea tuning: tail wag in stepped poses and lean, in its kind's lean steps; no turn bend.
-			SeaTuning.Tune t = SeaTuning.tune(FLOCK_ITEMS.getOrDefault(swimmer.item, swimmer.item));
-			frame = t.frame(swimmer.item, swimmer.wag, pace, 0);
+			frame = t.frame(swimmer.wag, pace, 0);
 			swimmer.lean = FishModels.lean(swimmer.lean, speed, -speed / Math.max(1, out), t.lean);
 			bank = t.bank(swimmer.item, swimmer.lean);
-		}
-		else if (swimmer.bends)
-		{
-			// Round the ring its heading turns the way a right turn does elsewhere.
-			double turning = speed / Math.max(1, out);
-			double share = Math.min(1, turning / SHARPEST_TURN);
-			swimmer.curve += (FishModels.BENDER_TURN * share - swimmer.curve) * TAIL_EASE;
-			frame = FishModels.benderFrame(swimmer.item, swimmer.wag, pace, swimmer.curve);
-			swimmer.lean = FishModels.benderLean(swimmer.lean, speed, -turning);
-			bank = (int) Math.round(swimmer.lean / FishModels.pitchStep(swimmer.item));
 		}
 		if (pitch != swimmer.pitch || frame != swimmer.frame || bank != swimmer.bank)
 		{

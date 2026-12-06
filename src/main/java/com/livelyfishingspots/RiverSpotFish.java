@@ -552,16 +552,16 @@ final class RiverSpotFish
 	// Climbing, tails wag this much faster, fully by CLIMB_WAG_SLOPE degrees nose up.
 	static double CLIMB_WAG = 1.5;
 	private static final double CLIMB_WAG_SLOPE = 30;
-	// Sharks and swordfish bend their tails into turns, FishModels.BENDER_TURN at their sharpest turn and straight
-	// through the gentlest TAIL_TURN_DEAD of it, eased at TAIL_EASE a client tick.
-	private static final double TAIL_TURN_DEAD = 0.1;
-	private static final double TAIL_EASE = 0.08;
+	// Tuned kinds' heads bend and lean into turns, straight through the gentlest TURN_DEAD of their sharpest, eased at
+	// TURN_EASE a client tick.
+	private static final double TURN_DEAD = 0.1;
+	private static final double TURN_EASE = 0.08;
 	// Leaps (set from sea-tuning.txt's leap lines): leaping fish on their way jump clear now and then (every LEAP_EVERY
 	// s each on average): a run-up, time in the air up to LEAP_HEIGHT high, then carried on and eased back to speed,
 	// pointing along their way (LEAP_PITCH).
 	static double LEAP_EVERY = 20;
 	static int LEAP_RUN_TICKS = 25;
-	static int LEAP_TICKS = 35;
+	static int LEAP_TICKS = 28;
 	static int LEAP_SETTLE_TICKS = 75;
 	static int LEAP_HEIGHT = 70;
 	// Each leap that much higher or lower, at random, up to this (local units).
@@ -582,18 +582,16 @@ final class RiverSpotFish
 	static double LEAP_LANDING = 0.6;
 	static double LEAP_PITCH = 80;
 	// In the air: this share of the time falling, picking up speed as the fall's share to this power (2 as thrown).
-	static double LEAP_FALL_SHARE = 0.45;
-	static double LEAP_FALL_POWER = 1.75;
+	static double LEAP_FALL_SHARE = 0.5;
+	static double LEAP_FALL_POWER = 2;
 	// Rising, it slows to the top as the rise's share to this power (2 as thrown; lower, less time near the top).
 	static double LEAP_RISE_POWER = 2;
-	// Landed, it keeps its leaping speed for this share of the settle before easing down.
-	static double LEAP_CARRY = 0.9;
+	// Landed, it keeps its leaping speed for this share of the settle before slowing.
+	static double LEAP_CARRY = 0;
 	// Its pointing eased this much each client tick, so it turns smoothly.
 	static double LEAP_TIP_EASE = 0.25;
 	// Coming down, it points this much steeper than its way.
 	static double LEAP_DIVE_TILT = 1.3;
-	// Bobs and dips fade out climbing, gone by this slope (degrees nose up).
-	private static final double CLIMB_CALM = 10;
 
 	/**
 	 * A river or lake's water, saved from the scene once, in world cells; and a river's path, in world local units.
@@ -1264,16 +1262,13 @@ final class RiverSpotFish
 		private final boolean wiggles;
 		private double wiggle;
 		private int frame;
-		// Sharks and swordfish bend their tails (never tipped): turn rate (radians per client tick) and the tail's bend
-		// into it (degrees), both eased.
-		private final boolean bends;
+		// Its turn rate (radians per client tick), eased, and its lean into turns, degrees, right side down.
 		private double turning;
-		private double curve;
-		// And its lean into turns, degrees, right side down.
 		private double lean;
-		// Whether it wags and leans by its kind's sea tuning instead (lakebend at a lake or shore, riverbend in a
-		// river): never bobbing or dipping, and tipped only with the water's slope and through leaps; and its head's bend
-		// into turns (degrees), eased.
+		// Its kind's tuning, as last looked up; whether it wags and leans by it instead (lakebend at a lake or shore,
+		// riverbend in a river): never bobbing or dipping, and tipped only with the water's slope and through leaps; and
+		// its head's bend into turns (degrees), eased.
+		private SeaTuning.Tune tune;
 		private boolean tuned;
 		private double headBend;
 		// Nose up along the water's slope, degrees: as last read, and eased towards it.
@@ -1316,7 +1311,6 @@ final class RiverSpotFish
 			wag = random.nextDouble(2 * Math.PI);
 			bobClock = random.nextInt(BOB_CYCLES + BOB_REST_CYCLES);
 			wiggles = FishModels.wiggles(item);
-			bends = FishModels.TAIL_BENDERS.contains(item);
 			steps = growSteps(item);
 			wiggle = random.nextDouble(FishModels.WIGGLE_FRAMES);
 		}
@@ -2107,14 +2101,13 @@ final class RiverSpotFish
 			}
 			Look look = FishModels.look(item);
 			double most = look.tip / 100.0 * ((look.rise > 0 ? BOB_PITCH : 0) + (look.dipDepth > 0 ? DIP_PITCH : 0));
-			most = kinds == LEAPING_FISH ? Math.max(most, LEAP_PITCH) : most;
 			int steps = (int) Math.ceil(most / FishModels.pitchStep(item));
-			// Tail benders and tuned kinds are never tipped: their full-size tail poses instead, or wave poses if their
-			// bodies ripple; tuned leapers, their leap's tips too, level-tailed.
+			// Tuned kinds are never tipped: their full-size tail poses instead, or wave poses if their bodies ripple;
+			// tuned leapers, their leap's tips too, level-tailed.
 			boolean tuned = lake ? SeaTuning.tune(item).lakeBend : SeaTuning.tune(item).riverBend;
-			if (FishModels.TAIL_BENDERS.contains(item) || tuned)
+			if (tuned)
 			{
-				int leapSteps = tuned && kinds == LEAPING_FISH ? (int) Math.ceil(LEAP_PITCH / FishModels.pitchStep(item)) : 0;
+				int leapSteps = kinds == LEAPING_FISH ? (int) Math.ceil(LEAP_PITCH / FishModels.pitchStep(item)) : 0;
 				for (int pitch = -leapSteps; pitch <= leapSteps; pitch++)
 				{
 					models.queue(item, size(item, growSteps(item)), pitch, 0, false);
@@ -2124,7 +2117,7 @@ final class RiverSpotFish
 				{
 					models.queue(item, size(item, growSteps(item)), 0, FishModels.WAVE_FRAME + pose, false);
 				}
-				for (int tail = -FishModels.BENDER_MOST; poses == 0 && tail <= FishModels.BENDER_MOST; tail++)
+				for (int tail = -FishModels.TAIL_MOST; poses == 0 && tail <= FishModels.TAIL_MOST; tail++)
 				{
 					models.queue(item, size(item, growSteps(item)), 0, tail & 15, false);
 				}
@@ -4562,9 +4555,9 @@ final class RiverSpotFish
 			return 1;
 		}
 		Group group = new Group(random);
-		// Kinds that never school (ShoreFish.alone), like sturgeon: one picked comes alone.
+		// Kinds that never school (ShoreFish.alone) and sturgeon: one picked comes alone.
 		int lead = shoal.shore ? neediest(shoal, kinds) : kind(kinds, random, false);
-		if (ShoreFish.alone(lead))
+		if (ShoreFish.alone(lead) || lead == STURGEON)
 		{
 			spawn(shoal, s, place, grow, cycle, random, lead, null, 0);
 			return 1;
@@ -5553,23 +5546,19 @@ final class RiverSpotFish
 				Look look = swimmer.look;
 				boolean resting = swimmer.bobClock % (BOB_CYCLES + BOB_REST_CYCLES) >= BOB_CYCLES;
 				if (swimmer.dippingSince >= 0 ? cycle - swimmer.dippingSince >= Math.max(1, look.dipMillis / 20)
-					: resting && !swimmer.surfacing && !swimmer.tuned && look.dipDepth > 0 && swimmer.leapingSince < 0
+					: resting && !swimmer.surfacing && !swimmer.tuned && look.dipDepth > 0
 						&& random.nextDouble() < ticks / (look.dipEvery * 50.0))
 				{
 					swimmer.dippingSince = swimmer.dippingSince >= 0 ? -1 : cycle;
 				}
-				// Bobs wait, at rest, until a leap is done.
-				if (swimmer.dippingSince < 0 && !(swimmer.surfacing && resting) && swimmer.leapingSince < 0)
+				if (swimmer.dippingSince < 0 && !(swimmer.surfacing && resting))
 				{
 					swimmer.bobClock += ticks;
 				}
 				if (swimmer.leapingSince >= 0
 					&& cycle - swimmer.leapingSince >= LEAP_RUN_TICKS + LEAP_TICKS + LEAP_SETTLE_TICKS)
 				{
-					// Done: its bob (held, and faded out) starts again from rest, so it doesn't jump back mid-bob.
 					swimmer.leapingSince = -1;
-					int period = BOB_CYCLES + BOB_REST_CYCLES;
-					swimmer.bobClock = swimmer.bobClock / period * period + BOB_CYCLES;
 				}
 				else if (swimmer.leapingSince < 0 && swimmer.leapsWithSchool >= 0 && cycle >= swimmer.leapsWithSchool)
 				{
@@ -5769,7 +5758,8 @@ final class RiverSpotFish
 		LEAP_TICKS = ticks(values, "air", LEAP_TICKS, 1);
 		LEAP_SETTLE_TICKS = ticks(values, "settle", LEAP_SETTLE_TICKS, 1);
 		LEAP_HEIGHT = (int) Math.round(values.getOrDefault("height", (double) LEAP_HEIGHT));
-		LEAP_HEIGHT_SPREAD = (int) Math.max(0, Math.round(values.getOrDefault("heightspread", (double) LEAP_HEIGHT_SPREAD)));
+		LEAP_HEIGHT_SPREAD = (int) Math.max(0,
+			Math.round(values.getOrDefault("heightspread", (double) LEAP_HEIGHT_SPREAD)));
 		LEAP_SPEED = values.getOrDefault("speed", LEAP_SPEED);
 		LEAP_LEAST_REACH = values.getOrDefault("leastreach", LEAP_LEAST_REACH);
 		LEAP_MOST_REACH = values.getOrDefault("mostreach", LEAP_MOST_REACH);
@@ -6951,36 +6941,26 @@ final class RiverSpotFish
 		// off the water.
 		boolean air = leapAge >= LEAP_RUN_TICKS && leapAge < LEAP_RUN_TICKS + LEAP_TICKS;
 		boolean holding = air && landsOnWater(river, swimmer, leapAge);
-		// Swordfish and sharks turn wider while roaming, and tuned kinds as their tuning says; not joining or round a
-		// circle (they'd swing wide, over land).
+		// Tuned kinds turn as their tuning says while roaming; not joining or round a circle (they'd swing wide, over
+		// land).
 		SeaTuning.Tune kindTune = SeaTuning.tune(swimmer.item);
+		swimmer.tune = kindTune;
 		swimmer.tuned = shoal.lake ? kindTune.lakeBend : kindTune.riverBend;
 		boolean roaming = swimmer.circle == null && swimmer.bound == null;
 		double lakeTurn = swimmer.tuned && shoal.lake ? kindTune.lakeTurn : 0;
-		double turnRate = roaming && lakeTurn > 0 ? lakeTurn
-			: roaming && ShoreFish.isBig(swimmer.item) ? TURN_RATE * ShoreFish.BIG_TURN
-			: TURN_RATE;
+		double turnRate = roaming && lakeTurn > 0 ? lakeTurn : TURN_RATE;
 		double most = holding ? 0 : turnRate * ticks * (swimmer.circle != null ? JOIN_TURN + (1 - JOIN_TURN) * near : 1);
 		double turned = Math.max(-most, Math.min(most, turn));
 		swimmer.facing = wrap(swimmer.facing + turned);
-		if (swimmer.bends || swimmer.tuned)
+		if (swimmer.tuned)
 		{
-			// The tail follows the turn (a tuned kind's head, if its tuning says), as much as the turn is of its sharpest.
-			double tailEase = Math.min(1, TAIL_EASE * ticks);
-			swimmer.turning += (turned / Math.max(1, ticks) - swimmer.turning) * tailEase;
+			// The head (if its tuning says) and lean follow the turn, as much as the turn is of its sharpest.
+			double turnEase = Math.min(1, TURN_EASE * ticks);
+			swimmer.turning += (turned / Math.max(1, ticks) - swimmer.turning) * turnEase;
 			double share = Math.max(-1, Math.min(1, swimmer.turning / turnRate));
-			share = Math.abs(share) < TAIL_TURN_DEAD ? 0
-				: (share - Math.signum(share) * TAIL_TURN_DEAD) / (1 - TAIL_TURN_DEAD);
-			if (swimmer.tuned)
-			{
-				swimmer.headBend += (-kindTune.inlandHead * share - swimmer.headBend) * tailEase;
-				swimmer.lean = FishModels.lean(swimmer.lean, swimmer.swimming, swimmer.turning, kindTune.lean);
-			}
-			else
-			{
-				swimmer.curve += (-FishModels.BENDER_TURN * share - swimmer.curve) * tailEase;
-				swimmer.lean = FishModels.benderLean(swimmer.lean, swimmer.swimming, swimmer.turning);
-			}
+			share = Math.abs(share) < TURN_DEAD ? 0 : (share - Math.signum(share) * TURN_DEAD) / (1 - TURN_DEAD);
+			swimmer.headBend += (-kindTune.inlandHead * share - swimmer.headBend) * turnEase;
+			swimmer.lean = FishModels.lean(swimmer.lean, swimmer.swimming, swimmer.turning, kindTune.lean);
 		}
 		swimmer.headX = Math.cos(swimmer.facing);
 		swimmer.headY = Math.sin(swimmer.facing);
@@ -7408,8 +7388,8 @@ final class RiverSpotFish
 		// Wagging as hard at its own pace as others at theirs, so slow kinds don't look limp.
 		double pace = Math.min(1, swimmer.swimming / (REFERENCE_SPEED * ownPace(look)));
 		double wag = Perspective.SINE[(int) (swimmer.wag * 1024 / Math.PI) & 2047] / 65536.0;
-		// Full-size sharks, swordfish and tuned kinds wag their tails instead (below).
-		int swung = (swimmer.bends || swimmer.tuned) && swimmer.step == swimmer.steps ? heading
+		// Full-size tuned kinds wag their tails instead (below).
+		int swung = swimmer.tuned && swimmer.step == swimmer.steps ? heading
 			: heading + (int) Math.round(WAG * look.wag / 100.0 * pace * pace * wag) & 2047;
 		swimmer.fish.setOrientation(swung + look.turn * 2048 / 360 & 2047);
 		int x = (int) Math.round(swimmer.x) + (look.pivot * (Perspective.SINE[swung] - Perspective.SINE[heading]) >> 16);
@@ -7463,12 +7443,9 @@ final class RiverSpotFish
 		swimmer.placedX = swimmer.x;
 		swimmer.placedY = swimmer.y;
 		swimmer.slope += (swimmer.slopeWant - swimmer.slope) * SLOPE_EASE;
-		// No bobs or dips while climbing.
-		double calm = Math.max(0, 1 - Math.max(0, swimmer.slope) / CLIMB_CALM);
-		// Leaping: its depth under the surface from the leap, and nose up or down along its way; no bobs or dips.
+		// Leaping: its depth under the surface from the leap, and nose up or down along its way.
 		int leapAge = swimmer.leapingSince < 0 ? -1 : cycle - swimmer.leapingSince;
-		calm *= leapAge < 0 ? 1 : leapAge < LEAP_RUN_TICKS ? 1 - leapAge / (double) LEAP_RUN_TICKS : 0;
-		double under = look.sink + (swimmer.tuned ? 0 : calm * (bobbed + look.dipDepth * dip * dip)) + swimmer.depthNow;
+		double under = look.sink + (swimmer.tuned ? 0 : bobbed + look.dipDepth * dip * dip) + swimmer.depthNow;
 		// Lobsters (117 HD) swim at their usual depth, but where 117 HD's bed comes up to it, along the bed, tipped to its
 		// slope along their heading; off it again, they swim back down nose first. Dark crabs always keep to the bed.
 		boolean onBed = FOLLOW_BED && seeThrough && ShoreFish.isLobster(swimmer.item);
@@ -7516,17 +7493,18 @@ final class RiverSpotFish
 		swimmer.leapTip += (leapTip - swimmer.leapTip) * LEAP_TIP_EASE;
 		leapTip = swimmer.leapTip;
 		// Tip with the water's slope, bob and dip; only at full size.
-		double tip = swimmer.slope + leapTip + swimmer.depthTip + calm * look.tip / 100.0 * ((look.rise > 0 && bobAt >= 0 ? -BOB_PITCH * Perspective.SINE[bobAt] / 65536 : 0)
+		double tip = swimmer.slope + leapTip + swimmer.depthTip + look.tip / 100.0
+			* ((look.rise > 0 && bobAt >= 0 ? -BOB_PITCH * Perspective.SINE[bobAt] / 65536 : 0)
 			- (swimmer.dippingSince >= 0 && look.dipDepth > 0 ? DIP_PITCH * Math.sin(2 * through) : 0));
 		// Lobsters near the bed take its slope instead, blended in as they near it.
 		tip = onBed ? bedTip + (1 - close) * (tip + swimmer.lobsterTip) : tip;
 		// Only at full size, so growing and shrinking fish make no tilted models; rolled at most 75 degrees.
 		double step = FishModels.pitchStep(swimmer.item);
 		boolean tilts = swimmer.wantStep == swimmer.steps;
-		int pitch = tilts && !swimmer.bends && !swimmer.tuned ? (int) Math.round(tip / step) : 0;
+		int pitch = tilts && !swimmer.tuned ? (int) Math.round(tip / step) : 0;
 		int most = (int) (75 / step);
 		// A tuned kind tips only with the water's slope and through a leap, and then neither wags nor leans.
-		SeaTuning.Tune tune = swimmer.tuned ? SeaTuning.tune(swimmer.item) : null;
+		SeaTuning.Tune tune = swimmer.tuned ? swimmer.tune : null;
 		int tipped = (int) Math.round((swimmer.slope + leapTip) / step);
 		if (tilts && tune != null && (swimmer.leapingSince >= 0 || tipped != 0))
 		{
@@ -7534,13 +7512,10 @@ final class RiverSpotFish
 			tune = null;
 		}
 		int bank = onBed && tilts ? Math.max(-most, Math.min(most, (int) Math.round(bedBank / step)))
-			: tilts && tune != null ? tune.bank(swimmer.item, swimmer.lean)
-			: tilts && swimmer.bends && !swimmer.tuned ? (int) Math.round(swimmer.lean / step) : 0;
-		// Wiggle frame, as at sea; or for full-size sharks, swordfish and tuned kinds, their tail's pose.
+			: tilts && tune != null ? tune.bank(swimmer.item, swimmer.lean) : 0;
+		// Wiggle frame, as at sea; or for full-size tuned kinds, their tail's pose.
 		int frame = tilts && swimmer.wiggles ? (int) swimmer.wiggle
-			: tilts && tune != null ? tune.frame(swimmer.item, swimmer.wag, Math.max(pace, tune.inlandWag), swimmer.headBend)
-			: tilts && swimmer.bends && !swimmer.tuned
-			? FishModels.benderFrame(swimmer.item, swimmer.wag, pace, swimmer.curve) : 0;
+			: tilts && tune != null ? tune.frame(swimmer.wag, Math.max(pace, tune.inlandWag), swimmer.headBend) : 0;
 		if (pitch != swimmer.pitch || bank != swimmer.bank || frame != swimmer.frame || swimmer.wantStep != swimmer.step)
 		{
 			// Use only made models; queue a missing one and keep the current model meanwhile.

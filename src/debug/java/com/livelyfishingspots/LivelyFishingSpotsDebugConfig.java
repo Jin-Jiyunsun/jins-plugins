@@ -3072,45 +3072,6 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 		return 30;
 	}
 
-	@Range(min = 0, max = 35)
-	@ConfigItem(
-		keyName = "debugLookSharkTailWag",
-		name = "Tail wag",
-		description = "How far shark and swordfish<br>tails swing at full pace,<br>degrees at the tip",
-		section = debugLookShark,
-		position = 4
-	)
-	default int debugLookSharkTailWag()
-	{
-		return 20;
-	}
-
-	@Range(min = -35, max = 35)
-	@ConfigItem(
-		keyName = "debugLookSharkTailTurn",
-		name = "Tail turn",
-		description = "How far shark and swordfish<br>tails bend at their sharpest<br>turn, degrees at the tip<br>(negative bends the other way)",
-		section = debugLookShark,
-		position = 5
-	)
-	default int debugLookSharkTailTurn()
-	{
-		return 20;
-	}
-
-	@Range(min = -300, max = 300)
-	@ConfigItem(
-		keyName = "debugLookSharkLean",
-		name = "Lean",
-		description = "How hard sharks and swordfish<br>lean into turns, for their speed<br>and turn (negative leans out)",
-		section = debugLookShark,
-		position = 6
-	)
-	default int debugLookSharkLean()
-	{
-		return 85;
-	}
-
 	@Range(min = -90, max = 90)
 	@ConfigItem(
 		keyName = "debugLookSwordfishTilt",

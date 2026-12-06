@@ -184,8 +184,6 @@ final class ShoreFish
 	static int LOBSTER_BANK_FLOOR = 24;
 	// Water cells a shore needs for sharks to roam it (they still grow in on its rings).
 	static final int SHARK_ROOM = 1000;
-	// Swordfish and sharks turn this share as fast, so they take wider turns.
-	static final double BIG_TURN = 0.7;
 	// Lobsters circle this much higher than their sink, shrimps and anchovies this much (local units).
 	static double CIRCLE_RISE = 12;
 	// Circling lobsters go up to this much deeper, picked per lobster (local units; tuning spinner).

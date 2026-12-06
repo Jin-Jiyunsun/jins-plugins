@@ -1359,7 +1359,8 @@ final class RiverSpotFish
 	private double spacingScale = 1;
 	// The same for lakes and shores, from the player's Free roam amount.
 	private double lakeSpacingScale = 1;
-	// River spacing times this too: grows while all rivers together have more fish than RIVER_FISH_TARGET.
+	// River spacing times this too: grows while all rivers together have more fish than RIVER_FISH_TARGET (times the
+	// River amount).
 	double crowding = 1;
 	int riverFish;
 	private int nextCrowding;
@@ -2396,18 +2397,27 @@ final class RiverSpotFish
 			lookedFish = count;
 			lookedAgo = 0;
 		}
-		for (int n = 0; n < Math.min(RIVER_TRIM_MOST, count - RIVER_FISH_TARGET); n++)
+		int target = riverTarget();
+		for (int n = 0; n < Math.min(RIVER_TRIM_MOST, count - target); n++)
 		{
 			trimRiver(cycle);
 		}
-		if (count > RIVER_FISH_TARGET && !falling)
+		if (count > target && !falling)
 		{
 			crowding = Math.min(CROWDING_MOST, crowding * (1 + CROWDING_STEP));
 		}
-		else if (count < RIVER_FISH_TARGET && !rising)
+		else if (count < target && !rising)
 		{
 			crowding = Math.max(1, crowding * (1 - CROWDING_STEP));
 		}
+	}
+
+	/**
+	 * How many river fish all rivers together aim for: RIVER_FISH_TARGET times the River amount setting.
+	 */
+	int riverTarget()
+	{
+		return (int) Math.round(RIVER_FISH_TARGET / spacingScale);
 	}
 
 	/**

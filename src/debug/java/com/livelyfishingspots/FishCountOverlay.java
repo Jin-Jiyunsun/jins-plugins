@@ -70,7 +70,7 @@ class FishCountOverlay extends OverlayPanel
 		heading("Fish loaded", "Fish loaded", String.valueOf(total));
 		line("  Sea", String.valueOf(seaFish));
 		// All rivers' fish against the target, and how far their spacing's widened.
-		line("  All rivers / target", rivers.riverFish + " / " + RiverSpotFish.RIVER_FISH_TARGET);
+		line("  All rivers / target", rivers.riverFish + " / " + rivers.riverTarget());
 		line("  Dynamic spacing", String.format("%.0f%%", rivers.crowding * 100));
 		// Each river and lake: fish now / most it keeps.
 		for (String[] shoal : shoals)

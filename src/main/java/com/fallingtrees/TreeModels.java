@@ -26,6 +26,8 @@ class TreeModels
 	private static final int DEFAULT_BARK = 6674;
 	// A stump's top faces lie within this of its highest point.
 	private static final float CAP_DEPTH = 3;
+	// Fewer plain top faces than this (and no ring) don't close a cut end; a jagged or sloping top.
+	private static final int CAP_FACES = 3;
 
 	private final Client client;
 	private Map<Integer, TreeType> types = Collections.emptyMap();
@@ -76,21 +78,31 @@ class TreeModels
 	}
 
 	/**
-	 * How tall a model stands: its highest point.
+	 * How tall a model stands: the highest corner of its drawn faces (some models have higher points only used to
+	 * place a texture).
 	 */
 	static float top(ModelData model)
 	{
 		float top = 0;
 		float[] y = model.getVerticesY();
-		for (int v = 0; v < model.getVerticesCount(); v++)
+		int[][] corners = {model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()};
+		for (int f = 0; f < model.getFaceCount(); f++)
 		{
-			top = Math.max(top, -y[v]);
+			if (corners[0][f] == corners[1][f] && corners[0][f] == corners[2][f])
+			{
+				continue;
+			}
+			for (int[] corner : corners)
+			{
+				top = Math.max(top, -y[corner[f]]);
+			}
 		}
 		return top;
 	}
 
 	/**
-	 * A stump's top faces turned to face down: the cut end of the trunk that fell from it.
+	 * A stump's top faces (within CAP_DEPTH of its top, or its textured ring) turned to face down: the cut end of the
+	 * trunk that fell from it. Null if they are too few to close it (see capFromCut).
 	 */
 	ModelData capFrom(ModelData stump)
 	{
@@ -103,16 +115,137 @@ class TreeModels
 		int[] a = cap.getFaceIndices1();
 		int[] b = cap.getFaceIndices2();
 		int[] c = cap.getFaceIndices3();
+		short[] textures = cap.getFaceTextures();
+		int faces = 0;
+		boolean ringed = false;
 		for (int f = 0; f < cap.getFaceCount(); f++)
 		{
 			// Up is negative y; the normal's y from the cross of two edges.
 			float normalY = (z[b[f]] - z[a[f]]) * (x[c[f]] - x[a[f]]) - (x[b[f]] - x[a[f]]) * (z[c[f]] - z[a[f]]);
-			boolean onTop = -(y[a[f]] + y[b[f]] + y[c[f]]) / 3 >= top - CAP_DEPTH && normalY < 0;
+			// A textured face facing up is the ring of a cut top, even a sloping one.
+			boolean ring = textures != null && textures[f] != -1;
+			boolean onTop = normalY < 0 && (ring || -(y[a[f]] + y[b[f]] + y[c[f]]) / 3 >= top - CAP_DEPTH);
+			faces += onTop ? 1 : 0;
+			ringed |= onTop && ring;
 			int swap = b[f];
 			b[f] = onTop ? c[f] : a[f];
 			c[f] = onTop ? swap : a[f];
 		}
+		return ringed || faces >= CAP_FACES ? cap : null;
+	}
+
+	/**
+	 * Whether a cap has a face lower than CAP_DEPTH below its top (only a textured ring can be): a sloping ring.
+	 */
+	static boolean slopes(ModelData cap)
+	{
+		float top = top(cap);
+		float[] y = cap.getVerticesY();
+		int[] a = cap.getFaceIndices1();
+		int[] b = cap.getFaceIndices2();
+		int[] c = cap.getFaceIndices3();
+		for (int f = 0; f < cap.getFaceCount(); f++)
+		{
+			if ((a[f] != b[f] || a[f] != c[f]) && -(y[a[f]] + y[b[f]] + y[c[f]]) / 3 < top - CAP_DEPTH)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A flat cap made from the trunk's own faces at its cut (after cutBelow), for a stump whose top can't make one:
+	 * each face with an edge on the cut keeps that edge and has its other corner pulled to the cut's middle, facing
+	 * down, in one colour. Null if the trunk has no cut edge.
+	 */
+	ModelData capFromCut(ModelData trunk, float cut, int colour)
+	{
+		List<float[]> edge = cutEdge(trunk, cut);
+		if (edge.isEmpty())
+		{
+			return null;
+		}
+		float[] middle = middle(edge);
+		// Merging gives the copy its own arrays.
+		ModelData cap = client.mergeModels(trunk).cloneColors();
+		float[] x = cap.getVerticesX();
+		float[] y = cap.getVerticesY();
+		float[] z = cap.getVerticesZ();
+		int[] a = cap.getFaceIndices1();
+		int[] b = cap.getFaceIndices2();
+		int[] c = cap.getFaceIndices3();
+		short[] colours = cap.getFaceColors();
+		short[] textures = cap.getFaceTextures();
+		boolean[] onCut = new boolean[cap.getVerticesCount()];
+		for (int v = 0; v < onCut.length; v++)
+		{
+			onCut[v] = Math.abs(-y[v] - cut) < 0.5f;
+		}
+		boolean[] kept = new boolean[cap.getVerticesCount()];
+		for (int f = 0; f < cap.getFaceCount(); f++)
+		{
+			int cutCorners = (onCut[a[f]] ? 1 : 0) + (onCut[b[f]] ? 1 : 0) + (onCut[c[f]] ? 1 : 0);
+			boolean collapsed = a[f] == b[f] && a[f] == c[f];
+			if (collapsed || cutCorners < 2 || textures != null && textures[f] != -1)
+			{
+				b[f] = a[f];
+				c[f] = a[f];
+				continue;
+			}
+			kept[a[f]] = true;
+			kept[b[f]] = true;
+			kept[c[f]] = true;
+			colours[f] = (short) colour;
+		}
+		for (int v = 0; v < kept.length; v++)
+		{
+			if (kept[v] && !onCut[v])
+			{
+				x[v] = middle[0];
+				y[v] = -cut;
+				z[v] = middle[1];
+			}
+		}
+		for (int f = 0; f < cap.getFaceCount(); f++)
+		{
+			// Turned to face down, as the cut end of a standing trunk does.
+			float normalY = (z[b[f]] - z[a[f]]) * (x[c[f]] - x[a[f]]) - (x[b[f]] - x[a[f]]) * (z[c[f]] - z[a[f]]);
+			if (normalY < 0)
+			{
+				int swap = b[f];
+				b[f] = c[f];
+				c[f] = swap;
+			}
+		}
 		return cap;
+	}
+
+	/**
+	 * The most used plain colour of a stump's faces facing up in its top fifth, or -1 if none.
+	 */
+	static int topColour(ModelData stump)
+	{
+		float top = top(stump);
+		float[] x = stump.getVerticesX();
+		float[] y = stump.getVerticesY();
+		float[] z = stump.getVerticesZ();
+		int[] a = stump.getFaceIndices1();
+		int[] b = stump.getFaceIndices2();
+		int[] c = stump.getFaceIndices3();
+		short[] colours = stump.getFaceColors();
+		short[] textures = stump.getFaceTextures();
+		Map<Integer, Integer> uses = new HashMap<>();
+		for (int f = 0; f < stump.getFaceCount(); f++)
+		{
+			float normalY = (z[b[f]] - z[a[f]]) * (x[c[f]] - x[a[f]]) - (x[b[f]] - x[a[f]]) * (z[c[f]] - z[a[f]]);
+			boolean high = -(y[a[f]] + y[b[f]] + y[c[f]]) / 3 >= top * 0.8f;
+			if (normalY < 0 && high && (textures == null || textures[f] == -1))
+			{
+				uses.merge(colours[f] & 0xFFFF, 1, Integer::sum);
+			}
+		}
+		return uses.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(-1);
 	}
 
 	/**
@@ -257,6 +390,9 @@ class TreeModels
 		{
 			if (!drawn[v])
 			{
+				// Points only used to place a texture (a stump's rings) move with the cap's middle.
+				x[v] += cutMiddle[0] - capMiddle[0];
+				z[v] += cutMiddle[1] - capMiddle[1];
 				continue;
 			}
 			double dx = x[v] - capMiddle[0];

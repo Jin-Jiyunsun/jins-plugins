@@ -1,6 +1,7 @@
 package com.fallingtrees;
 
 import java.util.Arrays;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
 import net.runelite.api.ModelData;
@@ -12,6 +13,7 @@ import net.runelite.api.coords.LocalPoint;
 /**
  * A felled tree's copy: tips over to the right of whoever cut it, bounces, lies a moment, then sinks into the ground.
  */
+@Slf4j
 final class FallingTree
 {
 	// Client ticks (20 ms) for each part.
@@ -21,6 +23,9 @@ final class FallingTree
 	private static final int SINK_TICKS = 100;
 	// Share of the sink's average speed it starts at; it speeds up from there.
 	private static final double SINK_START = 0.3;
+	// It shrinks to this share of its size over the sink, about its middle on the ground, a new size each client tick.
+	private static final double SHRINK_TO = 0.4;
+	private static final int SHRINK_FRAMES = SINK_TICKS;
 	private static final double BOUNCE_DEGREES = 5;
 	private static final int TILT_FRAMES = 30;
 	// Bare poses from this tilt frame on, enough for the bounce at the steepest landing.
@@ -28,6 +33,14 @@ final class FallingTree
 	// Ground is sampled this far apart along the fall, and a slope can change the landing by at most this much.
 	private static final int GROUND_STEP = 32;
 	private static final double MOST_SLOPE = Math.toRadians(30);
+	// Ground further along the fall than this share of its height is under its branches rather than its trunk.
+	private static final double TRUNK_SHARE = 0.5;
+	// Ground nearer than this share of its bare height is short of its balance point, so it tips over it.
+	private static final double BALANCE_SHARE = 0.3;
+	// Landing angles are tried this far apart, and ground this close to its underside counts as touching.
+	private static final double SEARCH_STEP = Math.toRadians(0.25);
+	private static final double TOUCH = 1;
+	private static final int PROFILE_STEP = 16;
 	// How far it slips back off the stump's edge by landing, against the trunk's radius.
 	private static final double SLIP = 0.7;
 
@@ -40,6 +53,10 @@ final class FallingTree
 	// Its poses, each built the first time it is shown, so the work is spread over the fall.
 	private final Model[] tilt = new Model[TILT_FRAMES + 1];
 	private final Model[] bare = new Model[TILT_FRAMES + 1 - BARE_FROM];
+	// The lying pose unlit, kept to build the shrinking poses from; each is shown once, so only the last is kept.
+	private ModelData lying;
+	private Model shrunk;
+	private int shrunkStep;
 	// Ground height under it, and how far the lying tree must go down to be out of sight (worked out as it starts
 	// sinking).
 	private final int groundZ;
@@ -50,6 +67,17 @@ final class FallingTree
 	private double hinge;
 	// Angle (radians from upright) it lands at: a right angle on flat ground, less uphill, more downhill.
 	private double landing;
+	// Ground along the fall (distance, height above its base), sampled once it's ready to fall.
+	private double[] groundAlong;
+	private double[] groundUp;
+	private int grounds;
+	// How far the trunk's front reaches along the fall, every PROFILE_STEP up from the cut: its underside once lying.
+	private double[] front;
+	// Working space for depths.
+	private double[] depth;
+	private double[] depthAlong;
+	// Lift of the lying pose.
+	private double lyingLift;
 	private final Client client;
 	final LocalPoint at;
 	final int plane;
@@ -91,7 +119,13 @@ final class FallingTree
 		this.landed = landed;
 		this.cut = cut;
 		hinge = frontOfCut(model);
+		front = frontProfile(landed);
+		depth = new double[front.length];
+		depthAlong = new double[front.length];
+		groundAlong = new double[(int) (shape.height / GROUND_STEP) + 2];
+		groundUp = new double[groundAlong.length];
 		landing = landingAngle(client);
+		lyingLift = liftAt(TILT_FRAMES);
 	}
 
 	/**
@@ -123,14 +157,21 @@ final class FallingTree
 	}
 
 	/**
-	 * The angle it comes to rest at, hinged on the stump: lying with its top on the ground, turned by the steepest rise
-	 * of the ground from the hinge along the fall (a fall downhill has only drops, so it tips further).
+	 * The angle it comes to rest at. Hinged on the stump it tips until ground past its balance point holds it; ground
+	 * short of that it rocks over, lifting off the stump. Branches give way, so ground past the trunk holds it up no
+	 * higher than the highest ground under the trunk.
 	 */
 	private double landingAngle(Client client)
 	{
 		WorldView view = client.getTopLevelWorldView();
-		double steepest = Double.NEGATIVE_INFINITY;
-		for (int d = GROUND_STEP; d <= shape.height; d += GROUND_STEP)
+		double trunk = shape.height * TRUNK_SHARE;
+		double highestUnderTrunk = 0;
+		// The stump's own ground, so the stretch before the first sample is checked too.
+		groundAlong[0] = 0;
+		groundUp[0] = 0;
+		int count = 1;
+		StringBuilder samples = log.isDebugEnabled() ? new StringBuilder() : null;
+		for (int d = GROUND_STEP; d <= shape.height + GROUND_STEP; d += GROUND_STEP)
 		{
 			LocalPoint over = new LocalPoint(at.getX() + (int) Math.round(wayX * d), at.getY() + (int) Math.round(wayY * d), view);
 			if (!view.contains(over))
@@ -139,17 +180,175 @@ final class FallingTree
 			}
 			// Tile heights grow downwards.
 			double rise = groundZ - Perspective.getTileHeight(client, over, plane);
-			if (d > hinge)
+			if (samples != null)
 			{
-				steepest = Math.max(steepest, Math.atan2(rise - cut, d - hinge));
+				samples.append(' ').append(d).append(':').append((int) rise);
+			}
+			if (d <= trunk)
+			{
+				highestUnderTrunk = Math.max(highestUnderTrunk, rise);
+			}
+			else
+			{
+				rise = Math.min(rise, highestUnderTrunk);
+			}
+			if (count < groundAlong.length)
+			{
+				groundAlong[count] = d;
+				groundUp[count] = rise;
+				count++;
 			}
 		}
-		if (steepest == Double.NEGATIVE_INFINITY)
+		grounds = count;
+		double angle;
+		if (count == 1 || front.length < 2)
 		{
-			// No ground sampled: as if flat.
-			steepest = Math.atan2(-cut, shape.height);
+			// No ground sampled, or no trunk above the cut: as if flat.
+			angle = Math.PI / 2 + Math.atan2(cut, shape.height);
 		}
-		return Math.PI / 2 - Math.max(-MOST_SLOPE, Math.min(steepest, MOST_SLOPE));
+		else
+		{
+			// Of what lies there once the canopy is gone.
+			double balance = hinge + (cut + (front.length - 1) * PROFILE_STEP) * BALANCE_SHARE;
+			double slip = SLIP * hinge;
+			angle = Math.PI / 2 + MOST_SLOPE;
+			for (double a = Math.PI / 2 - MOST_SLOPE; a < Math.PI / 2 + MOST_SLOPE; a += SEARCH_STEP)
+			{
+				double lift = lift(a, slip);
+				if (heldPast(a, slip, lift, balance))
+				{
+					angle = a;
+					break;
+				}
+			}
+		}
+		if (samples != null)
+		{
+			log.debug("Landing {} deg, lift {}: height {} cut {} hinge {} ground{}", Math.round(Math.toDegrees(angle)),
+				(int) lift(angle, SLIP * hinge), (int) shape.height, (int) cut, (int) hinge, samples);
+		}
+		return angle;
+	}
+
+	/**
+	 * The trunk's front along the fall at each step up from the cut: the furthest drawn corner within the trunk's base
+	 * width of its middle, so branches reaching out (which would point down once it lies) don't count.
+	 */
+	private double[] frontProfile(ModelData model)
+	{
+		float[] x = model.getVerticesX();
+		float[] y = model.getVerticesY();
+		float[] z = model.getVerticesZ();
+		int[][] corners = {model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()};
+		double[] profile = new double[(int) (shape.height / PROFILE_STEP) + 1];
+		Arrays.fill(profile, Double.NaN);
+		int top = 0;
+		for (int f = 0; f < model.getFaceCount(); f++)
+		{
+			if (corners[0][f] == corners[1][f] && corners[0][f] == corners[2][f])
+			{
+				continue;
+			}
+			for (int[] corner : corners)
+			{
+				int v = corner[f];
+				double along = x[v] * wayX + z[v] * wayY;
+				double across = z[v] * wayX - x[v] * wayY;
+				int step = (int) Math.round((-y[v] - cut) / PROFILE_STEP);
+				top = Math.max(top, Math.min(step, profile.length - 1));
+				if (step >= 0 && step < profile.length && along <= hinge && Math.abs(across) <= hinge
+					&& !(along <= profile[step]))
+				{
+					profile[step] = along;
+				}
+			}
+		}
+		// It ends at its highest drawn corner; steps with no trunk take the one below; the cut is the front edge.
+		profile = Arrays.copyOf(profile, top + 1);
+		profile[0] = hinge;
+		for (int step = 1; step < profile.length; step++)
+		{
+			if (Double.isNaN(profile[step]))
+			{
+				profile[step] = profile[step - 1];
+			}
+		}
+		return profile;
+	}
+
+	/**
+	 * Ground height this far along the fall, between the samples either side, or NaN outside them.
+	 */
+	private double groundAt(double along)
+	{
+		for (int i = 1; i < grounds; i++)
+		{
+			if (groundAlong[i] >= along && groundAlong[i - 1] <= along)
+			{
+				double share = (along - groundAlong[i - 1]) / (groundAlong[i] - groundAlong[i - 1]);
+				return groundUp[i - 1] + (groundUp[i] - groundUp[i - 1]) * share;
+			}
+		}
+		return Double.NaN;
+	}
+
+	/**
+	 * How far each point of its underside, tipped by angle and slipped back by slip, is below the ground under it
+	 * (NaN where there's no ground sampled); points are every PROFILE_STEP up the trunk.
+	 */
+	private void depths(double angle, double slip, double[] depth, double[] along)
+	{
+		double cos = Math.cos(angle);
+		double sin = Math.sin(angle);
+		for (int step = 0; step < front.length; step++)
+		{
+			double ahead = front[step] - hinge;
+			double up = step * PROFILE_STEP;
+			along[step] = hinge - slip + ahead * cos + up * sin;
+			depth[step] = groundAt(along[step]) - (cut - ahead * sin + up * cos);
+		}
+	}
+
+	/**
+	 * How far its underside, tipped by angle and slipped back by slip, must rise to clear the ground along the fall.
+	 */
+	private double lift(double angle, double slip)
+	{
+		depths(angle, slip, depth, depthAlong);
+		double lift = 0;
+		for (double d : depth)
+		{
+			if (d == d)
+			{
+				lift = Math.max(lift, d);
+			}
+		}
+		return lift;
+	}
+
+	/**
+	 * Whether ground at or past the balance point touches its underside, so it rests there.
+	 */
+	private boolean heldPast(double angle, double slip, double lift, double balance)
+	{
+		depths(angle, slip, depth, depthAlong);
+		for (int step = 0; step < depth.length; step++)
+		{
+			if (depthAlong[step] >= balance && depth[step] >= lift - TOUCH)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Lift for the pose tipped k of TILT_FRAMES of the way to its landing angle.
+	 */
+	private double liftAt(double k)
+	{
+		double share = k / TILT_FRAMES;
+		return lift(landing * share, SLIP * hinge * share * share * share);
 	}
 
 	/**
@@ -207,29 +406,71 @@ final class FallingTree
 	}
 
 	/**
+	 * The lying pose shrunk k of SHRINK_FRAMES of the way to SHRINK_TO, about its middle on the ground.
+	 */
+	private Model shrinkPose(int k)
+	{
+		if (shrunkStep != k)
+		{
+			ModelData copy = lying.shallowCopy().cloneVertices();
+			float[] x = copy.getVerticesX();
+			float[] y = copy.getVerticesY();
+			float[] z = copy.getVerticesZ();
+			float minX = Float.MAX_VALUE;
+			float maxX = -Float.MAX_VALUE;
+			float minZ = Float.MAX_VALUE;
+			float maxZ = -Float.MAX_VALUE;
+			for (int v = 0; v < copy.getVerticesCount(); v++)
+			{
+				minX = Math.min(minX, x[v]);
+				maxX = Math.max(maxX, x[v]);
+				minZ = Math.min(minZ, z[v]);
+				maxZ = Math.max(maxZ, z[v]);
+			}
+			float middleX = (minX + maxX) / 2;
+			float middleZ = (minZ + maxZ) / 2;
+			float scale = (float) (1 - (1 - SHRINK_TO) * k / SHRINK_FRAMES);
+			for (int v = 0; v < copy.getVerticesCount(); v++)
+			{
+				x[v] = middleX + (x[v] - middleX) * scale;
+				y[v] *= scale;
+				z[v] = middleZ + (z[v] - middleZ) * scale;
+			}
+			shrunk = TreeModels.light(copy, type);
+			shrunkStep = k;
+		}
+		return shrunk;
+	}
+
+	/**
 	 * Moves it one client tick on. False once it has sunk away.
 	 */
 	boolean update()
 	{
 		ticks++;
 		Model pose;
+		int frame = TILT_FRAMES;
+		double sunk = 0;
 		if (ticks <= FALL_TICKS)
 		{
 			double share = (double) ticks / FALL_TICKS;
-			pose = tiltPose((int) Math.round(share * share * TILT_FRAMES));
+			frame = (int) Math.round(share * share * TILT_FRAMES);
+			pose = tiltPose(frame);
 		}
 		else if (ticks <= FALL_TICKS + BOUNCE_TICKS)
 		{
 			double share = (double) (ticks - FALL_TICKS) / BOUNCE_TICKS;
 			double angle = landing - Math.toRadians(BOUNCE_DEGREES) * Math.sin(Math.PI * share);
-			pose = barePose(Math.max(BARE_FROM, (int) Math.round(angle / landing * TILT_FRAMES)));
+			frame = Math.max(BARE_FROM, (int) Math.round(angle / landing * TILT_FRAMES));
+			pose = barePose(frame);
 		}
 		else if (ticks <= FALL_TICKS + BOUNCE_TICKS + LIE_TICKS)
 		{
 			pose = barePose(TILT_FRAMES);
 			if (model != null)
 			{
-				// Only the lying pose is shown from here on, so the rest can go.
+				// Only the lying pose (and its shrinking copies) is shown from here on, so the rest can go.
+				lying = tipped(landed, landing);
 				model = null;
 				landed = null;
 				Arrays.fill(tilt, null);
@@ -246,16 +487,23 @@ final class FallingTree
 				{
 					highest = Math.max(highest, -y);
 				}
-				sinkDepth = highest + 8;
+				sinkDepth = (float) (highest + lyingLift + 8);
 			}
 			// Lowered whole into the ground, moving from the start and speeding up the whole way.
 			double share = (double) (ticks - FALL_TICKS - BOUNCE_TICKS - LIE_TICKS) / SINK_TICKS;
-			object.setZ(groundZ + (int) (sinkDepth * (SINK_START * share + (1 - SINK_START) * share * share * share)));
+			int step = (int) Math.round(share * SHRINK_FRAMES);
+			if (step > 0)
+			{
+				pose = shrinkPose(step);
+			}
+			sunk = sinkDepth * (SINK_START * share + (1 - SINK_START) * share * share * share);
 		}
 		else
 		{
 			return false;
 		}
+		// Raised off the stump where it rests on ground short of its balance point.
+		object.setZ(groundZ + (int) (sunk - (frame == TILT_FRAMES ? lyingLift : liftAt(frame))));
 		object.setModel(pose);
 		return true;
 	}

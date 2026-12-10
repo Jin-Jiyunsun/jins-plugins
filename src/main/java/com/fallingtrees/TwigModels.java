@@ -18,6 +18,8 @@ class TwigModels
 {
 	// The models of ObjectID.FULL_TWIG and ObjectID.BROKEN_TWIG; the API gives no object's models.
 	private static final int[] MODEL_IDS = {1625, 1644};
+	// Size of each against its ground twig model: the full twig is halved, the broken twig's halves are already small.
+	private static final float[] SCALES = {0.5f, 1};
 	static final int TUMBLE_FRAMES = 16;
 	// Frame 0 and the half-turn frame lie flat.
 	static final int FLAT = 0;
@@ -27,8 +29,6 @@ class TwigModels
 	static final int SHRINK_FRAMES = 6;
 	static final int SHRINK_FLIPPED_FROM = SHRINK_FROM + SHRINK_FRAMES;
 	private static final int COLOURS_KEPT = 16;
-	// Size against the ground twig models.
-	private static final float SCALE = 0.5f;
 
 	private final Client client;
 	private List<ModelData> shapes;
@@ -95,9 +95,9 @@ class TwigModels
 	private void buildShapes()
 	{
 		shapes = new ArrayList<>();
-		for (int id : MODEL_IDS)
+		for (int m = 0; m < MODEL_IDS.length; m++)
 		{
-			ModelData source = client.loadModelData(id);
+			ModelData source = client.loadModelData(MODEL_IDS[m]);
 			if (source == null)
 			{
 				continue;
@@ -105,7 +105,7 @@ class TwigModels
 			int[] root = LeafModels.pieces(source);
 			for (int piece : LeafModels.distinctPieces(source, root))
 			{
-				shapes.add(scaled(centred(withUnderside(LeafModels.onePiece(source, root, piece))), SCALE));
+				shapes.add(scaled(centred(withUnderside(LeafModels.onePiece(source, root, piece))), SCALES[m]));
 			}
 		}
 	}

@@ -617,6 +617,8 @@ public class FallingTreesPlugin extends Plugin
 		private final Frames[] leafSet;
 		private int stage;
 		private ModelData cap;
+		// Whether the cap was made from the trunk's own cut, so it already fits.
+		private boolean capFits;
 		private float cut;
 		// Shown standing from the first stage, and falling once set up.
 		private FallingTree tree;
@@ -646,6 +648,12 @@ public class FallingTreesPlugin extends Plugin
 					GameObject stumpObject = stumpObject(at, plane);
 					ModelData stump = stumpObject == null ? null : trees.build(stumpType(stumpObject), stumpObject.getConfig() >> 6 & 3);
 					cap = stump == null ? null : trees.capFrom(stump);
+					// A sloping ring (dead trees) doesn't fit the flat cut: closed with bark instead.
+					boolean sloping = cap != null && TreeModels.slopes(cap);
+					if (sloping)
+					{
+						cap = null;
+					}
 					if (cap != null && HD_SNAPPED_STUMPS.contains(stumpObject.getId()) && hdRunning)
 					{
 						snapLikeHd(cap, stumpObject, at, plane);
@@ -660,12 +668,23 @@ public class FallingTreesPlugin extends Plugin
 					}
 					cut = cap != null ? TreeModels.top(cap) : stump == null ? 0 : TreeModels.top(stump);
 					TreeModels.cutBelow(model, cut);
+					if (cap == null && stump != null)
+					{
+						// The stump's top is too jagged or sloping to make one: closed with a flat disc in its top's colour.
+						int colour = sloping ? -1 : TreeModels.topColour(stump);
+						cap = trees.capFromCut(model, cut, colour >= 0 ? colour : shape.barkColour);
+						if (cap != null && hdRunning)
+						{
+							TreeModels.darkenTrunk(cap, HD_BARK_DARKNESS);
+						}
+						capFits = true;
+					}
 					tree = new FallingTree(client, model, type, at, plane, towardsX, towardsY, shape, leafSet);
 					warm(leafSet);
 					warm(twigModels.forColour(twigColour(shape)));
 					return false;
 				case 1:
-					if (cap != null)
+					if (cap != null && !capFits)
 					{
 						// The cap takes the trunk's shape, then the trunk's edge closes onto it.
 						TreeModels.fitCapToCut(cap, model, cut);
@@ -776,14 +795,16 @@ public class FallingTreesPlugin extends Plugin
 		Frames[] twigSet = twigModels.forColour(twigColour(shape));
 		for (int i = 0; i < config.twigsWhenFelled() && twigSet != null; i++)
 		{
-			double along = shape.height * (0.3 + 0.7 * random.nextDouble());
-			double side = (random.nextDouble() * 2 - 1) * shape.reach * 0.6;
+			// Bare branches snap where they hit the ground: the lower half nearer the stump, close to the trunk's line and low.
+			boolean bare = tree.leaves == null;
+			double along = shape.height * (bare ? 0.15 + 0.4 * random.nextDouble() : 0.3 + 0.7 * random.nextDouble());
+			double side = (random.nextDouble() * 2 - 1) * shape.reach * (bare ? 0.25 : 0.6);
 			double angle = random.nextDouble() * Math.PI * 2;
 			double speed = 40 + random.nextDouble() * 100;
 			addTwig(twigSet,
 				tree.at.getX() + tree.wayX * along - tree.wayY * side,
 				tree.at.getY() + tree.wayY * along + tree.wayX * side,
-				10 + random.nextDouble() * shape.reach * 0.5,
+				bare ? 5 + random.nextDouble() * 15 : 10 + random.nextDouble() * shape.reach * 0.5,
 				Math.cos(angle) * speed + tree.wayX * 40, Math.sin(angle) * speed + tree.wayY * 40,
 				200 + random.nextDouble() * 180);
 		}

@@ -23,9 +23,6 @@ final class FallingTree
 	private static final int SINK_TICKS = 100;
 	// Share of the sink's average speed it starts at; it speeds up from there.
 	private static final double SINK_START = 0.3;
-	// It shrinks to this share of its size over the sink, about its middle on the ground, a new size each client tick.
-	private static final double SHRINK_TO = 0.4;
-	private static final int SHRINK_FRAMES = SINK_TICKS;
 	private static final double BOUNCE_DEGREES = 5;
 	private static final int TILT_FRAMES = 30;
 	// Bare poses from this tilt frame on, enough for the bounce at the steepest landing.
@@ -53,10 +50,6 @@ final class FallingTree
 	// Its poses, each built the first time it is shown, so the work is spread over the fall.
 	private final Model[] tilt = new Model[TILT_FRAMES + 1];
 	private final Model[] bare = new Model[TILT_FRAMES + 1 - BARE_FROM];
-	// The lying pose unlit, kept to build the shrinking poses from; each is shown once, so only the last is kept.
-	private ModelData lying;
-	private Model shrunk;
-	private int shrunkStep;
 	// Ground height under it, and how far the lying tree must go down to be out of sight (worked out as it starts
 	// sinking).
 	private final int groundZ;
@@ -406,43 +399,6 @@ final class FallingTree
 	}
 
 	/**
-	 * The lying pose shrunk k of SHRINK_FRAMES of the way to SHRINK_TO, about its middle on the ground.
-	 */
-	private Model shrinkPose(int k)
-	{
-		if (shrunkStep != k)
-		{
-			ModelData copy = lying.shallowCopy().cloneVertices();
-			float[] x = copy.getVerticesX();
-			float[] y = copy.getVerticesY();
-			float[] z = copy.getVerticesZ();
-			float minX = Float.MAX_VALUE;
-			float maxX = -Float.MAX_VALUE;
-			float minZ = Float.MAX_VALUE;
-			float maxZ = -Float.MAX_VALUE;
-			for (int v = 0; v < copy.getVerticesCount(); v++)
-			{
-				minX = Math.min(minX, x[v]);
-				maxX = Math.max(maxX, x[v]);
-				minZ = Math.min(minZ, z[v]);
-				maxZ = Math.max(maxZ, z[v]);
-			}
-			float middleX = (minX + maxX) / 2;
-			float middleZ = (minZ + maxZ) / 2;
-			float scale = (float) (1 - (1 - SHRINK_TO) * k / SHRINK_FRAMES);
-			for (int v = 0; v < copy.getVerticesCount(); v++)
-			{
-				x[v] = middleX + (x[v] - middleX) * scale;
-				y[v] *= scale;
-				z[v] = middleZ + (z[v] - middleZ) * scale;
-			}
-			shrunk = TreeModels.light(copy, type);
-			shrunkStep = k;
-		}
-		return shrunk;
-	}
-
-	/**
 	 * Moves it one client tick on. False once it has sunk away.
 	 */
 	boolean update()
@@ -469,8 +425,7 @@ final class FallingTree
 			pose = barePose(TILT_FRAMES);
 			if (model != null)
 			{
-				// Only the lying pose (and its shrinking copies) is shown from here on, so the rest can go.
-				lying = tipped(landed, landing);
+				// Only the lying pose is shown from here on, so the rest can go.
 				model = null;
 				landed = null;
 				Arrays.fill(tilt, null);
@@ -491,11 +446,6 @@ final class FallingTree
 			}
 			// Lowered whole into the ground, moving from the start and speeding up the whole way.
 			double share = (double) (ticks - FALL_TICKS - BOUNCE_TICKS - LIE_TICKS) / SINK_TICKS;
-			int step = (int) Math.round(share * SHRINK_FRAMES);
-			if (step > 0)
-			{
-				pose = shrinkPose(step);
-			}
 			sunk = sinkDepth * (SINK_START * share + (1 - SINK_START) * share * share * share);
 		}
 		else

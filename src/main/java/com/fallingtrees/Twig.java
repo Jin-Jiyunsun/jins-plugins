@@ -2,7 +2,6 @@ package com.fallingtrees;
 
 import java.util.Random;
 import net.runelite.api.Client;
-import net.runelite.api.Model;
 import net.runelite.api.Perspective;
 import net.runelite.api.RuneLiteObject;
 import net.runelite.api.WorldView;
@@ -28,7 +27,7 @@ final class Twig
 	private static final int SHRINK_TICKS = 25;
 
 	private final RuneLiteObject object;
-	private final Model[] frames;
+	private final Frames frames;
 	private double x;
 	private double y;
 	private double height;
@@ -48,7 +47,7 @@ final class Twig
 	/**
 	 * A twig at local (x, y), height above the ground, moving at (vx, vy, vh) units a second.
 	 */
-	Twig(Client client, Model[] frames, double x, double y, double height, double vx, double vy, double vh,
+	Twig(Client client, Frames frames, double x, double y, double height, double vx, double vy, double vh,
 		Random random)
 	{
 		this.frames = frames;
@@ -77,7 +76,7 @@ final class Twig
 			if (restTicks < SHRINK_TICKS)
 			{
 				int step = (SHRINK_TICKS - 1 - restTicks) * TwigModels.SHRINK_FRAMES / SHRINK_TICKS;
-				object.setModel(frames[(flipped ? TwigModels.SHRINK_FLIPPED_FROM : TwigModels.SHRINK_FROM) + step]);
+				object.setModel(frames.get((flipped ? TwigModels.SHRINK_FLIPPED_FROM : TwigModels.SHRINK_FROM) + step));
 			}
 			return restTicks > 0;
 		}
@@ -116,7 +115,7 @@ final class Twig
 				frame = flipped ? TwigModels.FLAT_FLIPPED : TwigModels.FLAT;
 			}
 		}
-		object.setModel(frames[frame]);
+		object.setModel(frames.get(frame));
 		object.setLocation(at, plane);
 		object.setZ(Perspective.getTileHeight(client, at, plane) - (int) height - LIFT);
 		object.setOrientation((int) yaw & 2047);

@@ -7,7 +7,6 @@ import java.util.Map;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
-import net.runelite.api.Model;
 import net.runelite.api.ModelData;
 import net.runelite.api.gameval.ItemID;
 
@@ -32,10 +31,10 @@ class LeafModels
 	private final Client client;
 	private List<ModelData> shapes;
 	private int shadeMiddle;
-	private final Map<Integer, Model[][]> byColour = new LinkedHashMap<Integer, Model[][]>(COLOURS_KEPT, 0.75f, true)
+	private final Map<Integer, Frames[]> byColour = new LinkedHashMap<Integer, Frames[]>(COLOURS_KEPT, 0.75f, true)
 	{
 		@Override
-		protected boolean removeEldestEntry(Map.Entry<Integer, Model[][]> eldest)
+		protected boolean removeEldestEntry(Map.Entry<Integer, Frames[]> eldest)
 		{
 			return size() > COLOURS_KEPT;
 		}
@@ -55,13 +54,13 @@ class LeafModels
 
 	/**
 	 * Every leaf shape in a colour (packed HSL), each as PITCH_FRAMES pitched models then SHRINK_FRAMES shrinking
-	 * ones; smaller for leaves knocked loose by an axe. Null if the leaf model is missing.
+	 * ones, lit as they're needed; smaller for leaves knocked loose by an axe. Null if the leaf model is missing.
 	 */
-	Model[][] forColour(int colour, boolean chop)
+	Frames[] forColour(int colour, boolean chop)
 	{
 		// Colours are 16 bits, so the size goes above them in the key.
 		int key = colour | (chop ? 1 << 16 : 0);
-		Model[][] known = byColour.get(key);
+		Frames[] known = byColour.get(key);
 		if (known != null)
 		{
 			return known;
@@ -74,27 +73,21 @@ class LeafModels
 		{
 			return null;
 		}
-		Model[][] models = new Model[shapes.size()][];
-		for (int s = 0; s < models.length; s++)
+		Frames[] sets = new Frames[shapes.size()];
+		for (int s = 0; s < sets.length; s++)
 		{
-			ModelData coloured = recolour(shapes.get(s), colour);
-			if (chop)
+			ModelData coloured = chop ? scaled(recolour(shapes.get(s), colour), CHOP_SCALE) : recolour(shapes.get(s), colour);
+			sets[s] = new Frames(PITCH_FRAMES + SHRINK_FRAMES, k ->
 			{
-				coloured = scaled(coloured, CHOP_SCALE);
-			}
-			models[s] = new Model[PITCH_FRAMES + SHRINK_FRAMES];
-			for (int k = 0; k < PITCH_FRAMES; k++)
-			{
-				double angle = -PITCH_MOST + 2 * PITCH_MOST * k / (PITCH_FRAMES - 1);
-				models[s][k] = pitch(coloured, angle).light();
-			}
-			for (int k = 0; k < SHRINK_FRAMES; k++)
-			{
-				models[s][SHRINK_FROM + k] = scaled(coloured, 1 - (k + 1f) / (SHRINK_FRAMES + 1)).light();
-			}
+				if (k < PITCH_FRAMES)
+				{
+					return pitch(coloured, -PITCH_MOST + 2 * PITCH_MOST * k / (PITCH_FRAMES - 1)).light();
+				}
+				return scaled(coloured, 1 - (k - SHRINK_FROM + 1f) / (SHRINK_FRAMES + 1)).light();
+			});
 		}
-		byColour.put(key, models);
-		return models;
+		byColour.put(key, sets);
+		return sets;
 	}
 
 	private void buildShapes()

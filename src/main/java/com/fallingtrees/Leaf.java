@@ -2,7 +2,6 @@ package com.fallingtrees;
 
 import java.util.Random;
 import net.runelite.api.Client;
-import net.runelite.api.Model;
 import net.runelite.api.Perspective;
 import net.runelite.api.RuneLiteObject;
 import net.runelite.api.WorldView;
@@ -25,7 +24,7 @@ final class Leaf
 	private static final int SHRINK_TICKS = 25;
 
 	private final RuneLiteObject object;
-	private final Model[] frames;
+	private final Frames frames;
 	private double x;
 	private double y;
 	private double height;
@@ -44,7 +43,7 @@ final class Leaf
 	/**
 	 * A leaf at local (x, y), height above the ground, moving at (vx, vy, vh) units a second.
 	 */
-	Leaf(Client client, Model[] frames, double x, double y, double height, double vx, double vy, double vh,
+	Leaf(Client client, Frames frames, double x, double y, double height, double vx, double vy, double vh,
 		Random random)
 	{
 		this.frames = frames;
@@ -76,7 +75,7 @@ final class Leaf
 			if (restTicks < SHRINK_TICKS)
 			{
 				int step = (SHRINK_TICKS - 1 - restTicks) * LeafModels.SHRINK_FRAMES / SHRINK_TICKS;
-				object.setModel(frames[LeafModels.SHRINK_FROM + step]);
+				object.setModel(frames.get(LeafModels.SHRINK_FROM + step));
 			}
 			return restTicks > 0;
 		}
@@ -106,7 +105,7 @@ final class Leaf
 		{
 			frame = (int) Math.round((Math.sin(phase) * 0.5 + 0.5) * (LeafModels.PITCH_FRAMES - 1));
 		}
-		object.setModel(frames[frame]);
+		object.setModel(frames.get(frame));
 		object.setLocation(at, plane);
 		object.setZ(Perspective.getTileHeight(client, at, plane) - (int) height - LIFT);
 		object.setOrientation((int) yaw & 2047);

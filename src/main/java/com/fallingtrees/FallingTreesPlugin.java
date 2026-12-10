@@ -1,6 +1,7 @@
 package com.fallingtrees;
 
 import com.google.inject.Provides;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Set;
 import java.util.HashMap;
@@ -13,7 +14,6 @@ import net.runelite.api.Client;
 import net.runelite.api.GameObject;
 import net.runelite.api.GameState;
 import net.runelite.api.MenuAction;
-import net.runelite.api.Model;
 import net.runelite.api.ModelData;
 import net.runelite.api.ObjectComposition;
 import net.runelite.api.Perspective;
@@ -33,6 +33,7 @@ import net.runelite.api.gameval.ObjectID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.PluginChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.plugins.PluginManager;
@@ -57,6 +58,8 @@ public class FallingTreesPlugin extends Plugin
 	private static final int MOST_FOR_OTHERS_CHOPS = 30;
 	// Twigs out at once.
 	private static final int MOST_TWIGS = 40;
+	// Nanoseconds of building ahead of time a client tick.
+	private static final long WORK_BUDGET = 1_000_000;
 	// Degrees the fall direction may stray either way from the chopper's right.
 	private static final double FALL_SPREAD = 20;
 	// Other players' trees only fall while fewer than this are falling; yours always do.
@@ -128,8 +131,10 @@ public class FallingTreesPlugin extends Plugin
 	private final List<Leaf> leaves = new ArrayList<>();
 	private final List<Twig> twigs = new ArrayList<>();
 	private final List<FallingTree> falling = new ArrayList<>();
-	// Felled trees wait a client tick for their stumps to appear, to be cut at the stump's height.
-	private final List<Runnable> pendingFalls = new ArrayList<>();
+	// Felled trees being set up, a stage a client tick (see FallSetup).
+	private final List<FallSetup> setups = new ArrayList<>();
+	// Models to build ahead of time, run for up to WORK_BUDGET each client tick.
+	private final ArrayDeque<Runnable> work = new ArrayDeque<>();
 
 	// The tree being chopped: its scene object, the id the menu gave, and the tree it shows as now.
 	private GameObject target;
@@ -142,6 +147,8 @@ public class FallingTreesPlugin extends Plugin
 	private final Map<GameObject, Chop> othersChops = new HashMap<>();
 	// Other players' last animation and frame, to catch their axe hits.
 	private final Map<Player, int[]> othersFrames = new HashMap<>();
+	// Whether 117 HD is running: checked on start, then kept up to date as plugins start and stop (on any thread).
+	private volatile boolean hdRunning;
 	private int lastChopTick = Integer.MIN_VALUE / 2;
 	private int lastAnimation = -1;
 	private int lastFrame = -1;
@@ -150,6 +157,14 @@ public class FallingTreesPlugin extends Plugin
 	protected void startUp() throws Exception
 	{
 		trees.load();
+		hdRunning = false;
+		for (Plugin plugin : pluginManager.getPlugins())
+		{
+			if (plugin.getName().equals(HD_PLUGIN_NAME) && pluginManager.isPluginActive(plugin))
+			{
+				hdRunning = true;
+			}
+		}
 	}
 
 	@Override
@@ -164,6 +179,7 @@ public class FallingTreesPlugin extends Plugin
 			twigModels.clear();
 			canopies.clear();
 			uppers.clear();
+			work.clear();
 		});
 	}
 
@@ -197,6 +213,63 @@ public class FallingTreesPlugin extends Plugin
 		if (trees.type(targetTree) == null)
 		{
 			target = null;
+		}
+		if (target != null)
+		{
+			prepare(target, targetTree);
+		}
+	}
+
+	/**
+	 * Queues building what axe hits on a tree need, its leaves, twigs and where they come from, ahead of the first
+	 * swing. A hit before it's done builds what it needs itself.
+	 */
+	private void prepare(GameObject tree, int treeId)
+	{
+		TreeType type = trees.type(treeId);
+		int rotation = tree.getConfig() >> 6 & 3;
+		int key = treeId * 4 + rotation;
+		work.add(() ->
+		{
+			TreeShape shape = trees.shape(treeId, type);
+			if (shape == null)
+			{
+				return;
+			}
+			if (shape.leafColour != -1)
+			{
+				work.add(() -> canopies.computeIfAbsent(key, k -> trees.canopyTriangles(type, rotation)));
+			}
+			if (config.twigChancePerChop() > 0)
+			{
+				work.add(() -> uppers.computeIfAbsent(key, k -> trees.upperTriangles(type, rotation)));
+				work.add(() -> warm(twigModels.forColour(twigColour(shape))));
+			}
+			if (shape.leafColour != -1)
+			{
+				work.add(() -> warm(leafModels.forColour(shape.leafColour, true)));
+			}
+		});
+	}
+
+	/**
+	 * Queues lighting every frame of some leaf or twig shapes ahead of time, unless already queued.
+	 */
+	private void warm(Frames[] sets)
+	{
+		for (int s = 0; sets != null && s < sets.length; s++)
+		{
+			Frames set = sets[s];
+			if (set.queued)
+			{
+				continue;
+			}
+			set.queued = true;
+			for (int k = 0; k < set.size(); k++)
+			{
+				int frame = k;
+				work.add(() -> set.get(frame));
+			}
 		}
 	}
 
@@ -242,7 +315,7 @@ public class FallingTreesPlugin extends Plugin
 	public void onGameTick(GameTick event)
 	{
 		Player player = client.getLocalPlayer();
-		if (player != null && HIT_FRAMES.containsKey(player.getAnimation()))
+		if (player != null && hitFrame(player.getAnimation()) != null)
 		{
 			lastChopTick = client.getTickCount();
 		}
@@ -279,7 +352,7 @@ public class FallingTreesPlugin extends Plugin
 			return;
 		}
 		Chop chop = othersChops.remove(event.getGameObject());
-		if (chop != null && config.treesFall() && falling.size() + pendingFalls.size() < MOST_OTHERS_FALLING)
+		if (chop != null && config.treesFall() && falling.size() + setups.size() < MOST_OTHERS_FALLING)
 		{
 			fall(event.getGameObject(), chop.tree, chop.from);
 		}
@@ -299,7 +372,7 @@ public class FallingTreesPlugin extends Plugin
 		{
 			int animation = player.getAnimation();
 			int frame = player.getAnimationFrame();
-			Integer hit = HIT_FRAMES.get(animation);
+			Integer hit = hitFrame(animation);
 			if (hit != null && frame == hit && (frame != lastFrame || animation != lastAnimation) && target != null)
 			{
 				chopped(target, targetTree, player);
@@ -311,12 +384,22 @@ public class FallingTreesPlugin extends Plugin
 		{
 			othersChopping(player);
 		}
-		for (Runnable fall : pendingFalls)
+		setups.removeIf(FallSetup::step);
+		long start = System.nanoTime();
+		while (!work.isEmpty() && System.nanoTime() - start < WORK_BUDGET)
 		{
-			fall.run();
+			work.poll().run();
 		}
-		pendingFalls.clear();
 		updateEffects();
+	}
+
+	/**
+	 * The frame of a woodcutting animation where the axe meets the tree, or null for any other animation.
+	 */
+	private static Integer hitFrame(int animation)
+	{
+		// Most players most of the time have no animation; checking first saves boxing it for the lookup.
+		return animation == -1 ? null : HIT_FRAMES.get(animation);
 	}
 
 	/**
@@ -333,7 +416,7 @@ public class FallingTreesPlugin extends Plugin
 			int animation = player.getAnimation();
 			int frame = player.getAnimationFrame();
 			int[] last = othersFrames.computeIfAbsent(player, p -> new int[]{-1, -1});
-			Integer hit = HIT_FRAMES.get(animation);
+			Integer hit = hitFrame(animation);
 			if (hit != null && frame == hit && (frame != last[1] || animation != last[0]))
 			{
 				GameObject tree = facedTree(player);
@@ -408,7 +491,9 @@ public class FallingTreesPlugin extends Plugin
 		}
 		int rotation = tree.getConfig() >> 6 & 3;
 		boolean mine = chopper == client.getLocalPlayer();
-		Model[][] leafSet = shape.leafColour == -1 ? null : leafModels.forColour(shape.leafColour, true);
+		Frames[] leafSet = shape.leafColour == -1 ? null : leafModels.forColour(shape.leafColour, true);
+		// Builds the rest ahead of time, for other players' trees which no click prepared.
+		warm(leafSet);
 		float[] canopy = leafSet == null ? null : canopies.computeIfAbsent(treeId * 4 + rotation, key -> trees.canopyTriangles(type, rotation));
 		for (int i = 0; i < config.leavesPerChop() && leafSet != null && canopy.length > 0; i++)
 		{
@@ -423,7 +508,8 @@ public class FallingTreesPlugin extends Plugin
 		if (random.nextInt(100) < config.twigChancePerChop())
 		{
 			float[] upper = uppers.computeIfAbsent(treeId * 4 + rotation, key -> trees.upperTriangles(type, rotation));
-			Model[][] twigSet = twigModels.forColour(twigColour(shape));
+			Frames[] twigSet = twigModels.forColour(twigColour(shape));
+			warm(twigSet);
 			if (upper.length > 0 && twigSet != null)
 			{
 				double[] from = pointOn(upper);
@@ -460,7 +546,7 @@ public class FallingTreesPlugin extends Plugin
 	 */
 	private int twigColour(TreeShape shape)
 	{
-		return hdRunning() ? TreeModels.darken(shape.barkColour, HD_BARK_DARKNESS) & 0xFFFF : shape.barkColour;
+		return hdRunning ? TreeModels.darken(shape.barkColour, HD_BARK_DARKNESS) & 0xFFFF : shape.barkColour;
 	}
 
 	/**
@@ -508,52 +594,101 @@ public class FallingTreesPlugin extends Plugin
 			wayX /= length;
 			wayY /= length;
 		}
-		Model[][] leafSet = shape.leafColour == -1 ? null : leafModels.forColour(shape.leafColour, false);
 		// A quarter turn clockwise from the way the chopper faced the tree, give or take a little
 		double turn = -Math.PI / 2 + Math.toRadians(FALL_SPREAD) * (random.nextDouble() * 2 - 1);
 		double towardsX = wayX * Math.cos(turn) - wayY * Math.sin(turn);
 		double towardsY = wayX * Math.sin(turn) + wayY * Math.cos(turn);
-		pendingFalls.add(() ->
+		setups.add(new FallSetup(model, type, shape, at, plane, towardsX, towardsY));
+	}
+
+	/**
+	 * A felled tree's copy being set up over a few client ticks, so the work isn't all in one frame. It starts the
+	 * client tick after the tree goes, once the stump has spawned.
+	 */
+	private final class FallSetup
+	{
+		private final ModelData model;
+		private final TreeType type;
+		private final TreeShape shape;
+		private final LocalPoint at;
+		private final int plane;
+		private final double towardsX;
+		private final double towardsY;
+		private final Frames[] leafSet;
+		private int stage;
+		private ModelData cap;
+		private float cut;
+		// Shown standing from the first stage, and falling once set up.
+		private FallingTree tree;
+
+		FallSetup(ModelData model, TreeType type, TreeShape shape, LocalPoint at, int plane, double towardsX,
+			double towardsY)
 		{
-			GameObject stumpObject = stumpObject(at, plane);
-			ModelData stump = stumpObject == null ? null : trees.build(stumpType(stumpObject), stumpObject.getConfig() >> 6 & 3);
-			ModelData cap = stump == null ? null : trees.capFrom(stump);
-			boolean hd = hdRunning();
-			if (cap != null && HD_SNAPPED_STUMPS.contains(stumpObject.getId()) && hd)
+			this.model = model;
+			this.type = type;
+			this.shape = shape;
+			this.at = at;
+			this.plane = plane;
+			this.towardsX = towardsX;
+			this.towardsY = towardsY;
+			leafSet = shape.leafColour == -1 ? null : leafModels.forColour(shape.leafColour, false);
+		}
+
+		/**
+		 * Does the next stage. True once the tree is falling.
+		 */
+		boolean step()
+		{
+			switch (stage++)
 			{
-				snapLikeHd(cap, stumpObject, at, plane);
+				case 0:
+					// Cut at the stump's height and shown standing; its leaves and twigs start building for the landing.
+					GameObject stumpObject = stumpObject(at, plane);
+					ModelData stump = stumpObject == null ? null : trees.build(stumpType(stumpObject), stumpObject.getConfig() >> 6 & 3);
+					cap = stump == null ? null : trees.capFrom(stump);
+					if (cap != null && HD_SNAPPED_STUMPS.contains(stumpObject.getId()) && hdRunning)
+					{
+						snapLikeHd(cap, stumpObject, at, plane);
+					}
+					if (hdRunning)
+					{
+						TreeModels.darkenTrunk(model, HD_BARK_DARKNESS);
+						if (cap != null)
+						{
+							TreeModels.darkenTrunk(cap, HD_BARK_DARKNESS);
+						}
+					}
+					cut = cap != null ? TreeModels.top(cap) : stump == null ? 0 : TreeModels.top(stump);
+					TreeModels.cutBelow(model, cut);
+					tree = new FallingTree(client, model, type, at, plane, towardsX, towardsY, shape, leafSet);
+					warm(leafSet);
+					warm(twigModels.forColour(twigColour(shape)));
+					return false;
+				case 1:
+					if (cap != null)
+					{
+						// The cap takes the trunk's shape, then the trunk's edge closes onto it.
+						TreeModels.fitCapToCut(cap, model, cut);
+						TreeModels.snapCutToRim(model, cap, cut);
+					}
+					return false;
+				default:
+					ModelData full = model;
+					// A leafy canopy goes when it lands, as its leaves burst out; bare branches stay.
+					ModelData landed = leafSet == null ? full : trees.withoutCanopy(full);
+					if (cap != null)
+					{
+						// The stump's top closes the cut end; added after the canopy work, which would take its texture for
+						// leaves. Tucked a unit in, so merging doesn't join its corners to the trunk's.
+						TreeModels.raise(cap, 1);
+						full = client.mergeModels(full, cap);
+						landed = client.mergeModels(landed, cap);
+					}
+					tree.ready(full, landed, cut);
+					falling.add(tree);
+					return true;
 			}
-			if (hd)
-			{
-				TreeModels.darkenTrunk(model, HD_BARK_DARKNESS);
-				if (cap != null)
-				{
-					TreeModels.darkenTrunk(cap, HD_BARK_DARKNESS);
-				}
-			}
-			float cut = cap != null ? TreeModels.top(cap) : stump == null ? 0 : TreeModels.top(stump);
-			TreeModels.cutBelow(model, cut);
-			if (cap != null)
-			{
-				// The cap takes the trunk's shape, then the trunk's edge closes onto it.
-				TreeModels.fitCapToCut(cap, model, cut);
-				TreeModels.snapCutToRim(model, cap, cut);
-			}
-			ModelData full = model;
-			// A leafy canopy goes when it lands, as its leaves burst out; bare branches stay.
-			ModelData landed = leafSet == null ? full : trees.withoutCanopy(full);
-			if (cap != null)
-			{
-				// The stump's top closes the cut end; added after the canopy work, which would take its texture for leaves.
-				// Tucked a unit in, so merging doesn't join its corners to the trunk's.
-				TreeModels.raise(cap, 1);
-				full = client.mergeModels(full, cap);
-				landed = client.mergeModels(landed, cap);
-			}
-			FallingTree fallen = new FallingTree(client, full, landed, type, at, plane, towardsX, towardsY, cut, shape,
-				leafSet);
-			falling.add(fallen);
-		});
+		}
 	}
 
 	/**
@@ -623,19 +758,13 @@ public class FallingTreesPlugin extends Plugin
 		}
 	}
 
-	/**
-	 * Whether the 117 HD plugin is running.
-	 */
-	private boolean hdRunning()
+	@Subscribe
+	public void onPluginChanged(PluginChanged event)
 	{
-		for (Plugin plugin : pluginManager.getPlugins())
+		if (event.getPlugin().getName().equals(HD_PLUGIN_NAME))
 		{
-			if (plugin.getName().equals(HD_PLUGIN_NAME) && pluginManager.isPluginActive(plugin))
-			{
-				return true;
-			}
+			hdRunning = event.isLoaded();
 		}
-		return false;
 	}
 
 	/**
@@ -644,7 +773,7 @@ public class FallingTreesPlugin extends Plugin
 	private void burst(FallingTree tree)
 	{
 		TreeShape shape = tree.shape;
-		Model[][] twigSet = twigModels.forColour(twigColour(shape));
+		Frames[] twigSet = twigModels.forColour(twigColour(shape));
 		for (int i = 0; i < config.twigsWhenFelled() && twigSet != null; i++)
 		{
 			double along = shape.height * (0.3 + 0.7 * random.nextDouble());
@@ -677,23 +806,23 @@ public class FallingTreesPlugin extends Plugin
 		}
 	}
 
-	private void addLeaf(Model[][] models, double x, double y, double height, double vx, double vy, double vh)
+	private void addLeaf(Frames[] models, double x, double y, double height, double vx, double vy, double vh)
 	{
 		if (leaves.size() >= MOST_LEAVES)
 		{
 			return;
 		}
-		Model[] shape = models[random.nextInt(models.length)];
+		Frames shape = models[random.nextInt(models.length)];
 		leaves.add(new Leaf(client, shape, x, y, height, vx, vy, vh, random));
 	}
 
-	private void addTwig(Model[][] models, double x, double y, double height, double vx, double vy, double vh)
+	private void addTwig(Frames[] models, double x, double y, double height, double vx, double vy, double vh)
 	{
 		if (twigs.size() >= MOST_TWIGS)
 		{
 			return;
 		}
-		Model[] shape = models[random.nextInt(models.length)];
+		Frames shape = models[random.nextInt(models.length)];
 		twigs.add(new Twig(client, shape, x, y, height, vx, vy, vh, random));
 	}
 
@@ -739,7 +868,14 @@ public class FallingTreesPlugin extends Plugin
 
 	private void clearEffects()
 	{
-		pendingFalls.clear();
+		for (FallSetup setup : setups)
+		{
+			if (setup.tree != null)
+			{
+				setup.tree.remove();
+			}
+		}
+		setups.clear();
 		othersChops.clear();
 		othersFrames.clear();
 		leaves.forEach(Leaf::remove);

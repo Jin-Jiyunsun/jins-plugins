@@ -31,34 +31,41 @@ final class FallingTree
 	private static final double SLIP = 0.7;
 
 	private final RuneLiteObject object;
-	private final Model[] tilt;
-	// Poses without the canopy, shown once it has landed and its leaves burst out.
-	private final Model[] bare;
-	// Ground height under it, and how far the lying tree must go down to be out of sight.
+	// The models it tips over as, standing, and without the canopy for once it has landed and its leaves burst out.
+	// Null until it's ready to fall.
+	private ModelData model;
+	private ModelData landed;
+	private final TreeType type;
+	// Its poses, each built the first time it is shown, so the work is spread over the fall.
+	private final Model[] tilt = new Model[TILT_FRAMES + 1];
+	private final Model[] bare = new Model[TILT_FRAMES + 1 - BARE_FROM];
+	// Ground height under it, and how far the lying tree must go down to be out of sight (worked out as it starts
+	// sinking).
 	private final int groundZ;
-	private final float sinkDepth;
+	private float sinkDepth = -1;
 	// Height of the stump it was cut from, and how far ahead of its middle the front edge of the cut is: it hinges
 	// on that edge, so the rest of its base swings up clear of the stump.
-	private final float cut;
-	private final double hinge;
+	private float cut;
+	private double hinge;
 	// Angle (radians from upright) it lands at: a right angle on flat ground, less uphill, more downhill.
-	private final double landing;
+	private double landing;
+	private final Client client;
 	final LocalPoint at;
 	final int plane;
 	final double wayX;
 	final double wayY;
 	final TreeShape shape;
-	final Model[][] leaves;
+	final Frames[] leaves;
 	private int ticks;
 
 	/**
-	 * Builds every pose up front; (wayX, wayY) is the unit direction it falls in, cut the stump's height, and
-	 * landed the model it lies as.
+	 * A copy shown standing as it is, until ready; (wayX, wayY) is the unit direction it will fall in.
 	 */
-	FallingTree(Client client, ModelData model, ModelData landed, TreeType type, LocalPoint at, int plane,
-		double wayX, double wayY, float cut, TreeShape shape, Model[][] leaves)
+	FallingTree(Client client, ModelData standing, TreeType type, LocalPoint at, int plane, double wayX, double wayY,
+		TreeShape shape, Frames[] leaves)
 	{
-		this.cut = cut;
+		this.client = client;
+		this.type = type;
 		this.at = at;
 		this.plane = plane;
 		this.wayX = wayX;
@@ -66,29 +73,24 @@ final class FallingTree
 		this.shape = shape;
 		this.leaves = leaves;
 		groundZ = Perspective.getTileHeight(client, at, plane);
-		hinge = frontOfCut(model);
-		landing = landingAngle(client);
-		tilt = new Model[TILT_FRAMES + 1];
-		for (int k = 0; k <= TILT_FRAMES; k++)
-		{
-			tilt[k] = TreeModels.light(tipped(model, landing * k / TILT_FRAMES), type);
-		}
-		bare = new Model[TILT_FRAMES + 1 - BARE_FROM];
-		for (int k = BARE_FROM; k <= TILT_FRAMES; k++)
-		{
-			bare[k - BARE_FROM] = TreeModels.light(tipped(landed, landing * k / TILT_FRAMES), type);
-		}
-		float highest = 0;
-		for (float y : bare[bare.length - 1].getVerticesY())
-		{
-			highest = Math.max(highest, -y);
-		}
-		sinkDepth = highest + 8;
 		object = client.createRuneLiteObject();
-		object.setModel(tilt[0]);
+		object.setModel(TreeModels.light(standing, type));
 		object.setLocation(at, plane);
 		object.setZ(groundZ);
 		object.setActive(true);
+	}
+
+	/**
+	 * Sets it to fall from the next update: model is what it tips over as, landed what it lies as once its canopy is
+	 * gone, and cut the stump's height.
+	 */
+	void ready(ModelData model, ModelData landed, float cut)
+	{
+		this.model = model;
+		this.landed = landed;
+		this.cut = cut;
+		hinge = frontOfCut(model);
+		landing = landingAngle(client);
 	}
 
 	/**
@@ -180,39 +182,72 @@ final class FallingTree
 	}
 
 	/**
+	 * The pose tipped k of TILT_FRAMES of the way to its landing angle.
+	 */
+	private Model tiltPose(int k)
+	{
+		if (tilt[k] == null)
+		{
+			tilt[k] = TreeModels.light(tipped(model, landing * k / TILT_FRAMES), type);
+		}
+		return tilt[k];
+	}
+
+	/**
+	 * The same without the canopy, for k from BARE_FROM.
+	 */
+	private Model barePose(int k)
+	{
+		if (bare[k - BARE_FROM] == null)
+		{
+			bare[k - BARE_FROM] = TreeModels.light(tipped(landed, landing * k / TILT_FRAMES), type);
+		}
+		return bare[k - BARE_FROM];
+	}
+
+	/**
 	 * Moves it one client tick on. False once it has sunk away.
 	 */
 	boolean update()
 	{
 		ticks++;
-		Model model;
+		Model pose;
 		if (ticks <= FALL_TICKS)
 		{
 			double share = (double) ticks / FALL_TICKS;
-			model = tilt[(int) Math.round(share * share * TILT_FRAMES)];
+			pose = tiltPose((int) Math.round(share * share * TILT_FRAMES));
 		}
 		else if (ticks <= FALL_TICKS + BOUNCE_TICKS)
 		{
 			double share = (double) (ticks - FALL_TICKS) / BOUNCE_TICKS;
 			double angle = landing - Math.toRadians(BOUNCE_DEGREES) * Math.sin(Math.PI * share);
-			model = bare[Math.max(0, (int) Math.round(angle / landing * TILT_FRAMES) - BARE_FROM)];
+			pose = barePose(Math.max(BARE_FROM, (int) Math.round(angle / landing * TILT_FRAMES)));
 		}
 		else if (ticks <= FALL_TICKS + BOUNCE_TICKS + LIE_TICKS)
 		{
-			model = bare[bare.length - 1];
+			pose = barePose(TILT_FRAMES);
 		}
 		else if (ticks <= FALL_TICKS + BOUNCE_TICKS + LIE_TICKS + SINK_TICKS)
 		{
+			pose = barePose(TILT_FRAMES);
+			if (sinkDepth < 0)
+			{
+				float highest = 0;
+				for (float y : pose.getVerticesY())
+				{
+					highest = Math.max(highest, -y);
+				}
+				sinkDepth = highest + 8;
+			}
 			// Lowered whole into the ground, moving from the start and speeding up the whole way.
 			double share = (double) (ticks - FALL_TICKS - BOUNCE_TICKS - LIE_TICKS) / SINK_TICKS;
 			object.setZ(groundZ + (int) (sinkDepth * (SINK_START * share + (1 - SINK_START) * share * share * share)));
-			model = bare[bare.length - 1];
 		}
 		else
 		{
 			return false;
 		}
-		object.setModel(model);
+		object.setModel(pose);
 		return true;
 	}
 

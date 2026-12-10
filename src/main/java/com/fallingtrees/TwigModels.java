@@ -7,7 +7,6 @@ import java.util.Map;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
-import net.runelite.api.Model;
 import net.runelite.api.ModelData;
 
 /**
@@ -33,10 +32,10 @@ class TwigModels
 
 	private final Client client;
 	private List<ModelData> shapes;
-	private final Map<Integer, Model[][]> byColour = new LinkedHashMap<Integer, Model[][]>(COLOURS_KEPT, 0.75f, true)
+	private final Map<Integer, Frames[]> byColour = new LinkedHashMap<Integer, Frames[]>(COLOURS_KEPT, 0.75f, true)
 	{
 		@Override
-		protected boolean removeEldestEntry(Map.Entry<Integer, Model[][]> eldest)
+		protected boolean removeEldestEntry(Map.Entry<Integer, Frames[]> eldest)
 		{
 			return size() > COLOURS_KEPT;
 		}
@@ -56,11 +55,11 @@ class TwigModels
 
 	/**
 	 * Every twig shape in a colour (packed HSL), each as TUMBLE_FRAMES turned models then SHRINK_FRAMES shrinking
-	 * ones for each flat side. Null if the twig models are missing.
+	 * ones for each flat side, lit as they're needed. Null if the twig models are missing.
 	 */
-	Model[][] forColour(int colour)
+	Frames[] forColour(int colour)
 	{
-		Model[][] known = byColour.get(colour);
+		Frames[] known = byColour.get(colour);
 		if (known != null)
 		{
 			return known;
@@ -73,25 +72,24 @@ class TwigModels
 		{
 			return null;
 		}
-		Model[][] models = new Model[shapes.size()][];
-		for (int s = 0; s < models.length; s++)
+		Frames[] sets = new Frames[shapes.size()];
+		for (int s = 0; s < sets.length; s++)
 		{
 			ModelData coloured = recolour(shapes.get(s), colour);
-			models[s] = new Model[TUMBLE_FRAMES + 2 * SHRINK_FRAMES];
-			for (int k = 0; k < TUMBLE_FRAMES; k++)
+			sets[s] = new Frames(TUMBLE_FRAMES + 2 * SHRINK_FRAMES, k ->
 			{
-				models[s][k] = turned(coloured, Math.PI * 2 * k / TUMBLE_FRAMES).light();
-			}
-			ModelData flipped = turned(coloured, Math.PI);
-			for (int k = 0; k < SHRINK_FRAMES; k++)
-			{
-				float scale = 1 - (k + 1f) / (SHRINK_FRAMES + 1);
-				models[s][SHRINK_FROM + k] = scaled(coloured, scale).light();
-				models[s][SHRINK_FLIPPED_FROM + k] = scaled(flipped, scale).light();
-			}
+				if (k < TUMBLE_FRAMES)
+				{
+					return turned(coloured, Math.PI * 2 * k / TUMBLE_FRAMES).light();
+				}
+				boolean flipped = k >= SHRINK_FLIPPED_FROM;
+				int step = k - (flipped ? SHRINK_FLIPPED_FROM : SHRINK_FROM);
+				ModelData lying = flipped ? turned(coloured, Math.PI) : coloured;
+				return scaled(lying, 1 - (step + 1f) / (SHRINK_FRAMES + 1)).light();
+			});
 		}
-		byColour.put(colour, models);
-		return models;
+		byColour.put(colour, sets);
+		return sets;
 	}
 
 	private void buildShapes()

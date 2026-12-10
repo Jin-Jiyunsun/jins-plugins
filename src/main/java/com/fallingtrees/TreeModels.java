@@ -24,6 +24,8 @@ class TreeModels
 	private static final int LEAF_HUE_FROM = 10;
 	// The twig models' own brown (packed HSL), for trees without a plain trunk colour.
 	private static final int DEFAULT_BARK = 6674;
+	// The vanilla texture of magic trees' stars (117 HD's MAGIC_STARS).
+	private static final short MAGIC_STARS = 34;
 	// A stump's top faces lie within this of its highest point.
 	private static final float CAP_DEPTH = 3;
 	// Fewer plain top faces than this (and no ring) don't close a cut end; a jagged or sloping top.
@@ -277,6 +279,17 @@ class TreeModels
 		for (int i = 0; i < type.retextureFrom.length && model.getFaceTextures() != null; i++)
 		{
 			model.retexture(type.retextureFrom[i], type.retextureTo[i]);
+		}
+		short[] textures = model.getFaceTextures();
+		for (int f = 0; textures != null && f < model.getFaceCount(); f++)
+		{
+			if (textures[f] == MAGIC_STARS)
+			{
+				// Magic trees' sparkles: they'd tumble with the trunk, so the copy goes without them.
+				textures[f] = -1;
+				model.getFaceIndices2()[f] = model.getFaceIndices1()[f];
+				model.getFaceIndices3()[f] = model.getFaceIndices1()[f];
+			}
 		}
 		if (type.mirrored)
 		{

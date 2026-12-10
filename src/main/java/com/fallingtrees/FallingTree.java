@@ -1,5 +1,6 @@
 package com.fallingtrees;
 
+import java.util.Arrays;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
 import net.runelite.api.ModelData;
@@ -32,7 +33,7 @@ final class FallingTree
 
 	private final RuneLiteObject object;
 	// The models it tips over as, standing, and without the canopy for once it has landed and its leaves burst out.
-	// Null until it's ready to fall.
+	// Null until it's ready to fall, and again once it lies still.
 	private ModelData model;
 	private ModelData landed;
 	private final TreeType type;
@@ -226,6 +227,14 @@ final class FallingTree
 		else if (ticks <= FALL_TICKS + BOUNCE_TICKS + LIE_TICKS)
 		{
 			pose = barePose(TILT_FRAMES);
+			if (model != null)
+			{
+				// Only the lying pose is shown from here on, so the rest can go.
+				model = null;
+				landed = null;
+				Arrays.fill(tilt, null);
+				Arrays.fill(bare, 0, bare.length - 1, null);
+			}
 		}
 		else if (ticks <= FALL_TICKS + BOUNCE_TICKS + LIE_TICKS + SINK_TICKS)
 		{

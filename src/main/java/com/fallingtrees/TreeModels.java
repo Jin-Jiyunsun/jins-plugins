@@ -615,8 +615,37 @@ class TreeModels
 	 */
 	static Model light(ModelData model, TreeType type)
 	{
-		return model.light(ModelData.DEFAULT_AMBIENT + type.ambient, ModelData.DEFAULT_CONTRAST + type.contrast,
-			ModelData.DEFAULT_X, ModelData.DEFAULT_Y, ModelData.DEFAULT_Z);
+		return hideCollapsed(model.light(ModelData.DEFAULT_AMBIENT + type.ambient,
+			ModelData.DEFAULT_CONTRAST + type.contrast, ModelData.DEFAULT_X, ModelData.DEFAULT_Y, ModelData.DEFAULT_Z));
+	}
+
+	/**
+	 * Marks faces collapsed to a point (one corner used three times, or three corners moved to one spot) as hidden,
+	 * so renderers skip them each frame instead of drawing nothing. The API can't delete faces; a third colour of -2
+	 * is the game's own mark for a hidden face, which the game, GPU and 117 HD all skip.
+	 */
+	static Model hideCollapsed(Model model)
+	{
+		float[] x = model.getVerticesX();
+		float[] y = model.getVerticesY();
+		float[] z = model.getVerticesZ();
+		int[] a = model.getFaceIndices1();
+		int[] b = model.getFaceIndices2();
+		int[] c = model.getFaceIndices3();
+		int[] colours = model.getFaceColors3();
+		for (int f = 0; f < model.getFaceCount(); f++)
+		{
+			if (samePlace(x, y, z, a[f], b[f]) && samePlace(x, y, z, a[f], c[f]))
+			{
+				colours[f] = -2;
+			}
+		}
+		return model;
+	}
+
+	private static boolean samePlace(float[] x, float[] y, float[] z, int v, int w)
+	{
+		return v == w || x[v] == x[w] && y[v] == y[w] && z[v] == z[w];
 	}
 
 	/**

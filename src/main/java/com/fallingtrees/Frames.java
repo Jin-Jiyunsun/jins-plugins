@@ -23,7 +23,7 @@ final class Frames
 	{
 		if (models[frame] == null)
 		{
-			models[frame] = build.apply(frame);
+			models[frame] = TreeModels.hideCollapsed(build.apply(frame));
 		}
 		return models[frame];
 	}

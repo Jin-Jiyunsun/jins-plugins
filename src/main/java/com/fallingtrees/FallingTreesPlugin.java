@@ -42,7 +42,7 @@ import net.runelite.client.util.Text;
 @PluginDescriptor(
 	name = "Falling Trees",
 	description = "Trees you cut down fall over, and your axe knocks leaves off them",
-	tags = {"woodcutting", "tree", "leaves", "animation", "immersion"}
+	tags = {"woodcutting", "wc", "forestry", "tree", "chop", "felling", "stump", "leaves", "twigs", "animation", "immersion", "immersive"}
 )
 public class FallingTreesPlugin extends Plugin
 {

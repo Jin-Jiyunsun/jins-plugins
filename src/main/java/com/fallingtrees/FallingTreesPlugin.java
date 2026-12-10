@@ -55,6 +55,10 @@ public class FallingTreesPlugin extends Plugin
 	private static final int MOST_LEAVES = 150;
 	private static final int MOST_FOR_CHOPS = 60;
 	private static final int MOST_FOR_OTHERS_CHOPS = 30;
+	// Twigs out at once.
+	private static final int MOST_TWIGS = 40;
+	// Degrees the fall direction may stray either way from the chopper's right.
+	private static final double FALL_SPREAD = 20;
 	// Other players' trees only fall while fewer than this are falling; yours always do.
 	private static final int MOST_OTHERS_FALLING = 3;
 	// Stumps 117 HD draws with terrainVertexSnap (its model_overrides.json), pulling their low corners onto the ground.
@@ -117,8 +121,12 @@ public class FallingTreesPlugin extends Plugin
 	@Inject
 	private LeafModels leafModels;
 
+	@Inject
+	private TwigModels twigModels;
+
 	private final Random random = new Random();
 	private final List<Leaf> leaves = new ArrayList<>();
+	private final List<Twig> twigs = new ArrayList<>();
 	private final List<FallingTree> falling = new ArrayList<>();
 	// Felled trees wait a client tick for their stumps to appear, to be cut at the stump's height.
 	private final List<Runnable> pendingFalls = new ArrayList<>();
@@ -127,8 +135,9 @@ public class FallingTreesPlugin extends Plugin
 	private GameObject target;
 	private int targetId;
 	private int targetTree;
-	// Canopy triangles (see TreeModels.canopyTriangles) by tree id * 4 + turn.
+	// Canopy and upper-tree triangles (see TreeModels.canopyTriangles and upperTriangles) by tree id * 4 + turn.
 	private final Map<Integer, float[]> canopies = new HashMap<>();
+	private final Map<Integer, float[]> uppers = new HashMap<>();
 	// Trees other players hit lately: when, the tree it showed as, and where they stood. Only with Everyone's.
 	private final Map<GameObject, Chop> othersChops = new HashMap<>();
 	// Other players' last animation and frame, to catch their axe hits.
@@ -152,7 +161,9 @@ public class FallingTreesPlugin extends Plugin
 			target = null;
 			trees.clear();
 			leafModels.clear();
+			twigModels.clear();
 			canopies.clear();
+			uppers.clear();
 		});
 	}
 
@@ -384,50 +395,76 @@ public class FallingTreesPlugin extends Plugin
 	}
 
 	/**
-	 * An axe hit on a tree: knock a few leaves out of its canopy.
+	 * An axe hit on a tree: knock a few leaves out of its canopy, and now and then a twig out of its branches.
 	 */
 	private void chopped(GameObject tree, int treeId, Player chopper)
 	{
 		TreeType type = trees.type(treeId);
 		TreeShape shape = type == null ? null : trees.shape(treeId, type);
 		LocalPoint at = tree.getLocalLocation();
-		if (shape == null || shape.leafColour == -1 || at.distanceTo(chopper.getLocalLocation()) > CHOP_REACH + shape.reach)
+		if (shape == null || at.distanceTo(chopper.getLocalLocation()) > CHOP_REACH + shape.reach)
 		{
 			return;
 		}
 		int rotation = tree.getConfig() >> 6 & 3;
-		float[] canopy = canopies.computeIfAbsent(treeId * 4 + rotation, key -> trees.canopyTriangles(type, rotation));
-		Model[][] models = leafModels.forColour(shape.leafColour, true);
 		boolean mine = chopper == client.getLocalPlayer();
-		for (int i = 0; i < config.leavesPerChop() && models != null && canopy.length > 0; i++)
+		Model[][] leafSet = shape.leafColour == -1 ? null : leafModels.forColour(shape.leafColour, true);
+		float[] canopy = leafSet == null ? null : canopies.computeIfAbsent(treeId * 4 + rotation, key -> trees.canopyTriangles(type, rotation));
+		for (int i = 0; i < config.leavesPerChop() && leafSet != null && canopy.length > 0; i++)
 		{
-			// A random point on a random canopy triangle.
-			int t = random.nextInt(canopy.length / 9) * 9;
-			double u = random.nextDouble();
-			double w = random.nextDouble();
-			if (u + w > 1)
-			{
-				u = 1 - u;
-				w = 1 - w;
-			}
-			double x = canopy[t] + u * (canopy[t + 3] - canopy[t]) + w * (canopy[t + 6] - canopy[t]);
-			double y = canopy[t + 1] + u * (canopy[t + 4] - canopy[t + 1]) + w * (canopy[t + 7] - canopy[t + 1]);
-			double up = canopy[t + 2] + u * (canopy[t + 5] - canopy[t + 2]) + w * (canopy[t + 8] - canopy[t + 2]);
-			// Outwards from the trunk.
-			double angle = Math.hypot(x, y) < 1 ? random.nextDouble() * Math.PI * 2 : Math.atan2(y, x);
+			double[] from = pointOn(canopy);
 			double speed = 20 + random.nextDouble() * 40;
-			double vx = Math.cos(angle) * speed;
-			double vy = Math.sin(angle) * speed;
 			double vh = 20 + random.nextDouble() * 40;
 			if (leaves.size() < (mine ? MOST_FOR_CHOPS : MOST_FOR_OTHERS_CHOPS))
 			{
-				addLeaf(models, at.getX() + x, at.getY() + y, up, vx, vy, vh);
+				addLeaf(leafSet, at.getX() + from[0], at.getY() + from[1], from[2], from[3] * speed, from[4] * speed, vh);
+			}
+		}
+		if (random.nextInt(100) < config.twigChancePerChop())
+		{
+			float[] upper = uppers.computeIfAbsent(treeId * 4 + rotation, key -> trees.upperTriangles(type, rotation));
+			Model[][] twigSet = twigModels.forColour(twigColour(shape));
+			if (upper.length > 0 && twigSet != null)
+			{
+				double[] from = pointOn(upper);
+				double speed = 30 + random.nextDouble() * 50;
+				addTwig(twigSet, at.getX() + from[0], at.getY() + from[1], from[2], from[3] * speed, from[4] * speed,
+					random.nextDouble() * 60);
 			}
 		}
 	}
 
 	/**
-	 * The tree you were chopping is gone: tip a copy of it over, away from you.
+	 * A random point on a random one of some triangles (see TreeModels.canopyTriangles), as (x, north, up), and the
+	 * unit direction (x, north) outwards from the trunk.
+	 */
+	private double[] pointOn(float[] triangles)
+	{
+		int t = random.nextInt(triangles.length / 9) * 9;
+		double u = random.nextDouble();
+		double w = random.nextDouble();
+		if (u + w > 1)
+		{
+			u = 1 - u;
+			w = 1 - w;
+		}
+		double x = triangles[t] + u * (triangles[t + 3] - triangles[t]) + w * (triangles[t + 6] - triangles[t]);
+		double y = triangles[t + 1] + u * (triangles[t + 4] - triangles[t + 1]) + w * (triangles[t + 7] - triangles[t + 1]);
+		double up = triangles[t + 2] + u * (triangles[t + 5] - triangles[t + 2]) + w * (triangles[t + 8] - triangles[t + 2]);
+		double angle = Math.hypot(x, y) < 1 ? random.nextDouble() * Math.PI * 2 : Math.atan2(y, x);
+		return new double[]{x, y, up, Math.cos(angle), Math.sin(angle)};
+	}
+
+	/**
+	 * A tree's twigs take its trunk's colour, darkened like the trunk where 117 HD gives trees bark.
+	 */
+	private int twigColour(TreeShape shape)
+	{
+		return hdRunning() ? TreeModels.darken(shape.barkColour, HD_BARK_DARKNESS) & 0xFFFF : shape.barkColour;
+	}
+
+	/**
+	 * The tree you were chopping is gone: tip a copy of it over, to your right.
 	 */
 	private void felled()
 	{
@@ -442,7 +479,8 @@ public class FallingTreesPlugin extends Plugin
 	}
 
 	/**
-	 * A tree is gone: tip a copy of it over, away from where its chopper stood.
+	 * A tree is gone: tip a copy of it over, to the right of where its chopper stood facing it. A right-handed swing
+	 * cuts the wedge into that side, so the tree tips that way.
 	 */
 	private void fall(GameObject tree, int treeId, LocalPoint from)
 	{
@@ -471,8 +509,10 @@ public class FallingTreesPlugin extends Plugin
 			wayY /= length;
 		}
 		Model[][] leafSet = shape.leafColour == -1 ? null : leafModels.forColour(shape.leafColour, false);
-		double towardsX = wayX;
-		double towardsY = wayY;
+		// A quarter turn clockwise from the way the chopper faced the tree, give or take a little
+		double turn = -Math.PI / 2 + Math.toRadians(FALL_SPREAD) * (random.nextDouble() * 2 - 1);
+		double towardsX = wayX * Math.cos(turn) - wayY * Math.sin(turn);
+		double towardsY = wayX * Math.sin(turn) + wayY * Math.cos(turn);
 		pendingFalls.add(() ->
 		{
 			GameObject stumpObject = stumpObject(at, plane);
@@ -599,15 +639,29 @@ public class FallingTreesPlugin extends Plugin
 	}
 
 	/**
-	 * A fallen tree's canopy hits the ground: leaves fly out of it.
+	 * A fallen tree hits the ground: leaves fly out of its canopy, and twigs snap off its branches.
 	 */
 	private void burst(FallingTree tree)
 	{
+		TreeShape shape = tree.shape;
+		Model[][] twigSet = twigModels.forColour(twigColour(shape));
+		for (int i = 0; i < config.twigsWhenFelled() && twigSet != null; i++)
+		{
+			double along = shape.height * (0.3 + 0.7 * random.nextDouble());
+			double side = (random.nextDouble() * 2 - 1) * shape.reach * 0.6;
+			double angle = random.nextDouble() * Math.PI * 2;
+			double speed = 40 + random.nextDouble() * 100;
+			addTwig(twigSet,
+				tree.at.getX() + tree.wayX * along - tree.wayY * side,
+				tree.at.getY() + tree.wayY * along + tree.wayX * side,
+				10 + random.nextDouble() * shape.reach * 0.5,
+				Math.cos(angle) * speed + tree.wayX * 40, Math.sin(angle) * speed + tree.wayY * 40,
+				200 + random.nextDouble() * 180);
+		}
 		if (tree.leaves == null)
 		{
 			return;
 		}
-		TreeShape shape = tree.shape;
 		for (int i = 0; i < config.leavesWhenFelled(); i++)
 		{
 			double along = shape.height * (0.5 + 0.5 * random.nextDouble());
@@ -633,9 +687,19 @@ public class FallingTreesPlugin extends Plugin
 		leaves.add(new Leaf(client, shape, x, y, height, vx, vy, vh, random));
 	}
 
+	private void addTwig(Model[][] models, double x, double y, double height, double vx, double vy, double vh)
+	{
+		if (twigs.size() >= MOST_TWIGS)
+		{
+			return;
+		}
+		Model[] shape = models[random.nextInt(models.length)];
+		twigs.add(new Twig(client, shape, x, y, height, vx, vy, vh, random));
+	}
+
 	private void updateEffects()
 	{
-		if (leaves.isEmpty() && falling.isEmpty())
+		if (leaves.isEmpty() && twigs.isEmpty() && falling.isEmpty())
 		{
 			return;
 		}
@@ -662,6 +726,15 @@ public class FallingTreesPlugin extends Plugin
 				it.remove();
 			}
 		}
+		for (Iterator<Twig> it = twigs.iterator(); it.hasNext(); )
+		{
+			Twig twig = it.next();
+			if (!twig.update(client, view, view.getPlane()))
+			{
+				twig.remove();
+				it.remove();
+			}
+		}
 	}
 
 	private void clearEffects()
@@ -671,6 +744,8 @@ public class FallingTreesPlugin extends Plugin
 		othersFrames.clear();
 		leaves.forEach(Leaf::remove);
 		leaves.clear();
+		twigs.forEach(Twig::remove);
+		twigs.clear();
 		falling.forEach(FallingTree::remove);
 		falling.clear();
 	}

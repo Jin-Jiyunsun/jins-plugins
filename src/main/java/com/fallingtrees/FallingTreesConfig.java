@@ -4,6 +4,7 @@ import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.Range;
+import net.runelite.client.config.Units;
 
 @ConfigGroup("fallingtrees")
 public interface FallingTreesConfig extends Config
@@ -52,5 +53,30 @@ public interface FallingTreesConfig extends Config
 	default int leavesWhenFelled()
 	{
 		return 25;
+	}
+
+	@Units(Units.PERCENT)
+	@Range(max = 100)
+	@ConfigItem(
+		keyName = "twigChancePerChop",
+		name = "Twig chance per chop",
+		description = "Chance that an axe hit<br>knocks a twig loose",
+		position = 4
+	)
+	default int twigChancePerChop()
+	{
+		return 25;
+	}
+
+	@Range(max = 20)
+	@ConfigItem(
+		keyName = "twigsWhenFelled",
+		name = "Twigs when felled",
+		description = "Twigs snapped off when<br>a felled tree hits the ground",
+		position = 5
+	)
+	default int twigsWhenFelled()
+	{
+		return 6;
 	}
 }

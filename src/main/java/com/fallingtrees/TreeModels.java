@@ -22,6 +22,8 @@ class TreeModels
 	private static final double CANOPY_FROM = 0.5;
 	// Untextured trees' leaves start at this hue; their brown trunks sit lower (hue 6 to 8).
 	private static final int LEAF_HUE_FROM = 10;
+	// The twig models' own brown (packed HSL), for trees without a plain trunk colour.
+	private static final int DEFAULT_BARK = 6674;
 	// A stump's top faces lie within this of its highest point.
 	private static final float CAP_DEPTH = 3;
 
@@ -465,25 +467,48 @@ class TreeModels
 	float[] canopyTriangles(TreeType type, int rotation)
 	{
 		ModelData model = build(type, rotation);
+		return model == null ? new float[0] : triangles(model, canopyFaces(model));
+	}
+
+	/**
+	 * The triangles of the top part of a tree turned like the object, where the branches are, in the same form as
+	 * canopyTriangles. Bare trees have these too.
+	 */
+	float[] upperTriangles(TreeType type, int rotation)
+	{
+		ModelData model = build(type, rotation);
 		if (model == null)
 		{
 			return new float[0];
 		}
-		boolean[] canopy = canopyFaces(model);
+		float[] y = model.getVerticesY();
+		int[][] corners = {model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()};
+		double from = top(model) * CANOPY_FROM;
+		boolean[] upper = new boolean[model.getFaceCount()];
+		for (int f = 0; f < upper.length; f++)
+		{
+			upper[f] = -(y[corners[0][f]] + y[corners[1][f]] + y[corners[2][f]]) / 3 >= from
+				&& (corners[0][f] != corners[1][f] || corners[0][f] != corners[2][f]);
+		}
+		return triangles(model, upper);
+	}
+
+	private static float[] triangles(ModelData model, boolean[] faces)
+	{
 		float[] x = model.getVerticesX();
 		float[] y = model.getVerticesY();
 		float[] z = model.getVerticesZ();
 		int[][] corners = {model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()};
 		int count = 0;
-		for (boolean face : canopy)
+		for (boolean face : faces)
 		{
 			count += face ? 1 : 0;
 		}
 		float[] triangles = new float[count * 9];
 		int i = 0;
-		for (int f = 0; f < canopy.length; f++)
+		for (int f = 0; f < faces.length; f++)
 		{
-			if (!canopy[f])
+			if (!faces[f])
 			{
 				continue;
 			}
@@ -542,7 +567,7 @@ class TreeModels
 	/**
 	 * A packed HSL colour darkened by a factor in linear light, keeping its hue.
 	 */
-	private static short darken(int colour, double factor)
+	static short darken(int colour, double factor)
 	{
 		double hue = (colour >> 10 & 63) / 64.0 + 0.0078125;
 		double saturation = (colour >> 7 & 7) / 8.0 + 0.0625;
@@ -634,7 +659,27 @@ class TreeModels
 				reach = Math.max(reach, Math.hypot(x[v], z[v]));
 			}
 		}
-		return new TreeShape(height, reach, leafColour(model, canopyFrom));
+		return new TreeShape(height, reach, leafColour(model, canopyFrom), barkColour(model));
+	}
+
+	/**
+	 * The trunk's colour: its most used plain colour outside the canopy, or a mid brown if it has none.
+	 */
+	private static int barkColour(ModelData model)
+	{
+		boolean[] canopy = canopyFaces(model);
+		short[] textures = model.getFaceTextures();
+		short[] colours = model.getFaceColors();
+		Map<Integer, Integer> use = new HashMap<>();
+		for (int f = 0; f < canopy.length; f++)
+		{
+			if (!canopy[f] && (textures == null || textures[f] == -1))
+			{
+				use.merge(colours[f] & 0xFFFF, 1, Integer::sum);
+			}
+		}
+		int colour = mostUsed(use);
+		return colour != -1 ? colour : DEFAULT_BARK;
 	}
 
 	/**

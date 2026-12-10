@@ -122,7 +122,7 @@ class LeafModels
 	/**
 	 * Each vertex's piece (faces joined by shared corners), as the root vertex of the piece.
 	 */
-	private static int[] pieces(ModelData model)
+	static int[] pieces(ModelData model)
 	{
 		int[] root = new int[model.getVerticesCount()];
 		for (int v = 0; v < root.length; v++)
@@ -157,7 +157,7 @@ class LeafModels
 	/**
 	 * The pieces that have faces, in face order.
 	 */
-	private static List<Integer> distinctPieces(ModelData model, int[] root)
+	static List<Integer> distinctPieces(ModelData model, int[] root)
 	{
 		List<Integer> found = new ArrayList<>();
 		int[] a = model.getFaceIndices1();
@@ -176,7 +176,7 @@ class LeafModels
 	 * A copy keeping one piece, moved to the middle; the other pieces' corners are pulled onto its middle so their
 	 * faces vanish.
 	 */
-	private static ModelData onePiece(ModelData source, int[] root, int piece)
+	static ModelData onePiece(ModelData source, int[] root, int piece)
 	{
 		ModelData model = source.shallowCopy().cloneVertices();
 		float[] x = model.getVerticesX();

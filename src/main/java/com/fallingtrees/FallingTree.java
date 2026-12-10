@@ -9,7 +9,7 @@ import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 
 /**
- * A felled tree's copy: tips over away from the player, bounces, lies a moment, then sinks into the ground.
+ * A felled tree's copy: tips over to the right of whoever cut it, bounces, lies a moment, then sinks into the ground.
  */
 final class FallingTree
 {
@@ -17,7 +17,9 @@ final class FallingTree
 	static final int FALL_TICKS = 55;
 	private static final int BOUNCE_TICKS = 12;
 	private static final int LIE_TICKS = 100;
-	private static final int SINK_TICKS = 50;
+	private static final int SINK_TICKS = 150;
+	// Share of the sink's average speed it starts at; it speeds up from there.
+	private static final double SINK_START = 0.3;
 	private static final double BOUNCE_DEGREES = 5;
 	private static final int TILT_FRAMES = 30;
 	// Bare poses from this tilt frame on, enough for the bounce at the steepest landing.
@@ -201,9 +203,9 @@ final class FallingTree
 		}
 		else if (ticks <= FALL_TICKS + BOUNCE_TICKS + LIE_TICKS + SINK_TICKS)
 		{
-			// Lowered whole into the ground, slowly at first.
+			// Lowered whole into the ground, moving from the start and speeding up the whole way.
 			double share = (double) (ticks - FALL_TICKS - BOUNCE_TICKS - LIE_TICKS) / SINK_TICKS;
-			object.setZ(groundZ + (int) (sinkDepth * share * share));
+			object.setZ(groundZ + (int) (sinkDepth * (SINK_START * share + (1 - SINK_START) * share * share * share)));
 			model = bare[bare.length - 1];
 		}
 		else

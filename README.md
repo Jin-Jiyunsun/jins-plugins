@@ -1,6 +1,6 @@
 # Falling Trees
 
-Trees you cut down tip over and throw out leaves, and every hit of your axe knocks a few leaves loose.
+Trees you cut down tip over and throw out leaves and twigs, and every hit of your axe knocks a few leaves loose.
 
 - Your own trees, or everyone's (setting).
 - The fallen trunk lies for a moment, then sinks into the ground.

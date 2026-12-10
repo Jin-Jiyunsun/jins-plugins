@@ -75,6 +75,12 @@ public class FallingTreesPlugin extends Plugin
 	private static final String HD_PLUGIN_NAME = "117 HD";
 	// 117 HD multiplies trees' trunks by its bark texture, which averages this in linear light; the copy has no bark.
 	private static final double HD_BARK_DARKNESS = 0.37;
+	// Leaves each axe hit knocks loose and a landing throws out; percent chance a hit knocks a twig loose, and twigs a
+	// landing snaps off.
+	private static final int LEAVES_PER_CHOP = 3;
+	private static final int LEAVES_WHEN_FELLED = 25;
+	private static final int TWIG_CHANCE_PER_CHOP = 33;
+	private static final int TWIGS_WHEN_FELLED = 6;
 
 	static
 	{
@@ -214,7 +220,7 @@ public class FallingTreesPlugin extends Plugin
 		{
 			target = null;
 		}
-		if (target != null)
+		if (target != null && (config.treesFall() || hitEffects()))
 		{
 			prepare(target, targetTree);
 		}
@@ -236,16 +242,17 @@ public class FallingTreesPlugin extends Plugin
 			{
 				return;
 			}
-			if (shape.leafColour != -1)
+			boolean leafy = shape.leafColour != -1 && config.leaves();
+			if (leafy)
 			{
 				work.add(() -> canopies.computeIfAbsent(key, k -> trees.canopyTriangles(type, rotation)));
 			}
-			if (config.twigChancePerChop() > 0)
+			if (config.twigs())
 			{
 				work.add(() -> uppers.computeIfAbsent(key, k -> trees.upperTriangles(type, rotation)));
 				work.add(() -> warm(twigModels.forColour(twigColour(shape))));
 			}
-			if (shape.leafColour != -1)
+			if (leafy)
 			{
 				work.add(() -> warm(leafModels.forColour(shape.leafColour, true)));
 			}
@@ -373,14 +380,16 @@ public class FallingTreesPlugin extends Plugin
 			int animation = player.getAnimation();
 			int frame = player.getAnimationFrame();
 			Integer hit = hitFrame(animation);
-			if (hit != null && frame == hit && (frame != lastFrame || animation != lastAnimation) && target != null)
+			if (hit != null && frame == hit && (frame != lastFrame || animation != lastAnimation) && target != null
+				&& hitEffects())
 			{
 				chopped(target, targetTree, player);
 			}
 			lastAnimation = animation;
 			lastFrame = frame;
 		}
-		if (config.whoseTrees() == Whose.EVERYONE && player != null)
+		// Others' hits feed their leaves and twigs, and their trees falling.
+		if (config.whoseTrees() == Whose.EVERYONE && player != null && (config.treesFall() || hitEffects()))
 		{
 			othersChopping(player);
 		}
@@ -391,6 +400,14 @@ public class FallingTreesPlugin extends Plugin
 			work.poll().run();
 		}
 		updateEffects();
+	}
+
+	/**
+	 * Whether axe hits knock anything loose.
+	 */
+	private boolean hitEffects()
+	{
+		return config.leaves() || config.twigs();
 	}
 
 	/**
@@ -491,11 +508,11 @@ public class FallingTreesPlugin extends Plugin
 		}
 		int rotation = tree.getConfig() >> 6 & 3;
 		boolean mine = chopper == client.getLocalPlayer();
-		Frames[] leafSet = shape.leafColour == -1 ? null : leafModels.forColour(shape.leafColour, true);
+		Frames[] leafSet = shape.leafColour == -1 || !config.leaves() ? null : leafModels.forColour(shape.leafColour, true);
 		// Builds the rest ahead of time, for other players' trees which no click prepared.
 		warm(leafSet);
 		float[] canopy = leafSet == null ? null : canopies.computeIfAbsent(treeId * 4 + rotation, key -> trees.canopyTriangles(type, rotation));
-		for (int i = 0; i < config.leavesPerChop() && leafSet != null && canopy.length > 0; i++)
+		for (int i = 0; i < LEAVES_PER_CHOP && leafSet != null && canopy.length > 0; i++)
 		{
 			double[] from = pointOn(canopy);
 			double speed = 20 + random.nextDouble() * 40;
@@ -505,7 +522,7 @@ public class FallingTreesPlugin extends Plugin
 				addLeaf(leafSet, at.getX() + from[0], at.getY() + from[1], from[2], from[3] * speed, from[4] * speed, vh);
 			}
 		}
-		if (random.nextInt(100) < config.twigChancePerChop())
+		if (config.twigs() && random.nextInt(100) < TWIG_CHANCE_PER_CHOP)
 		{
 			float[] upper = uppers.computeIfAbsent(treeId * 4 + rotation, key -> trees.upperTriangles(type, rotation));
 			Frames[] twigSet = twigModels.forColour(twigColour(shape));
@@ -633,7 +650,8 @@ public class FallingTreesPlugin extends Plugin
 			this.plane = plane;
 			this.towardsX = towardsX;
 			this.towardsY = towardsY;
-			leafSet = shape.leafColour == -1 ? null : leafModels.forColour(shape.leafColour, false);
+			// Null for a bare tree, or with leaves turned off (the canopy still comes off on landing, just no plume).
+			leafSet = shape.leafColour == -1 || !config.leaves() ? null : leafModels.forColour(shape.leafColour, false);
 		}
 
 		/**
@@ -681,7 +699,10 @@ public class FallingTreesPlugin extends Plugin
 					}
 					tree = new FallingTree(client, model, type, at, plane, towardsX, towardsY, shape, leafSet);
 					warm(leafSet);
-					warm(twigModels.forColour(twigColour(shape)));
+					if (config.twigs())
+					{
+						warm(twigModels.forColour(twigColour(shape)));
+					}
 					return false;
 				case 1:
 					if (cap != null && !capFits)
@@ -694,7 +715,7 @@ public class FallingTreesPlugin extends Plugin
 				default:
 					ModelData full = model;
 					// A leafy canopy goes when it lands, as its leaves burst out; bare branches stay.
-					ModelData landed = leafSet == null ? full : trees.withoutCanopy(full);
+					ModelData landed = shape.leafColour == -1 ? full : trees.withoutCanopy(full);
 					if (cap != null)
 					{
 						// The stump's top closes the cut end; added after the canopy work, which would take its texture for
@@ -792,11 +813,11 @@ public class FallingTreesPlugin extends Plugin
 	private void burst(FallingTree tree)
 	{
 		TreeShape shape = tree.shape;
-		Frames[] twigSet = twigModels.forColour(twigColour(shape));
-		for (int i = 0; i < config.twigsWhenFelled() && twigSet != null; i++)
+		Frames[] twigSet = config.twigs() ? twigModels.forColour(twigColour(shape)) : null;
+		for (int i = 0; i < TWIGS_WHEN_FELLED && twigSet != null; i++)
 		{
 			// Bare branches snap where they hit the ground: the lower half nearer the stump, close to the trunk's line and low.
-			boolean bare = tree.leaves == null;
+			boolean bare = shape.leafColour == -1;
 			double along = shape.height * (bare ? 0.15 + 0.4 * random.nextDouble() : 0.3 + 0.7 * random.nextDouble());
 			double side = (random.nextDouble() * 2 - 1) * shape.reach * (bare ? 0.25 : 0.6);
 			double angle = random.nextDouble() * Math.PI * 2;
@@ -812,7 +833,7 @@ public class FallingTreesPlugin extends Plugin
 		{
 			return;
 		}
-		for (int i = 0; i < config.leavesWhenFelled(); i++)
+		for (int i = 0; i < LEAVES_WHEN_FELLED; i++)
 		{
 			double along = shape.height * (0.5 + 0.5 * random.nextDouble());
 			double side = (random.nextDouble() * 2 - 1) * shape.reach;

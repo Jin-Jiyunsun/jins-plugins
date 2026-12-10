@@ -16,8 +16,8 @@ final class FallingTree
 	// Client ticks (20 ms) for each part.
 	static final int FALL_TICKS = 55;
 	private static final int BOUNCE_TICKS = 12;
-	private static final int LIE_TICKS = 100;
-	private static final int SINK_TICKS = 150;
+	private static final int LIE_TICKS = 200;
+	private static final int SINK_TICKS = 100;
 	// Share of the sink's average speed it starts at; it speeds up from there.
 	private static final double SINK_START = 0.3;
 	private static final double BOUNCE_DEGREES = 5;

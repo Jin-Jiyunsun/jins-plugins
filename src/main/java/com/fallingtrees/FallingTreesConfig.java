@@ -65,7 +65,7 @@ public interface FallingTreesConfig extends Config
 	)
 	default int twigChancePerChop()
 	{
-		return 25;
+		return 33;
 	}
 
 	@Range(max = 20)

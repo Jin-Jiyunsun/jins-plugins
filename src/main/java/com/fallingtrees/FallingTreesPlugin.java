@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import javax.inject.Inject;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.GameObject;
 import net.runelite.api.GameState;
@@ -33,14 +32,12 @@ import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.ObjectID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
-import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
-import net.runelite.client.events.PluginMessage;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.util.Text;
 
-@Slf4j
 @PluginDescriptor(
 	name = "Falling Trees",
 	description = "Trees you cut down fall over, and your axe knocks leaves off them",
@@ -54,8 +51,7 @@ public class FallingTreesPlugin extends Plugin
 	private static final int CHOPPED_WITHIN = 10;
 	// Within this many local units of the tree's middle, plus its canopy reach, counts as chopping it.
 	private static final int CHOP_REACH = 256;
-	// Leaves out at once: all of them, and the most there can be for chop leaves to still spawn (others' fewer, so
-	// yours and felled trees' bursts keep room).
+	// Most leaves out at once, and the most for your or others' axe hits to still add more (leaving room for bursts).
 	private static final int MOST_LEAVES = 150;
 	private static final int MOST_FOR_CHOPS = 60;
 	private static final int MOST_FOR_OTHERS_CHOPS = 30;
@@ -69,6 +65,9 @@ public class FallingTreesPlugin extends Plugin
 		40751, 40753, 40755, 40757, 40761);
 	// 117 HD snaps corners lower than this share of the model's height.
 	private static final float HD_SNAP_SHARE = 0.125f;
+	private static final String HD_PLUGIN_NAME = "117 HD";
+	// 117 HD multiplies trees' trunks by its bark texture, which averages this in linear light; the copy has no bark.
+	private static final double HD_BARK_DARKNESS = 0.37;
 
 	static
 	{
@@ -107,7 +106,7 @@ public class FallingTreesPlugin extends Plugin
 	private ClientThread clientThread;
 
 	@Inject
-	private EventBus eventBus;
+	private PluginManager pluginManager;
 
 	@Inject
 	private FallingTreesConfig config;
@@ -123,8 +122,6 @@ public class FallingTreesPlugin extends Plugin
 	private final List<FallingTree> falling = new ArrayList<>();
 	// Felled trees wait a client tick for their stumps to appear, to be cut at the stump's height.
 	private final List<Runnable> pendingFalls = new ArrayList<>();
-	// Set when 117 HD answers a ping.
-	private boolean hdAnswered;
 
 	// The tree being chopped: its scene object, the id the menu gave, and the tree it shows as now.
 	private GameObject target;
@@ -481,9 +478,18 @@ public class FallingTreesPlugin extends Plugin
 			GameObject stumpObject = stumpObject(at, plane);
 			ModelData stump = stumpObject == null ? null : trees.build(stumpType(stumpObject), stumpObject.getConfig() >> 6 & 3);
 			ModelData cap = stump == null ? null : trees.capFrom(stump);
-			if (cap != null && HD_SNAPPED_STUMPS.contains(stumpObject.getId()) && hdRunning())
+			boolean hd = hdRunning();
+			if (cap != null && HD_SNAPPED_STUMPS.contains(stumpObject.getId()) && hd)
 			{
 				snapLikeHd(cap, stumpObject, at, plane);
+			}
+			if (hd)
+			{
+				TreeModels.darkenTrunk(model, HD_BARK_DARKNESS);
+				if (cap != null)
+				{
+					TreeModels.darkenTrunk(cap, HD_BARK_DARKNESS);
+				}
 			}
 			float cut = cap != null ? TreeModels.top(cap) : stump == null ? 0 : TreeModels.top(stump);
 			TreeModels.cutBelow(model, cut);
@@ -493,21 +499,19 @@ public class FallingTreesPlugin extends Plugin
 				TreeModels.fitCapToCut(cap, model, cut);
 				TreeModels.snapCutToRim(model, cap, cut);
 			}
-			ModelData full = trees.withCanopyBackFaces(model);
+			ModelData full = model;
 			// A leafy canopy goes when it lands, as its leaves burst out; bare branches stay.
 			ModelData landed = leafSet == null ? full : trees.withoutCanopy(full);
 			if (cap != null)
 			{
-				// Closes the cut end with the stump's own top. Added after the canopy work, which treats textured faces as
-				// leaves and the top can be textured.
-				// Tucked a unit into the trunk's end, so merging doesn't join its corners to the trunk's.
+				// The stump's top closes the cut end; added after the canopy work, which would take its texture for leaves.
+				// Tucked a unit in, so merging doesn't join its corners to the trunk's.
 				TreeModels.raise(cap, 1);
 				full = client.mergeModels(full, cap);
 				landed = client.mergeModels(landed, cap);
 			}
 			FallingTree fallen = new FallingTree(client, full, landed, type, at, plane, towardsX, towardsY, cut, shape,
 				leafSet);
-			drawAsObject(fallen.models(), fallen.upright(), treeId);
 			falling.add(fallen);
 		});
 	}
@@ -580,43 +584,18 @@ public class FallingTreesPlugin extends Plugin
 	}
 
 	/**
-	 * Whether 117 HD with the plugin API is running: it answers a ping straight away.
+	 * Whether the 117 HD plugin is running.
 	 */
 	private boolean hdRunning()
 	{
-		hdAnswered = false;
-		eventBus.post(new PluginMessage("117hd:v1.0:fallingtrees", "command:ping:running", Map.of()));
-		return hdAnswered;
-	}
-
-	@Subscribe
-	public void onPluginMessage(PluginMessage message)
-	{
-		if (message.getNamespace().equals("117hd:v1.0:117hd:fallingtrees") && message.getName().equals("result:ping:running"))
+		for (Plugin plugin : pluginManager.getPlugins())
 		{
-			hdAnswered = true;
+			if (plugin.getName().equals(HD_PLUGIN_NAME) && pluginManager.isPluginActive(plugin))
+			{
+				return true;
+			}
 		}
-	}
-
-	/**
-	 * Asks 117 HD to draw these models with the tree's own materials, textured as the upright pose is so the bark
-	 * stays put while it falls. Nothing happens without 117 HD.
-	 */
-	private void drawAsObject(Model[] models, Model upright, int objectId)
-	{
-		eventBus.post(new PluginMessage("117hd:v1.0:fallingtrees", "command:setObjectId",
-			Map.of("models", models, "uvModel", upright, "objectId", objectId)));
-	}
-
-	/**
-	 * Takes a fallen tree out of the scene, and its models out of 117 HD, which otherwise looks every dynamic model up
-	 * until they're collected.
-	 */
-	private void remove(FallingTree tree)
-	{
-		tree.remove();
-		eventBus.post(new PluginMessage("117hd:v1.0:fallingtrees", "command:setObjectId",
-			Map.of("models", tree.models(), "objectId", -1)));
+		return false;
 	}
 
 	/**
@@ -666,7 +645,7 @@ public class FallingTreesPlugin extends Plugin
 			FallingTree tree = it.next();
 			if (!tree.update())
 			{
-				remove(tree);
+				tree.remove();
 				it.remove();
 			}
 			else if (tree.justLanded())
@@ -692,7 +671,7 @@ public class FallingTreesPlugin extends Plugin
 		othersFrames.clear();
 		leaves.forEach(Leaf::remove);
 		leaves.clear();
-		falling.forEach(this::remove);
+		falling.forEach(FallingTree::remove);
 		falling.clear();
 	}
 

@@ -1,6 +1,5 @@
 package com.fallingtrees;
 
-import java.util.Arrays;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
 import net.runelite.api.ModelData;
@@ -213,24 +212,6 @@ final class FallingTree
 		}
 		object.setModel(model);
 		return true;
-	}
-
-	/**
-	 * Every pose it can show.
-	 */
-	Model[] models()
-	{
-		Model[] all = Arrays.copyOf(tilt, tilt.length + bare.length);
-		System.arraycopy(bare, 0, all, tilt.length, bare.length);
-		return all;
-	}
-
-	/**
-	 * The pose standing upright.
-	 */
-	Model upright()
-	{
-		return tilt[0];
 	}
 
 	/**

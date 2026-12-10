@@ -18,7 +18,7 @@ import net.runelite.api.ModelData;
 @Singleton
 class TreeModels
 {
-	// Canopy faces are those above this share of the tree's height.
+	// Reach and leaf colour are measured above this share of the tree's height.
 	private static final double CANOPY_FROM = 0.5;
 	// Untextured trees' leaves start at this hue; their brown trunks sit lower (hue 6 to 8).
 	private static final int LEAF_HUE_FROM = 10;
@@ -171,8 +171,8 @@ class TreeModels
 	}
 
 	/**
-	 * Cuts away what the stump left standing covers: faces wholly below the height draw nothing, and each corner below
-	 * it slides along its edges up to where they cross the height, so the trunk starts at the cut at its own width.
+	 * Cuts the trunk off at the stump's height: faces wholly below draw nothing, and each corner below slides along its
+	 * edges up to where they cross the height, so the trunk starts at the cut at its own width.
 	 */
 	static void cutBelow(ModelData model, float height)
 	{
@@ -302,9 +302,8 @@ class TreeModels
 	}
 
 	/**
-	 * Moves the corners of the trunk's cut edge onto a cap's rim, each straight out from the cap's middle to where its
-	 * way meets the rim, at the rim's height there, so the cut end closes exactly on the cap with no gaps. After
-	 * fitCapToCut these are small moves, closing the slivers between the cap's corners.
+	 * Moves the trunk's cut-edge corners straight out from the cap's middle onto its rim, at the rim's height there, so
+	 * the cut end closes on the cap with no gaps.
 	 */
 	static void snapCutToRim(ModelData trunk, ModelData cap, float cut)
 	{
@@ -438,39 +437,6 @@ class TreeModels
 	}
 
 	/**
-	 * Adds a reversed copy of each canopy face, so the canopy isn't see-through from inside once the tree lies down.
-	 */
-	ModelData withCanopyBackFaces(ModelData model)
-	{
-		int faces = model.getFaceCount();
-		boolean[] canopy = canopyFaces(model);
-		// Merging joins corners at the same spot, which would cancel each face's normal against its twin's; a copy moved
-		// a unit keeps its own corners.
-		ModelData twin = model.shallowCopy().cloneVertices();
-		raise(twin, 1);
-		ModelData both = client.mergeModels(model, twin);
-		int[] a = both.getFaceIndices1();
-		int[] b = both.getFaceIndices2();
-		int[] c = both.getFaceIndices3();
-		for (int f = faces; f < both.getFaceCount(); f++)
-		{
-			if (canopy[f - faces])
-			{
-				int swap = b[f];
-				b[f] = c[f];
-				c[f] = swap;
-			}
-			else
-			{
-				// Not canopy: collapsed to a point, so it draws nothing.
-				b[f] = a[f];
-				c[f] = a[f];
-			}
-		}
-		return both;
-	}
-
-	/**
 	 * A copy with the canopy faces drawing nothing, for once its leaves have burst out.
 	 */
 	ModelData withoutCanopy(ModelData model)
@@ -555,6 +521,59 @@ class TreeModels
 			canopy[f] = isLeafy(colours[f] & 0xFFFF, LEAF_HUE_FROM);
 		}
 		return canopy;
+	}
+
+	/**
+	 * Darkens every face but the canopy by a factor in linear light, as a bark texture multiplied over it would.
+	 */
+	static void darkenTrunk(ModelData model, double factor)
+	{
+		boolean[] canopy = canopyFaces(model);
+		short[] colours = model.getFaceColors();
+		for (int f = 0; f < canopy.length; f++)
+		{
+			if (!canopy[f])
+			{
+				colours[f] = darken(colours[f] & 0xFFFF, factor);
+			}
+		}
+	}
+
+	/**
+	 * A packed HSL colour darkened by a factor in linear light, keeping its hue.
+	 */
+	private static short darken(int colour, double factor)
+	{
+		double hue = (colour >> 10 & 63) / 64.0 + 0.0078125;
+		double saturation = (colour >> 7 & 7) / 8.0 + 0.0625;
+		double lightness = (colour & 127) / 128.0;
+		double chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+		double h = hue % 1 * 6;
+		double[] rgb = {Math.abs(h - 3) - 1, 2 - Math.abs(h - 2), 2 - Math.abs(h - 4)};
+		double max = 0;
+		double min = 1;
+		for (double channel : rgb)
+		{
+			double srgb = Math.max(0, Math.min(1, channel)) * chroma + lightness - chroma / 2;
+			double darkened = linearToSrgb(srgbToLinear(srgb) * factor);
+			max = Math.max(max, darkened);
+			min = Math.min(min, darkened);
+		}
+		double newLightness = (max + min) / 2;
+		double newSaturation = max - min < 1e-6 ? 0 : (max - min) / (1 - Math.abs(2 * newLightness - 1));
+		int light = Math.max(0, Math.min(127, (int) Math.round(newLightness * 128)));
+		int sat = Math.max(0, Math.min(7, (int) (newSaturation * 8)));
+		return (short) (colour & 0xFC00 | sat << 7 | light);
+	}
+
+	private static double srgbToLinear(double srgb)
+	{
+		return srgb < 0.04045 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
+	}
+
+	private static double linearToSrgb(double linear)
+	{
+		return linear < 0.0031308 ? linear * 12.92 : 1.055 * Math.pow(linear, 1 / 2.4) - 0.055;
 	}
 
 	/**

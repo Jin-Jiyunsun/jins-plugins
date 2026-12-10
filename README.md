@@ -1,10 +1,17 @@
 # Falling Trees
 
-Trees you cut down tip over and throw out leaves and twigs, and every hit of your axe knocks a few leaves loose.
+<p align="center">
+<img width="800" height="517" alt="felling" src="https://github.com/user-attachments/assets/d8180c35-c026-4e81-81e0-9dce31b34f76" />
+</p>
 
-- Your own trees, or everyone's (setting).
-- The fallen trunk lies for a moment, then sinks into the ground.
-- Leaves take their colour from the tree they come from.
+Trees you fell tip over and throw up leaves and twigs. Every swing of your axe can knock a few leaves or twigs loose.
+
+- Choose if only your woodcutting matters or if other players can fell trees too.
+- Each feature can be turned off if you only wish to see the leaves and twigs on axe swings, or if you just prefer the falling trees without the bells and whistles!
+
+<p align="center">
+<img width="760" height="862" alt="leaves" src="https://github.com/user-attachments/assets/a250a784-9dd1-4e9c-8bbb-c60f280dfcaf" />
+</p>
 
 ## Disclaimer on AI & License
 

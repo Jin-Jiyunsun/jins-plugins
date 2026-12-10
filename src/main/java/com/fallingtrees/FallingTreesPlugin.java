@@ -31,6 +31,7 @@ import net.runelite.api.events.PlayerDespawned;
 import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.ObjectID;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.callback.Hooks;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.PluginChanged;
@@ -81,6 +82,13 @@ public class FallingTreesPlugin extends Plugin
 	private static final int LEAVES_WHEN_FELLED = 25;
 	private static final int TWIG_CHANCE_PER_CHOP = 33;
 	private static final int TWIGS_WHEN_FELLED = 6;
+	// Redwood bark (Woodcutting Guild, cut but never felled): its colour, and how far ahead of the chopper it is.
+	private static final Set<Integer> REDWOODS = Set.of(ObjectID.REDWOODTREE_L, ObjectID.REDWOODTREE_R);
+	private static final int REDWOOD_BARK = 2599;
+	private static final int REDWOOD_BARK_AHEAD = 70;
+	// Most bark chips an axe hit kicks out of any trunk, and how far out from a tree's middle its bark is.
+	private static final int CHIPS_PER_HIT = 2;
+	private static final int TRUNK_RADIUS = 24;
 
 	static
 	{
@@ -111,6 +119,10 @@ public class FallingTreesPlugin extends Plugin
 		}
 		HIT_FRAMES.put(AnimationID.HUMAN_WOODCUTTING_DEMONIC_PACT, 9);
 	}
+
+	// Asked whether other plugins hide a player.
+	@Inject
+	private Hooks hooks;
 
 	@Inject
 	private Client client;
@@ -252,6 +264,10 @@ public class FallingTreesPlugin extends Plugin
 				work.add(() -> uppers.computeIfAbsent(key, k -> trees.upperTriangles(type, rotation)));
 				work.add(() -> warm(twigModels.forColour(twigColour(shape))));
 			}
+			if (config.impactBark())
+			{
+				work.add(() -> warm(twigModels.chipForColour(twigColour(shape))));
+			}
 			if (leafy)
 			{
 				work.add(() -> warm(leafModels.forColour(shape.leafColour, true)));
@@ -380,10 +396,17 @@ public class FallingTreesPlugin extends Plugin
 			int animation = player.getAnimation();
 			int frame = player.getAnimationFrame();
 			Integer hit = hitFrame(animation);
-			if (hit != null && frame == hit && (frame != lastFrame || animation != lastAnimation) && target != null
-				&& hitEffects())
+			if (hit != null && frame == hit && (frame != lastFrame || animation != lastAnimation))
 			{
-				chopped(target, targetTree, player);
+				if (target != null && hitEffects())
+				{
+					chopped(target, targetTree, player);
+				}
+				// Not through the target: redwoods are "Cut", and a tree chopped before may still be the target.
+				if (config.impactBark() && facedRedwood(player))
+				{
+					redwoodHit(player);
+				}
 			}
 			lastAnimation = animation;
 			lastFrame = frame;
@@ -407,7 +430,7 @@ public class FallingTreesPlugin extends Plugin
 	 */
 	private boolean hitEffects()
 	{
-		return config.leaves() || config.twigs();
+		return config.leaves() || config.twigs() || config.impactBark();
 	}
 
 	/**
@@ -434,9 +457,14 @@ public class FallingTreesPlugin extends Plugin
 			int frame = player.getAnimationFrame();
 			int[] last = othersFrames.computeIfAbsent(player, p -> new int[]{-1, -1});
 			Integer hit = hitFrame(animation);
-			if (hit != null && frame == hit && (frame != last[1] || animation != last[0]))
+			// A player hidden by another plugin (Entity Hider and the like) knocks nothing loose and fells nothing.
+			if (hit != null && frame == hit && (frame != last[1] || animation != last[0]) && hooks.draw(player, false))
 			{
 				GameObject tree = facedTree(player);
+				if (tree == null && config.impactBark() && facedRedwood(player))
+				{
+					redwoodHit(player);
+				}
 				if (tree != null)
 				{
 					int treeId = shownAs(tree.getId());
@@ -495,6 +523,71 @@ public class FallingTreesPlugin extends Plugin
 	}
 
 	/**
+	 * Whether a player faces a redwood's bark (the tile ahead, or either side of it).
+	 */
+	private boolean facedRedwood(Player player)
+	{
+		WorldView view = client.getTopLevelWorldView();
+		LocalPoint at = player.getLocalLocation();
+		double facing = player.getOrientation() * Math.PI * 2 / 2048;
+		for (double turn : new double[]{0, Math.PI / 4, -Math.PI / 4})
+		{
+			LocalPoint ahead = new LocalPoint(at.getX() - (int) Math.round(Math.sin(facing + turn) * Perspective.LOCAL_TILE_SIZE),
+				at.getY() - (int) Math.round(Math.cos(facing + turn) * Perspective.LOCAL_TILE_SIZE), view);
+			if (!view.contains(ahead))
+			{
+				continue;
+			}
+			Tile tile = view.getScene().getTiles()[view.getPlane()][ahead.getSceneX()][ahead.getSceneY()];
+			for (GameObject object : tile == null ? new GameObject[0] : tile.getGameObjects())
+			{
+				if (object != null && REDWOODS.contains(object.getId()))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * An axe hit on a redwood: bark chips from the bark in front of the chopper. Redwoods never fall and have no canopy
+	 * within reach, so this is all a hit on one does.
+	 */
+	private void redwoodHit(Player chopper)
+	{
+		LocalPoint at = chopper.getLocalLocation();
+		// Orientation 0 faces south and turns through west.
+		double facing = chopper.getOrientation() * Math.PI * 2 / 2048;
+		double aheadX = -Math.sin(facing);
+		double aheadY = -Math.cos(facing);
+		barkChips(at.getX() + aheadX * REDWOOD_BARK_AHEAD, at.getY() + aheadY * REDWOOD_BARK_AHEAD, -aheadX, -aheadY,
+			hdRunning ? TreeModels.darken(REDWOOD_BARK, HD_BARK_DARKNESS) & 0xFFFF : REDWOOD_BARK);
+	}
+
+	/**
+	 * A small chip or two of bark kicked out from (x, y) at chest height, flying roughly
+	 * along the unit direction (awayX, awayY), back towards the chopper.
+	 */
+	private void barkChips(double x, double y, double awayX, double awayY, int colour)
+	{
+		Frames[] chipSet = twigModels.chipForColour(colour);
+		if (chipSet == null)
+		{
+			return;
+		}
+		int count = 1 + random.nextInt(CHIPS_PER_HIT);
+		for (int i = 0; i < count; i++)
+		{
+			double side = (random.nextDouble() * 2 - 1) * 30;
+			double back = 60 + random.nextDouble() * 80;
+			double sideways = (random.nextDouble() * 2 - 1) * 60;
+			addTwig(chipSet, x - awayY * side, y + awayX * side, 60 + random.nextDouble() * 50,
+				awayX * back - awayY * sideways, awayY * back + awayX * sideways, 120 + random.nextDouble() * 100);
+		}
+	}
+
+	/**
 	 * An axe hit on a tree: knock a few leaves out of its canopy, and now and then a twig out of its branches.
 	 */
 	private void chopped(GameObject tree, int treeId, Player chopper)
@@ -520,6 +613,19 @@ public class FallingTreesPlugin extends Plugin
 			if (leaves.size() < (mine ? MOST_FOR_CHOPS : MOST_FOR_OTHERS_CHOPS))
 			{
 				addLeaf(leafSet, at.getX() + from[0], at.getY() + from[1], from[2], from[3] * speed, from[4] * speed, vh);
+			}
+		}
+		if (config.impactBark())
+		{
+			// Chips from the trunk on the side facing the chopper.
+			LocalPoint from = chopper.getLocalLocation();
+			double dx = from.getX() - at.getX();
+			double dy = from.getY() - at.getY();
+			double length = Math.hypot(dx, dy);
+			if (length >= 1)
+			{
+				barkChips(at.getX() + dx / length * TRUNK_RADIUS, at.getY() + dy / length * TRUNK_RADIUS, dx / length,
+					dy / length, twigColour(shape));
 			}
 		}
 		if (config.twigs() && random.nextInt(100) < TWIG_CHANCE_PER_CHOP)

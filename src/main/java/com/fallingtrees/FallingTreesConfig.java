@@ -50,4 +50,15 @@ public interface FallingTreesConfig extends Config
 	{
 		return true;
 	}
+
+	@ConfigItem(
+		keyName = "impactBark",
+		name = "Impact bark",
+		description = "Chips of bark kicked out<br>of the trunk by each axe hit",
+		position = 4
+	)
+	default boolean impactBark()
+	{
+		return true;
+	}
 }

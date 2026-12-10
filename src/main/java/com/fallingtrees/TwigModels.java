@@ -1,6 +1,7 @@
 package com.fallingtrees;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,13 +30,17 @@ class TwigModels
 	static final int SHRINK_FRAMES = 6;
 	static final int SHRINK_FLIPPED_FROM = SHRINK_FROM + SHRINK_FRAMES;
 	private static final int COLOURS_KEPT = 16;
+	// A bark chip's size against the shortest twig, so the two look different.
+	private static final float CHIP_SCALE = 0.75f;
 
 	private final Client client;
+	// Twig shapes, then last a bark chip: the shortest of them (the small half of the broken twig) made smaller.
 	private List<ModelData> shapes;
-	private final Map<Integer, Frames[]> byColour = new LinkedHashMap<Integer, Frames[]>(COLOURS_KEPT, 0.75f, true)
+	// Per colour: the twig shapes' frames, and the bark chip's alone.
+	private final Map<Integer, Frames[][]> byColour = new LinkedHashMap<Integer, Frames[][]>(COLOURS_KEPT, 0.75f, true)
 	{
 		@Override
-		protected boolean removeEldestEntry(Map.Entry<Integer, Frames[]> eldest)
+		protected boolean removeEldestEntry(Map.Entry<Integer, Frames[][]> eldest)
 		{
 			return size() > COLOURS_KEPT;
 		}
@@ -59,7 +64,22 @@ class TwigModels
 	 */
 	Frames[] forColour(int colour)
 	{
-		Frames[] known = byColour.get(colour);
+		Frames[][] sets = setsForColour(colour);
+		return sets == null ? null : sets[0];
+	}
+
+	/**
+	 * The bark chip in a colour, framed like the twigs. Null if the twig models are missing.
+	 */
+	Frames[] chipForColour(int colour)
+	{
+		Frames[][] sets = setsForColour(colour);
+		return sets == null ? null : sets[1];
+	}
+
+	private Frames[][] setsForColour(int colour)
+	{
+		Frames[][] known = byColour.get(colour);
 		if (known != null)
 		{
 			return known;
@@ -68,15 +88,15 @@ class TwigModels
 		{
 			buildShapes();
 		}
-		if (shapes.isEmpty())
+		if (shapes.size() < 2)
 		{
 			return null;
 		}
-		Frames[] sets = new Frames[shapes.size()];
-		for (int s = 0; s < sets.length; s++)
+		Frames[] all = new Frames[shapes.size()];
+		for (int s = 0; s < all.length; s++)
 		{
 			ModelData coloured = recolour(shapes.get(s), colour);
-			sets[s] = new Frames(TUMBLE_FRAMES + 2 * SHRINK_FRAMES, k ->
+			all[s] = new Frames(TUMBLE_FRAMES + 2 * SHRINK_FRAMES, k ->
 			{
 				if (k < TUMBLE_FRAMES)
 				{
@@ -88,8 +108,30 @@ class TwigModels
 				return scaled(lying, 1 - (step + 1f) / (SHRINK_FRAMES + 1)).light();
 			});
 		}
+		Frames[][] sets = {Arrays.copyOf(all, all.length - 1), {all[all.length - 1]}};
 		byColour.put(colour, sets);
 		return sets;
+	}
+
+	/**
+	 * A shape's longest side across the ground.
+	 */
+	private static float length(ModelData shape)
+	{
+		float[] x = shape.getVerticesX();
+		float[] z = shape.getVerticesZ();
+		float minX = Float.MAX_VALUE;
+		float maxX = -Float.MAX_VALUE;
+		float minZ = Float.MAX_VALUE;
+		float maxZ = -Float.MAX_VALUE;
+		for (int v = 0; v < shape.getVerticesCount(); v++)
+		{
+			minX = Math.min(minX, x[v]);
+			maxX = Math.max(maxX, x[v]);
+			minZ = Math.min(minZ, z[v]);
+			maxZ = Math.max(maxZ, z[v]);
+		}
+		return Math.max(maxX - minX, maxZ - minZ);
 	}
 
 	private void buildShapes()
@@ -108,6 +150,19 @@ class TwigModels
 				shapes.add(scaled(centred(withUnderside(LeafModels.onePiece(source, root, piece))), SCALES[m]));
 			}
 		}
+		if (shapes.isEmpty())
+		{
+			return;
+		}
+		ModelData shortest = shapes.get(0);
+		for (ModelData shape : shapes)
+		{
+			if (length(shape) < length(shortest))
+			{
+				shortest = shape;
+			}
+		}
+		shapes.add(scaled(shortest, CHIP_SCALE));
 	}
 
 	/**

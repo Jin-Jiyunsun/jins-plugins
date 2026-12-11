@@ -848,10 +848,14 @@ class TreeModels
 		boolean[] canopy = canopyFaces(model);
 		short[] textures = model.getFaceTextures();
 		short[] colours = model.getFaceColors();
+		int[] a = model.getFaceIndices1();
+		int[] b = model.getFaceIndices2();
+		int[] c = model.getFaceIndices3();
 		Map<Integer, Integer> use = new HashMap<>();
 		for (int f = 0; f < canopy.length; f++)
 		{
-			if (!canopy[f] && (textures == null || textures[f] == -1))
+			// Collapsed faces (magic trees' stripped stars) draw nothing, so don't count.
+			if (!canopy[f] && (textures == null || textures[f] == -1) && (a[f] != b[f] || a[f] != c[f]))
 			{
 				use.merge(colours[f] & 0xFFFF, 1, Integer::sum);
 			}
@@ -876,7 +880,7 @@ class TreeModels
 		Map<Integer, Integer> colourUse = new HashMap<>();
 		for (int f = 0; f < model.getFaceCount(); f++)
 		{
-			if (-(y[a[f]] + y[b[f]] + y[c[f]]) / 3 < canopyFrom)
+			if (-(y[a[f]] + y[b[f]] + y[c[f]]) / 3 < canopyFrom || a[f] == b[f] && a[f] == c[f])
 			{
 				continue;
 			}

@@ -4,12 +4,13 @@ import com.google.inject.Provides;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Set;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.function.Predicate;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.GameObject;
@@ -96,6 +97,9 @@ public class FallingTreesPlugin extends Plugin
 	// Most bark chips an axe hit kicks out of any trunk, and how far out from a tree's middle its bark is.
 	private static final int CHIPS_PER_HIT = 2;
 	private static final int TRUNK_RADIUS = 24;
+	// A player's facing, and 45 degrees either side, for finding what they're chopping.
+	private static final double[] FACING_TURNS = {0, Math.PI / 4, -Math.PI / 4};
+	private static final GameObject[] NO_OBJECTS = new GameObject[0];
 
 	static
 	{
@@ -181,6 +185,8 @@ public class FallingTreesPlugin extends Plugin
 	// Whether 117 HD is running: checked on start, then kept up to date as plugins start and stop (on any thread).
 	private volatile boolean hdRunning;
 	private int lastChopTick = Integer.MIN_VALUE / 2;
+	// The level leaves and twigs are on (the one you were on when they were last updated).
+	private int effectsPlane;
 	private int lastAnimation = -1;
 	private int lastFrame = -1;
 
@@ -525,11 +531,27 @@ public class FallingTreesPlugin extends Plugin
 	 */
 	private GameObject facedTree(Player player)
 	{
+		return faced(player, object -> trees.type(shownAs(object.getId())) != null);
+	}
+
+	/**
+	 * Whether a player faces a redwood's bark (the tile ahead, or either side of it).
+	 */
+	private boolean facedRedwood(Player player)
+	{
+		return faced(player, object -> REDWOODS.contains(object.getId())) != null;
+	}
+
+	/**
+	 * The first object matching a test on the tile a player faces, or on the tiles 45 degrees either side; null if none.
+	 */
+	private GameObject faced(Player player, Predicate<GameObject> test)
+	{
 		WorldView view = client.getTopLevelWorldView();
 		LocalPoint at = player.getLocalLocation();
 		// Orientation 0 faces south and turns through west.
 		double facing = player.getOrientation() * Math.PI * 2 / 2048;
-		for (double turn : new double[]{0, Math.PI / 4, -Math.PI / 4})
+		for (double turn : FACING_TURNS)
 		{
 			LocalPoint ahead = new LocalPoint(at.getX() - (int) Math.round(Math.sin(facing + turn) * Perspective.LOCAL_TILE_SIZE),
 				at.getY() - (int) Math.round(Math.cos(facing + turn) * Perspective.LOCAL_TILE_SIZE), view);
@@ -538,9 +560,9 @@ public class FallingTreesPlugin extends Plugin
 				continue;
 			}
 			Tile tile = view.getScene().getTiles()[view.getPlane()][ahead.getSceneX()][ahead.getSceneY()];
-			for (GameObject object : tile == null ? new GameObject[0] : tile.getGameObjects())
+			for (GameObject object : tile == null ? NO_OBJECTS : tile.getGameObjects())
 			{
-				if (object != null && trees.type(shownAs(object.getId())) != null)
+				if (object != null && test.test(object))
 				{
 					return object;
 				}
@@ -550,8 +572,8 @@ public class FallingTreesPlugin extends Plugin
 	}
 
 	/**
-	 * Whether another player chopping on the same tile counts first (you always do, others in the scene's order), so a
-	 * stack of choppers knocks out only one player's worth.
+	 * Whether another player chopping on the same tile counts first (you always do, then shown others in the scene's
+	 * order), so a stack of choppers knocks out only one player's worth.
 	 */
 	private boolean stackedUnder(Player player, Player you)
 	{
@@ -566,37 +588,10 @@ public class FallingTreesPlugin extends Plugin
 			{
 				return false;
 			}
-			if (other != null && other != you && at.equals(other.getLocalLocation()) && hitFrame(other.getAnimation()) != -1)
+			if (other != null && other != you && at.equals(other.getLocalLocation()) && hitFrame(other.getAnimation()) != -1
+				&& hooks.draw(other, false))
 			{
 				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * Whether a player faces a redwood's bark (the tile ahead, or either side of it).
-	 */
-	private boolean facedRedwood(Player player)
-	{
-		WorldView view = client.getTopLevelWorldView();
-		LocalPoint at = player.getLocalLocation();
-		double facing = player.getOrientation() * Math.PI * 2 / 2048;
-		for (double turn : new double[]{0, Math.PI / 4, -Math.PI / 4})
-		{
-			LocalPoint ahead = new LocalPoint(at.getX() - (int) Math.round(Math.sin(facing + turn) * Perspective.LOCAL_TILE_SIZE),
-				at.getY() - (int) Math.round(Math.cos(facing + turn) * Perspective.LOCAL_TILE_SIZE), view);
-			if (!view.contains(ahead))
-			{
-				continue;
-			}
-			Tile tile = view.getScene().getTiles()[view.getPlane()][ahead.getSceneX()][ahead.getSceneY()];
-			for (GameObject object : tile == null ? new GameObject[0] : tile.getGameObjects())
-			{
-				if (object != null && REDWOODS.contains(object.getId()))
-				{
-					return true;
-				}
 			}
 		}
 		return false;
@@ -917,7 +912,7 @@ public class FallingTreesPlugin extends Plugin
 			return null;
 		}
 		Tile tile = view.getScene().getTiles()[plane][at.getSceneX()][at.getSceneY()];
-		for (GameObject object : tile == null ? new GameObject[0] : tile.getGameObjects())
+		for (GameObject object : tile == null ? NO_OBJECTS : tile.getGameObjects())
 		{
 			if (object != null && at.equals(object.getLocalLocation()) && stumpType(object) != null)
 			{
@@ -989,10 +984,10 @@ public class FallingTreesPlugin extends Plugin
 	{
 		TreeShape shape = tree.shape;
 		Frames[] twigSet = config.twigs() ? twigModels.forColour(twigColour(shape)) : null;
+		// Bare branches snap where they hit the ground: the lower half nearer the stump, close to the trunk's line and low.
+		boolean bare = shape.leafColour == -1;
 		for (int i = 0; i < TWIGS_WHEN_FELLED && twigSet != null; i++)
 		{
-			// Bare branches snap where they hit the ground: the lower half nearer the stump, close to the trunk's line and low.
-			boolean bare = shape.leafColour == -1;
 			double along = shape.height * (bare ? 0.15 + 0.4 * random.nextDouble() : 0.3 + 0.7 * random.nextDouble());
 			double side = (random.nextDouble() * 2 - 1) * shape.reach * (bare ? 0.25 : 0.6);
 			double angle = random.nextDouble() * Math.PI * 2;
@@ -1083,11 +1078,20 @@ public class FallingTreesPlugin extends Plugin
 
 	private void updateEffects()
 	{
+		WorldView view = client.getTopLevelWorldView();
+		if (view.getPlane() != effectsPlane)
+		{
+			// Leaves and twigs live on the level you're on; going up or down a level, they go rather than follow.
+			leaves.forEach(Leaf::remove);
+			leaves.clear();
+			twigs.forEach(Twig::remove);
+			twigs.clear();
+			effectsPlane = view.getPlane();
+		}
 		if (leaves.isEmpty() && twigs.isEmpty() && falling.isEmpty())
 		{
 			return;
 		}
-		WorldView view = client.getTopLevelWorldView();
 		for (Iterator<FallingTree> it = falling.iterator(); it.hasNext(); )
 		{
 			FallingTree tree = it.next();

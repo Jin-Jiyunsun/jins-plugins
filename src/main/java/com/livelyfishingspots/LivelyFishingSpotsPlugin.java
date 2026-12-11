@@ -81,6 +81,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 	private SeaSpotFish seaSpotFish;
 	private RiverSpotFish riverSpotFish;
 	private ShoalFish shoalFish;
+	private ActionSplashes actionSplashes;
 	// Last Fishing XP seen, or -1, to tell each catch's drop.
 	private int fishingXp = -1;
 
@@ -109,6 +110,8 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		seaSpotFish = new SeaSpotFish(client, fishModels, shoalFish);
 		seaSpotFish.setAmount(config.seaFishAmount());
 		riverSpotFish = new RiverSpotFish(client, fishModels);
+		actionSplashes = new ActionSplashes(client, riverSpotFish);
+		actionSplashes.setShown(config.fishingSplashes());
 		shoalFish.setShown(config.shoalFish());
 		shoalFish.setAmount(config.shoalFishAmount());
 		seeThrough = seeThroughWater();
@@ -135,13 +138,15 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		RiverSpotFish riverFish = riverSpotFish;
 		ShoalFish shoals = shoalFish;
 		FishModels models = fishModels;
+		ActionSplashes splashes = actionSplashes;
 		// Nothing to clear if starting up failed partway.
-		if (fish == null || riverFish == null || shoals == null || models == null)
+		if (fish == null || riverFish == null || shoals == null || models == null || splashes == null)
 		{
 			return;
 		}
 		clientThread.invoke(() ->
 		{
+			splashes.clear();
 			fish.clear();
 			riverFish.clear();
 			shoals.clear();
@@ -158,6 +163,12 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		{
 			// Another account may log in next.
 			fishingXp = -1;
+		}
+		if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.HOPPING
+			|| event.getGameState() == GameState.LOGGED_IN)
+		{
+			// Splashes are brief, and their scene coordinates change: just gone.
+			actionSplashes.clear();
 		}
 		if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.HOPPING)
 		{
@@ -307,6 +318,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		started = probe.add(Probe.SHOALS, started);
 		riverSpotFish.swim();
 		probe.add(Probe.RIVERS, started);
+		actionSplashes.tick();
 		probe.endTick();
 	}
 
@@ -336,6 +348,10 @@ public class LivelyFishingSpotsPlugin extends Plugin
 				shoalFish.setAmount(config.shoalFishAmount());
 				shoalFish.removeFish();
 			});
+		}
+		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && "fishingSplashes".equals(key))
+		{
+			clientThread.invoke(() -> actionSplashes.setShown(config.fishingSplashes()));
 		}
 		if (LivelyFishingSpotsConfig.GROUP.equals(event.getGroup()) && "shoalFish".equals(key))
 		{

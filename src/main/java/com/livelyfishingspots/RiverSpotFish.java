@@ -222,6 +222,11 @@ final class RiverSpotFish
 	private static final double LAKE_STOP_EASE = 0.012;
 	// Lake cruising speed, a share of river travelling speed (tuning spinner).
 	static double LAKE_SPEED = 0.65;
+	// Pausing lake fish calm down (easing this share per client tick): their tuning's least tail beats and swing
+	// fall to these shares.
+	static double PAUSE_CALM_EASE = 0.02;
+	static double PAUSE_BEATS = 0.4;
+	static double PAUSE_WAG = 0.3;
 	// Lake fish turn away from banks: nearer than this to one (local units), their aim is pushed out towards open
 	// water, this much per unit nearer; the push builds and fades at this share per client tick.
 	private static final double LAKE_BANK_ROOM = 160;
@@ -377,6 +382,8 @@ final class RiverSpotFish
 	static double SWORDFISH_BED_SHARE = 0.4;
 	// Anglerfish go deeper, for a wider spread of depths: sink and depth together at most this share (tuning spinner).
 	static double ANGLERFISH_BED_SHARE = 0.85;
+	// Shore shrimps and anchovies, circling or not, keep above this share of the bed's depth.
+	static double KRILL_BED_SHARE = 0.45;
 	// Lobsters read the bed this far ahead and behind for their tilt, and sit this much into it (local units; sink a
 	// tuning spinner).
 	static double BED_LOOK = 32;
@@ -1295,6 +1302,8 @@ final class RiverSpotFish
 		// Which way it circles: 1 with its ring, -1 against it (a few shrimps and anchovies).
 		int ringWay = 1;
 		private double wag;
+		// How calm it is from pausing on a lake, 0 to 1.
+		private double calm;
 		// Bob timer, paused during dips so they never overlap.
 		private int bobClock;
 
@@ -4268,7 +4277,7 @@ final class RiverSpotFish
 
 	/**
 	 * A circling shrimp or anchovy's depth past its sink: its own between KRILL_TOP and KRILL_CIRCLE_RISE, deeper on
-	 * inner lanes and by its own spread, but never past BED_SHARE of 117 HD's bed.
+	 * inner lanes and by its own spread.
 	 */
 	private double krillCircleDepth(River river, Swimmer swimmer, double x, double y)
 	{
@@ -4277,7 +4286,16 @@ final class RiverSpotFish
 		double depth = -ShoreFish.KRILL_CIRCLE_RISE
 			- swimmer.height * (swimmer.look.sink - ShoreFish.KRILL_CIRCLE_RISE - ShoreFish.KRILL_TOP)
 			+ inner * ShoreFish.KRILL_INNER_DEEPER + swimmer.height * ShoreFish.KRILL_DEPTH_SPREAD;
-		return FOLLOW_BED && seeThrough ? Math.min(depth, river.bedAt(x, y) * BED_SHARE - swimmer.look.sink) : depth;
+		return depth;
+	}
+
+	/**
+	 * A shrimp's or anchovy's depth past its sink, raised to keep above KRILL_BED_SHARE of 117 HD's bed.
+	 */
+	private double krillOffBed(River river, Swimmer swimmer, double x, double y, double depth)
+	{
+		return FOLLOW_BED && seeThrough
+			? Math.min(depth, river.bedAt(x, y) * KRILL_BED_SHARE - swimmer.look.sink) : depth;
 	}
 
 	/**
@@ -5768,6 +5786,19 @@ final class RiverSpotFish
 	 */
 	private void splash(Shoal shoal, int kind, double x, double y, int height)
 	{
+		RuneLiteObject splash = splash(kind, SPLASH_SIZE[kind], shoal.worldView, shoal.plane, x, y, height);
+		if (splash != null)
+		{
+			shoal.splashes.add(splash);
+		}
+	}
+
+	/**
+	 * Shows a splash on the water, leaving (0) or landing (1), at a size (128 full), place (local units in a world
+	 * view) and height, or none if its model is missing. Played once, then gone.
+	 */
+	private RuneLiteObject splash(int kind, int size, int worldView, int plane, double x, double y, int height)
+	{
 		int hd = seeThrough ? 1 : 0;
 		int hue = SPLASH_HUE[hd];
 		int madeFrom = Objects.hash(SPLASH_MODEL[kind], hue, SPLASH_SATURATION[hd], SPLASH_LIGHTER[hd]);
@@ -5777,7 +5808,7 @@ final class RiverSpotFish
 			ModelData data = client.loadModelData(SPLASH_MODEL[kind]);
 			if (data == null)
 			{
-				return;
+				return null;
 			}
 			data = data.cloneVertices().cloneColors();
 			short[] colours = data.getFaceColors();
@@ -5789,54 +5820,95 @@ final class RiverSpotFish
 					colours[f] = (short) (hue << 10 | SPLASH_SATURATION[hd] << 7 | light);
 				}
 			}
-			// Lit as if every face pointed straight up: one even light that keeps each face's lightness
-			// as it is (the huge contrast leaves no light from the side), so brightness is the recolour's.
-			Model lit = data.light(128, 100000, 0, -66, 0);
-			// 117 HD lights from the normals itself, so those point up too.
-			int[] normalsX = lit.getVertexNormalsX();
-			int[] normalsY = lit.getVertexNormalsY();
-			int[] normalsZ = lit.getVertexNormalsZ();
-			if (normalsX != null && normalsY != null && normalsZ != null)
-			{
-				Arrays.fill(normalsX, 0);
-				Arrays.fill(normalsY, -256);
-				Arrays.fill(normalsZ, 0);
-			}
-			// Flat-shaded faces (third colour -1) get their normal from their own slope in 117 HD, so they're
-			// made smooth-shaded with the same colour at each corner, which looks the same otherwise.
-			int[] colours1 = lit.getFaceColors1();
-			int[] colours2 = lit.getFaceColors2();
-			int[] colours3 = lit.getFaceColors3();
-			for (int f = 0; f < colours3.length; f++)
-			{
-				if (colours3[f] == -1)
-				{
-					colours2[f] = colours1[f];
-					colours3[f] = colours1[f];
-				}
-			}
-			splashModels[kind] = lit;
+			splashModels[kind] = lightSplash(data);
 		}
+		return playSplash(splashModels[kind], SPLASH_ANIMATION[kind], size, 0, worldView, plane, x, y, height);
+	}
+
+	/**
+	 * Lights a splash model as if every face pointed straight up, so each face keeps the lightness of its colour.
+	 */
+	static Model lightSplash(ModelData data)
+	{
+		// One even light that keeps each face's lightness as it is (the huge contrast leaves no light from the side),
+		// so brightness is the recolour's.
+		Model lit = data.light(128, 100000, 0, -66, 0);
+		// 117 HD lights from the normals itself, so those point up too.
+		int[] normalsX = lit.getVertexNormalsX();
+		int[] normalsY = lit.getVertexNormalsY();
+		int[] normalsZ = lit.getVertexNormalsZ();
+		if (normalsX != null && normalsY != null && normalsZ != null)
+		{
+			Arrays.fill(normalsX, 0);
+			Arrays.fill(normalsY, -256);
+			Arrays.fill(normalsZ, 0);
+		}
+		// Flat-shaded faces (third colour -1) get their normal from their own slope in 117 HD, so they're made
+		// smooth-shaded with the same colour at each corner, which looks the same otherwise.
+		int[] colours1 = lit.getFaceColors1();
+		int[] colours2 = lit.getFaceColors2();
+		int[] colours3 = lit.getFaceColors3();
+		for (int f = 0; f < colours3.length; f++)
+		{
+			if (colours3[f] == -1)
+			{
+				colours2[f] = colours1[f];
+				colours3[f] = colours1[f];
+			}
+		}
+		return lit;
+	}
+
+	/**
+	 * Plays a splash model's animation once at a size (128 full), place (local units in a world view) and height,
+	 * then takes it away. Each posed frame is faded by fade (0 as posed to 255 clear) on top of the animation's own
+	 * fading, so faces it fades out still go only when it says.
+	 */
+	RuneLiteObject playSplash(Model model, int animation, int size, int fade, int worldView, int plane, double x,
+		double y, int height)
+	{
 		RuneLiteObject splash = client.createRuneLiteObject();
-		splash.setModel(splashModels[kind]);
-		// Played once, then gone. Sized after each frame is posed, as the game sizes spot animations: sizing the
-		// model first leaves the animation's moves full size, which spreads and shifts the splash.
-		int size = SPLASH_SIZE[kind];
-		AnimationController played = new AnimationController(client, SPLASH_ANIMATION[kind])
+		splash.setModel(model);
+		// Sized after each frame is posed, as the game sizes spot animations: sizing the model first leaves the
+		// animation's moves full size, which spreads and shifts the splash.
+		AnimationController played = new AnimationController(client, animation)
 		{
 			@Override
 			public Model animate(Model model, AnimationController pose)
 			{
 				Model posed = super.animate(model, pose);
-				return posed == model ? posed : posed.scale(size, size, size);
+				if (posed == model)
+				{
+					return posed;
+				}
+				posed = posed.scale(size, size, size);
+				// Only a posed copy's own transparencies, never the model's shared ones.
+				byte[] alphas = posed.getFaceTransparencies();
+				if (fade > 0 && alphas != null && alphas != model.getFaceTransparencies())
+				{
+					for (int f = 0; f < alphas.length; f++)
+					{
+						int own = alphas[f] & 255;
+						alphas[f] = (byte) (own + (255 - own) * fade / 255);
+					}
+				}
+				return posed;
 			}
 		};
 		played.setOnFinished(done -> splash.setActive(false));
 		splash.setAnimationController(played);
-		splash.setLocation(new LocalPoint((int) x, (int) y, shoal.worldView), shoal.plane);
+		splash.setLocation(new LocalPoint((int) x, (int) y, worldView), plane);
 		splash.setZ(height);
 		splash.setActive(true);
-		shoal.splashes.add(splash);
+		return splash;
+	}
+
+	/**
+	 * Whether the water is see-through (117 HD).
+	 */
+	boolean seeThrough()
+	{
+		return seeThrough;
 	}
 
 	/**
@@ -6864,6 +6936,7 @@ final class RiverSpotFish
 		}
 		double ease = pausing ? LAKE_STOP_EASE : in >= 1 ? 0.02 : 0.05;
 		swimmer.swimming += (want - swimmer.swimming) * Math.min(1, ease * ticks);
+		swimmer.calm += ((pausing ? 1 : 0) - swimmer.calm) * Math.min(1, PAUSE_CALM_EASE * ticks);
 		// Leaping, faster; up steep water, only some of it goes along the ground.
 		int leapAge = swimmer.leapingSince < 0 ? -1 : cycle - swimmer.leapingSince;
 		double moved = (leapAge < 0 ? swimmer.swimming : leapSpeed(swimmer.swimming, leapAge)) * ticks * swimmer.along;
@@ -6970,7 +7043,8 @@ final class RiverSpotFish
 		// Slow kinds (sturgeon, sharks) wag as often at their own pace as others at theirs; tuned kinds at least their
 		// tuning's beats a second.
 		double beat = swimmer.swimming / Math.max(0.1, pace / 100) / WAG_DISTANCE;
-		beat = swimmer.tuned ? Math.max(beat, kindTune.inlandBeats / 50) : beat;
+		double leastBeat = kindTune.inlandBeats / 50 * (1 - swimmer.calm * (1 - PAUSE_BEATS));
+		beat = swimmer.tuned ? Math.max(beat, leastBeat) : beat;
 		swimmer.wag += 2 * Math.PI * beat * ticks * wagFaster;
 		while (swimmer.wag >= 2 * Math.PI)
 		{
@@ -7000,13 +7074,16 @@ final class RiverSpotFish
 			: krill && swimmer.deep < 0 ? swimmer.deep
 			: FOLLOW_BED ? bedDepth(river, swimmer, x, y, kindTune.bedDeepest, deepest(shoal))
 			: schoolDeep(swimmer) * Math.min(1, river.clearanceAt(x, y) / SHALLOW_ROOM);
+		// Shrimps and anchovies, whichever way their depth came, keep off 117 HD's bed.
+		depth = krill ? krillOffBed(river, swimmer, x, y, depth) : depth;
 		// Karambwanji (117 HD only) stay all under the water, circling too, once their full-size model is made.
 		if (swimmer.item == ItemID.TBWT_RAW_KARAMBWANJI && swimmer.keepUnder == 0)
 		{
 			swimmer.keepUnder = Math.max(0, allUnder(swimmer.item));
 		}
-		// Never above its least depth, even circling or over a shallow bed.
-		depth = Math.max(depth, swimmer.keepUnder);
+		// Karambwan and karambwanji never above their least depth, even circling or over a shallow bed (others have
+		// none, and may rise above their sink).
+		depth = swimmer.keepUnder > 0 ? Math.max(depth, swimmer.keepUnder) : depth;
 		// Divers' own pace both ways, for fish not swimming deep.
 		double depthEase = swimmer.deep == 0 ? DIVE_EASE : swimmer.surfacing ? SURFACE_EASE : DEPTH_EASE;
 		double wasDepth = swimmer.depthNow;
@@ -7482,7 +7559,8 @@ final class RiverSpotFish
 			: tilts && tune != null ? tune.bank(swimmer.item, swimmer.lean) : 0;
 		// Wiggle frame, as at sea; or for full-size tuned kinds, their tail's pose.
 		int frame = tilts && swimmer.wiggles ? (int) swimmer.wiggle
-			: tilts && tune != null ? tune.frame(swimmer.wag, Math.max(pace, tune.inlandWag), swimmer.headBend) : 0;
+			: tilts && tune != null ? tune.frame(swimmer.wag,
+			Math.max(pace, tune.inlandWag * (1 - swimmer.calm * (1 - PAUSE_WAG))), swimmer.headBend) : 0;
 		if (pitch != swimmer.pitch || bank != swimmer.bank || frame != swimmer.frame || swimmer.wantStep != swimmer.step)
 		{
 			// Use only made models; queue a missing one and keep the current model meanwhile.

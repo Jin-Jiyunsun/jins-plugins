@@ -188,9 +188,9 @@ final class ShoreFish
 	static double CIRCLE_RISE = 12;
 	// Circling lobsters go up to this much deeper, picked per lobster (local units; tuning spinner).
 	static int LOBSTER_CIRCLE_SPREAD = 40;
-	static final double KRILL_CIRCLE_RISE = 30;
+	static double KRILL_CIRCLE_RISE = 30;
 	// Shrimps and anchovies come no nearer the surface than this (local units).
-	static final int KRILL_TOP = 15;
+	static int KRILL_TOP = 15;
 	// Circling shrimps and anchovies: the innermost lane this much deeper than the outermost, evenly between, and each
 	// up to this much deeper again, picked per fish (local units; tuning spinners).
 	static int KRILL_INNER_DEEPER = 24;

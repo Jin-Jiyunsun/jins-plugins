@@ -260,7 +260,7 @@ final class SeaTuning
 			"surface", 1, "dives", 25, "divetime", 6, "depthspread", 0, "drift", 0)),
 		Map.entry(ItemID.RAW_LOBSTER, values(
 			"count", 11, "speed", 1.4, "slowest", 1.4, "beats", 0.56, "lean", 531, "space", 3, "schools", 0,
-			"depth", 120, "depthspread", 80, "path", 1, "headbend", 0)),
+			"depth", 120, "depthspread", 80, "path", 1, "headbend", 0, "lightest", 7)),
 		Map.entry(ItemID.RAW_TUNA, values(
 			"lakebend", 1, "count", 33, "lightest", 0, "npclight", 1)),
 		Map.entry(ItemID.RAW_SWORDFISH, values(

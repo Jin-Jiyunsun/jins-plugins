@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.inject.Inject;
@@ -105,6 +107,45 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 	// Checks for changed bake files, and when each was last changed, by name.
 	private ScheduledFuture<?> bakeWatch;
 	private final Map<String, Long> bakeTimes = new ConcurrentHashMap<>();
+	// Values tuned live from tuning.txt in the debug plugin's folder ("name value" lines), and when it last changed.
+	private static final Map<String, IntConsumer> TUNING = new HashMap<>();
+
+	static
+	{
+		// Circling shrimps and anchovies (krill models) at shore net spots: how high they circle, the nearest the
+		// surface they come, and how much deeper the inner lanes and each fish go.
+		TUNING.put("krillrise", v -> ShoreFish.KRILL_CIRCLE_RISE = v);
+		TUNING.put("krilltop", v -> ShoreFish.KRILL_TOP = v);
+		TUNING.put("krillinner", v -> ShoreFish.KRILL_INNER_DEEPER = v);
+		TUNING.put("krillspread", v -> ShoreFish.KRILL_DEPTH_SPREAD = v);
+		TUNING.put("krillbedshare", v -> RiverSpotFish.KRILL_BED_SHARE = v / 100.0);
+		// Pausing lake fish: how fast they calm (per thousand a client tick), and the shares of their least tail beats
+		// and swing they keep (percent).
+		TUNING.put("pausecalmease", v -> RiverSpotFish.PAUSE_CALM_EASE = v / 1000.0);
+		TUNING.put("pausebeats", v -> RiverSpotFish.PAUSE_BEATS = v / 100.0);
+		TUNING.put("pausewag", v -> RiverSpotFish.PAUSE_WAG = v / 100.0);
+		// Each action splash's values, as its name and the value's: harpoonahead, potinframe and so on.
+		for (ActionSplashes.Strike strike : ActionSplashes.STRIKES)
+		{
+			TUNING.put(strike.name + "ahead", v -> strike.ahead = v);
+			TUNING.put(strike.name + "side", v -> strike.side = v);
+			TUNING.put(strike.name + "size", v -> strike.size = v);
+			TUNING.put(strike.name + "frame", v -> strike.frame = v);
+			TUNING.put(strike.name + "delay", v -> strike.delay = v);
+			TUNING.put(strike.name + "rise", v -> strike.rise = v);
+			TUNING.put(strike.name + "kind", v -> strike.kind = Math.max(0, Math.min(1, v)));
+			for (int hd = 0; hd < 2; hd++)
+			{
+				int r = hd;
+				String end = hd == 0 ? "" : "hd";
+				TUNING.put(strike.name + "hue" + end, v -> strike.hue[r] = Math.max(-1, Math.min(63, v)));
+				TUNING.put(strike.name + "saturation" + end, v -> strike.saturation[r] = Math.max(0, Math.min(7, v)));
+				TUNING.put(strike.name + "lightness" + end, v -> strike.lightness[r] = Math.max(-1, Math.min(127, v)));
+				TUNING.put(strike.name + "alpha" + end, v -> strike.alpha[r] = Math.max(0, Math.min(255, v)));
+			}
+		}
+	}
+	private volatile long tuningTime;
 	// The picked route start awaiting its end, or null; whether it's a fork of a baked river; its waypoints.
 	private WorldPoint pickedStart;
 	private boolean pickingFork;
@@ -141,7 +182,12 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		overlayManager.add(fishCountOverlay);
 		// The bakes in .runelite, read now and whenever they change; they take over the plugin's own of the same name.
 		bakeTimes.clear();
-		bakeWatch = executor.scheduleWithFixedDelay(() -> checkBakes(true), 0, 2, TimeUnit.SECONDS);
+		tuningTime = 0;
+		bakeWatch = executor.scheduleWithFixedDelay(() ->
+		{
+			checkBakes(true);
+			checkTuning();
+		}, 0, 2, TimeUnit.SECONDS);
 		clientThread.invoke(this::attached);
 	}
 
@@ -589,6 +635,56 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		catch (IOException | RuntimeException e)
 		{
 			log.warn("Couldn't check the bakes", e);
+		}
+	}
+
+	/**
+	 * Reads tuning.txt when it's new or changed and sets its values on the client thread. Off the client thread.
+	 */
+	private void checkTuning()
+	{
+		try
+		{
+			Filepath file = getPluginDirectory().join("tuning.txt");
+			if (!file.isFile())
+			{
+				return;
+			}
+			long changed = file.getLastModifiedTime().toMillis();
+			if (changed == tuningTime)
+			{
+				return;
+			}
+			tuningTime = changed;
+			String text;
+			try (InputStream in = file.openInputStream())
+			{
+				text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+			}
+			clientThread.invoke(() ->
+			{
+				for (String line : text.split("\\R"))
+				{
+					String[] parts = line.trim().split("\\s+");
+					IntConsumer set = parts.length == 2 ? TUNING.get(parts[0]) : null;
+					if (set != null)
+					{
+						try
+						{
+							set.accept(Integer.parseInt(parts[1]));
+						}
+						catch (NumberFormatException e)
+						{
+							log.debug("Bad tuning line: {}", line);
+						}
+					}
+				}
+				log.debug("Tuning read: {}", text.trim().replaceAll("\\s*\\R\\s*", ", "));
+			});
+		}
+		catch (IOException | RuntimeException e)
+		{
+			log.warn("Couldn't read the tuning", e);
 		}
 	}
 

@@ -23,6 +23,8 @@ final class Leaf
 	// Client ticks it takes to shrink away at the end of its rest.
 	private static final int SHRINK_TICKS = 25;
 
+	// The tree another player's hit knocked it from, to share their leaves out between trees; null otherwise.
+	Object source;
 	private final RuneLiteObject object;
 	private final Frames frames;
 	private double x;
@@ -62,6 +64,14 @@ final class Leaf
 		swayY = Math.sin(swayWay);
 		restTicks = 150 + random.nextInt(150);
 		object = client.createRuneLiteObject();
+	}
+
+	/**
+	 * Whether it's still in the air (not yet resting on the ground).
+	 */
+	boolean falling()
+	{
+		return !landed;
 	}
 
 	/**

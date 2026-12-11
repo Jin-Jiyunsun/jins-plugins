@@ -69,8 +69,9 @@ final class FallingTree
 	// Working space for depths.
 	private double[] depth;
 	private double[] depthAlong;
-	// Lift of the lying pose.
+	// Lift of the lying pose, and of each tilt frame once worked out (NaN until then).
 	private double lyingLift;
+	private final double[] liftAt = new double[TILT_FRAMES + 1];
 	private final Client client;
 	final LocalPoint at;
 	final int plane;
@@ -118,6 +119,7 @@ final class FallingTree
 		groundAlong = new double[(int) (shape.height / GROUND_STEP) + 2];
 		groundUp = new double[groundAlong.length];
 		landing = landingAngle(client);
+		Arrays.fill(liftAt, Double.NaN);
 		lyingLift = liftAt(TILT_FRAMES);
 	}
 
@@ -274,15 +276,14 @@ final class FallingTree
 	 */
 	private double groundAt(double along)
 	{
-		for (int i = 1; i < grounds; i++)
+		// Samples are GROUND_STEP apart from the stump, so the pair either side is found directly.
+		int i = (int) Math.floor(along / GROUND_STEP);
+		if (along < 0 || i + 1 >= grounds)
 		{
-			if (groundAlong[i] >= along && groundAlong[i - 1] <= along)
-			{
-				double share = (along - groundAlong[i - 1]) / (groundAlong[i] - groundAlong[i - 1]);
-				return groundUp[i - 1] + (groundUp[i] - groundUp[i - 1]) * share;
-			}
+			return grounds > 0 && along == groundAlong[grounds - 1] ? groundUp[grounds - 1] : Double.NaN;
 		}
-		return Double.NaN;
+		double share = (along - groundAlong[i]) / GROUND_STEP;
+		return groundUp[i] + (groundUp[i + 1] - groundUp[i]) * share;
 	}
 
 	/**
@@ -338,10 +339,15 @@ final class FallingTree
 	/**
 	 * Lift for the pose tipped k of TILT_FRAMES of the way to its landing angle.
 	 */
-	private double liftAt(double k)
+	private double liftAt(int k)
 	{
-		double share = k / TILT_FRAMES;
-		return lift(landing * share, SLIP * hinge * share * share * share);
+		// Worked out once per frame: the fall and bounce show each a few times.
+		if (Double.isNaN(liftAt[k]))
+		{
+			double share = (double) k / TILT_FRAMES;
+			liftAt[k] = lift(landing * share, SLIP * hinge * share * share * share);
+		}
+		return liftAt[k];
 	}
 
 	/**

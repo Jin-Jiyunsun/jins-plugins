@@ -59,6 +59,6 @@ public interface FallingTreesConfig extends Config
 	)
 	default boolean impactBark()
 	{
-		return true;
+		return false;
 	}
 }

@@ -3,6 +3,7 @@ package com.fallingtrees;
 import com.google.inject.Provides;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Set;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -49,14 +50,20 @@ public class FallingTreesPlugin extends Plugin
 {
 	// The animation frame where the axe meets the tree (where the chop sound plays).
 	private static final Map<Integer, Integer> HIT_FRAMES = new HashMap<>();
+	// The same as sorted animation ids and their frames, for lookups without boxing.
+	private static final int[] HIT_ANIMATIONS;
+	private static final int[] HIT_FRAME_AT;
 	// A tree only falls if you chopped it this recently (game ticks).
 	private static final int CHOPPED_WITHIN = 10;
 	// Within this many local units of the tree's middle, plus its canopy reach, counts as chopping it.
 	private static final int CHOP_REACH = 256;
-	// Most leaves out at once, and the most for your or others' axe hits to still add more (leaving room for bursts).
+	// Most leaves out at once; the most in the air for your axe hits to still add more (leaving room for bursts); and
+	// other players' hits' budget of leaves in the air, split evenly between the trees they're cutting.
 	private static final int MOST_LEAVES = 150;
 	private static final int MOST_FOR_CHOPS = 60;
-	private static final int MOST_FOR_OTHERS_CHOPS = 30;
+	private static final int MOST_FOR_OTHERS_CHOPS = 60;
+	// Leaves out from one tree other players cut can always reach this many, however many trees they're cutting.
+	private static final int LEAST_OTHERS_SHARE = 6;
 	// Twigs out at once.
 	private static final int MOST_TWIGS = 40;
 	// Nanoseconds of building ahead of time a client tick.
@@ -118,6 +125,12 @@ public class FallingTreesPlugin extends Plugin
 			HIT_FRAMES.put(animation, 8);
 		}
 		HIT_FRAMES.put(AnimationID.HUMAN_WOODCUTTING_DEMONIC_PACT, 9);
+		HIT_ANIMATIONS = HIT_FRAMES.keySet().stream().mapToInt(Integer::intValue).sorted().toArray();
+		HIT_FRAME_AT = new int[HIT_ANIMATIONS.length];
+		for (int i = 0; i < HIT_ANIMATIONS.length; i++)
+		{
+			HIT_FRAME_AT[i] = HIT_FRAMES.get(HIT_ANIMATIONS[i]);
+		}
 	}
 
 	// Asked whether other plugins hide a player.
@@ -338,7 +351,7 @@ public class FallingTreesPlugin extends Plugin
 	public void onGameTick(GameTick event)
 	{
 		Player player = client.getLocalPlayer();
-		if (player != null && hitFrame(player.getAnimation()) != null)
+		if (player != null && hitFrame(player.getAnimation()) != -1)
 		{
 			lastChopTick = client.getTickCount();
 		}
@@ -395,12 +408,16 @@ public class FallingTreesPlugin extends Plugin
 		{
 			int animation = player.getAnimation();
 			int frame = player.getAnimationFrame();
-			Integer hit = hitFrame(animation);
-			if (hit != null && frame == hit && (frame != lastFrame || animation != lastAnimation))
+			int hit = hitFrame(animation);
+			if (hit != -1 && frame == hit && (frame != lastFrame || animation != lastAnimation))
 			{
-				if (target != null && hitEffects())
+				if (target != null && (config.leaves() || config.twigs()))
 				{
-					chopped(target, targetTree, player);
+					chopped(target, targetTree, player, true);
+				}
+				if (target != null && config.impactBark())
+				{
+					treeChips(target, targetTree, player);
 				}
 				// Not through the target: redwoods are "Cut", and a tree chopped before may still be the target.
 				if (config.impactBark() && facedRedwood(player))
@@ -434,12 +451,13 @@ public class FallingTreesPlugin extends Plugin
 	}
 
 	/**
-	 * The frame of a woodcutting animation where the axe meets the tree, or null for any other animation.
+	 * The frame of a woodcutting animation where the axe meets the tree, or -1 for any other animation.
 	 */
-	private static Integer hitFrame(int animation)
+	private static int hitFrame(int animation)
 	{
-		// Most players most of the time have no animation; checking first saves boxing it for the lookup.
-		return animation == -1 ? null : HIT_FRAMES.get(animation);
+		// Every player's animation is looked up every client tick, so no boxing: a search of the sorted ids.
+		int at = Arrays.binarySearch(HIT_ANIMATIONS, animation);
+		return at < 0 ? -1 : HIT_FRAME_AT[at];
 	}
 
 	/**
@@ -456,9 +474,10 @@ public class FallingTreesPlugin extends Plugin
 			int animation = player.getAnimation();
 			int frame = player.getAnimationFrame();
 			int[] last = othersFrames.computeIfAbsent(player, p -> new int[]{-1, -1});
-			Integer hit = hitFrame(animation);
+			int hit = hitFrame(animation);
 			// A player hidden by another plugin (Entity Hider and the like) knocks nothing loose and fells nothing.
-			if (hit != null && frame == hit && (frame != last[1] || animation != last[0]) && hooks.draw(player, false))
+			if (hit != -1 && frame == hit && (frame != last[1] || animation != last[0]) && hooks.draw(player, false)
+				&& !stackedUnder(player, you))
 			{
 				GameObject tree = facedTree(player);
 				if (tree == null && config.impactBark() && facedRedwood(player))
@@ -473,18 +492,26 @@ public class FallingTreesPlugin extends Plugin
 					chop.tick = now;
 					chop.tree = treeId;
 					chop.from = player.getLocalLocation();
-					// One chopper's worth of leaves a tree: the closest of those cutting it, or whoever hits once that one has
+					// One chopper's worth of twigs a tree: the closest of those cutting it, or whoever hits once that one has
 					// stopped.
 					LocalPoint at = tree.getLocalLocation();
-					if (chop.leafChopper == null || now - chop.leafTick > CHOPPED_WITHIN
-						|| at.distanceTo(player.getLocalLocation()) < at.distanceTo(chop.leafChopper.getLocalLocation()))
+					if (chop.twigChopper == null || now - chop.twigTick > CHOPPED_WITHIN
+						|| at.distanceTo(player.getLocalLocation()) < at.distanceTo(chop.twigChopper.getLocalLocation()))
 					{
-						chop.leafChopper = player;
+						chop.twigChopper = player;
 					}
-					if (chop.leafChopper == player)
+					if (chop.twigChopper == player)
 					{
-						chop.leafTick = now;
-						chopped(tree, treeId, player);
+						chop.twigTick = now;
+					}
+					// Every chopper knocks leaves loose (the tree's share caps a crowd); only the closest knocks twigs.
+					if (config.leaves() || chop.twigChopper == player && config.twigs())
+					{
+						chopped(tree, treeId, player, chop.twigChopper == player);
+					}
+					if (config.impactBark())
+					{
+						treeChips(tree, treeId, player);
 					}
 				}
 			}
@@ -520,6 +547,31 @@ public class FallingTreesPlugin extends Plugin
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Whether another player chopping on the same tile counts first (you always do, others in the scene's order), so a
+	 * stack of choppers knocks out only one player's worth.
+	 */
+	private boolean stackedUnder(Player player, Player you)
+	{
+		LocalPoint at = player.getLocalLocation();
+		if (at.equals(you.getLocalLocation()) && hitFrame(you.getAnimation()) != -1)
+		{
+			return true;
+		}
+		for (Player other : client.getTopLevelWorldView().players())
+		{
+			if (other == player)
+			{
+				return false;
+			}
+			if (other != null && other != you && at.equals(other.getLocalLocation()) && hitFrame(other.getAnimation()) != -1)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -588,9 +640,33 @@ public class FallingTreesPlugin extends Plugin
 	}
 
 	/**
+	 * An axe hit on a tree kicks bark chips out of the trunk on the side facing the chopper: every chopper's hits, unlike
+	 * leaves and twigs.
+	 */
+	private void treeChips(GameObject tree, int treeId, Player chopper)
+	{
+		TreeType type = trees.type(treeId);
+		TreeShape shape = type == null ? null : trees.shape(treeId, type);
+		LocalPoint at = tree.getLocalLocation();
+		LocalPoint from = chopper.getLocalLocation();
+		if (shape == null || at.distanceTo(from) > CHOP_REACH + shape.reach)
+		{
+			return;
+		}
+		double dx = from.getX() - at.getX();
+		double dy = from.getY() - at.getY();
+		double length = Math.hypot(dx, dy);
+		if (length >= 1)
+		{
+			barkChips(at.getX() + dx / length * TRUNK_RADIUS, at.getY() + dy / length * TRUNK_RADIUS, dx / length,
+				dy / length, twigColour(shape));
+		}
+	}
+
+	/**
 	 * An axe hit on a tree: knock a few leaves out of its canopy, and now and then a twig out of its branches.
 	 */
-	private void chopped(GameObject tree, int treeId, Player chopper)
+	private void chopped(GameObject tree, int treeId, Player chopper, boolean withTwig)
 	{
 		TreeType type = trees.type(treeId);
 		TreeShape shape = type == null ? null : trees.shape(treeId, type);
@@ -605,30 +681,23 @@ public class FallingTreesPlugin extends Plugin
 		// Builds the rest ahead of time, for other players' trees which no click prepared.
 		warm(leafSet);
 		float[] canopy = leafSet == null ? null : canopies.computeIfAbsent(treeId * 4 + rotation, key -> trees.canopyTriangles(type, rotation));
-		for (int i = 0; i < LEAVES_PER_CHOP && leafSet != null && canopy.length > 0; i++)
+		// Other players' hits knock half as many loose (1 or 2, 1.5 on average).
+		int count = mine ? LEAVES_PER_CHOP : (LEAVES_PER_CHOP + random.nextInt(2)) / 2;
+		for (int i = 0; i < count && leafSet != null && canopy.length > 0; i++)
 		{
 			double[] from = pointOn(canopy);
 			double speed = 20 + random.nextDouble() * 40;
 			double vh = 20 + random.nextDouble() * 40;
-			if (leaves.size() < (mine ? MOST_FOR_CHOPS : MOST_FOR_OTHERS_CHOPS))
+			if (mine ? fallingLeaves() < MOST_FOR_CHOPS : othersLeavesFrom(tree) < othersShare())
 			{
-				addLeaf(leafSet, at.getX() + from[0], at.getY() + from[1], from[2], from[3] * speed, from[4] * speed, vh);
+				Leaf leaf = addLeaf(leafSet, at.getX() + from[0], at.getY() + from[1], from[2], from[3] * speed, from[4] * speed, vh);
+				if (leaf != null && !mine)
+				{
+					leaf.source = tree;
+				}
 			}
 		}
-		if (config.impactBark())
-		{
-			// Chips from the trunk on the side facing the chopper.
-			LocalPoint from = chopper.getLocalLocation();
-			double dx = from.getX() - at.getX();
-			double dy = from.getY() - at.getY();
-			double length = Math.hypot(dx, dy);
-			if (length >= 1)
-			{
-				barkChips(at.getX() + dx / length * TRUNK_RADIUS, at.getY() + dy / length * TRUNK_RADIUS, dx / length,
-					dy / length, twigColour(shape));
-			}
-		}
-		if (config.twigs() && random.nextInt(100) < TWIG_CHANCE_PER_CHOP)
+		if (withTwig && config.twigs() && random.nextInt(100) < TWIG_CHANCE_PER_CHOP)
 		{
 			float[] upper = uppers.computeIfAbsent(treeId * 4 + rotation, key -> trees.upperTriangles(type, rotation));
 			Frames[] twigSet = twigModels.forColour(twigColour(shape));
@@ -954,14 +1023,52 @@ public class FallingTreesPlugin extends Plugin
 		}
 	}
 
-	private void addLeaf(Frames[] models, double x, double y, double height, double vx, double vy, double vh)
+	/**
+	 * How many leaves other players' hits may have out from any one tree: their budget split evenly between the trees
+	 * they're cutting, so one busy tree can't take it all.
+	 */
+	private int othersShare()
+	{
+		return Math.max(LEAST_OTHERS_SHARE, MOST_FOR_OTHERS_CHOPS / Math.max(1, othersChops.size()));
+	}
+
+	/**
+	 * Leaves still in the air that other players' hits knocked from a tree. Resting ones don't count: they'd use the
+	 * share up for seconds after landing.
+	 */
+	private int othersLeavesFrom(GameObject tree)
+	{
+		int count = 0;
+		for (Leaf leaf : leaves)
+		{
+			count += leaf.source == tree && leaf.falling() ? 1 : 0;
+		}
+		return count;
+	}
+
+	/**
+	 * Leaves still in the air.
+	 */
+	private int fallingLeaves()
+	{
+		int count = 0;
+		for (Leaf leaf : leaves)
+		{
+			count += leaf.falling() ? 1 : 0;
+		}
+		return count;
+	}
+
+	private Leaf addLeaf(Frames[] models, double x, double y, double height, double vx, double vy, double vh)
 	{
 		if (leaves.size() >= MOST_LEAVES)
 		{
-			return;
+			return null;
 		}
 		Frames shape = models[random.nextInt(models.length)];
-		leaves.add(new Leaf(client, shape, x, y, height, vx, vy, vh, random));
+		Leaf leaf = new Leaf(client, shape, x, y, height, vx, vy, vh, random);
+		leaves.add(leaf);
+		return leaf;
 	}
 
 	private void addTwig(Frames[] models, double x, double y, double height, double vx, double vy, double vh)
@@ -1043,9 +1150,9 @@ public class FallingTreesPlugin extends Plugin
 		int tick;
 		int tree;
 		LocalPoint from;
-		// Whose hits knock its leaves loose, and when they last did.
-		Player leafChopper;
-		int leafTick;
+		// Whose hits knock its twigs loose (the closest chopper), and when they last hit.
+		Player twigChopper;
+		int twigTick;
 	}
 
 	@Provides

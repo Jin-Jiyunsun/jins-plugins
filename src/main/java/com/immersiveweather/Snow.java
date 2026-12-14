@@ -7,7 +7,7 @@ import net.runelite.api.Client;
 // Tumbling six-pointed flakes, swaying as they fall and resting a moment where they land.
 class Snow extends Falling
 {
-	private static final int START_HEIGHT = 2000;
+	static final int START_HEIGHT = 2000;
 	// How far the flakes reach out from their middle, in local units.
 	private static final float[] SIZES = {5, 6.5f, 8};
 	// How far a flake falls for each radian of its tumble, and of its sway.

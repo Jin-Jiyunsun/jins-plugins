@@ -6,7 +6,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
-import lombok.RequiredArgsConstructor;
 import net.runelite.api.Client;
 import net.runelite.api.Constants;
 import net.runelite.api.Model;
@@ -16,13 +15,17 @@ import net.runelite.api.coords.LocalPoint;
 
 // Drops falling around the player, and what they leave on the ground.
 // Rain and snow differ in how they look, move and land.
-@RequiredArgsConstructor
 abstract class Falling
 {
-	// Wind direction as a unit vector.
-	static final double WIND_EAST = 2 / Math.sqrt(5);
-	static final double WIND_NORTH = 1 / Math.sqrt(5);
-	private static final int RADIUS = 20 * Perspective.LOCAL_TILE_SIZE;
+	// Where the wind blows to, counted from east to north: two tiles east for each tile north.
+	static final float WIND_DEGREES = 26.565f;
+	// How many tiles from the player drops land.
+	static final float RADIUS = 20;
+	// Only the debug plugin changes these.
+	static float windDegrees = WIND_DEGREES;
+	float radius = RADIUS;
+	int startHeight;
+
 	// Roof heights aren't known, so a roof is taken to be about one storey above its top floor.
 	private static final int ROOF_ABOVE_FLOOR = 300;
 	// While you're indoors a drop looks this many times for an open spot.
@@ -31,7 +34,6 @@ abstract class Falling
 	private static final int BURST = 50;
 
 	private final Client client;
-	private final int startHeight;
 
 	private Batches batches;
 	private final List<Drop> drops = new ArrayList<>();
@@ -39,7 +41,15 @@ abstract class Falling
 	// How many of the drops are on their last fall.
 	private int lastDrops;
 	private int target;
-	private int angle;
+	private float angle;
+	// In tiles per second.
+	float speed;
+
+	Falling(Client client, int startHeight)
+	{
+		this.client = client;
+		this.startHeight = startHeight;
+	}
 
 	// Readies a drop which was just given a new place to fall.
 	abstract void dress(Drop drop);
@@ -62,10 +72,11 @@ abstract class Falling
 
 	// Moves and draws everything for one frame. The target is how many drops there should be, speed is in tiles per
 	// second, and the angle, in degrees from vertical, is for drops starting now.
-	void update(View view, int target, float speed, int angle)
+	void update(View view, int target, float speed, float angle)
 	{
 		this.target = target;
 		this.angle = angle;
+		this.speed = speed;
 		batches.begin(view);
 		updateLanded(view);
 		matchDropCount(view);
@@ -181,6 +192,7 @@ abstract class Falling
 	{
 		ThreadLocalRandom r = ThreadLocalRandom.current();
 		int plane = view.wv.getPlane();
+		int reach = Math.round(radius * Perspective.LOCAL_TILE_SIZE);
 		int x;
 		int y;
 		int ground;
@@ -188,8 +200,8 @@ abstract class Falling
 		int tries = 0;
 		do
 		{
-			x = view.centre.getX() + r.nextInt(-RADIUS, RADIUS + 1);
-			y = view.centre.getY() + r.nextInt(-RADIUS, RADIUS + 1);
+			x = view.centre.getX() + r.nextInt(-reach, reach + 1);
+			y = view.centre.getY() + r.nextInt(-reach, reach + 1);
 			LocalPoint lp = new LocalPoint(x, y, view.wv);
 			ground = Perspective.getTileHeight(client, lp, plane);
 			stop = roofHeight(view.wv, lp, plane, ground);
@@ -202,15 +214,11 @@ abstract class Falling
 		drop.height = height;
 		// Kept for the whole fall, so a streak always points the way it moves.
 		drop.angle = angle;
-		drop.driftEast = drift(angle, WIND_EAST);
-		drop.driftNorth = drift(angle, WIND_NORTH);
+		double drift = Math.tan(Math.toRadians(angle));
+		double wind = Math.toRadians(windDegrees);
+		drop.driftEast = (float) (drift * Math.cos(wind));
+		drop.driftNorth = (float) (drift * Math.sin(wind));
 		dress(drop);
-	}
-
-	// Sideways travel along one axis for each unit fallen.
-	static float drift(int angle, double wind)
-	{
-		return (float) (Math.tan(Math.toRadians(angle)) * wind);
 	}
 
 	// Height above the ground where a drop meets the roof, or 0 if the tile is open.

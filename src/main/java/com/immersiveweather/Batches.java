@@ -96,18 +96,43 @@ class Batches
 		base = null;
 	}
 
-	// Draws a solid shape: 9 numbers for each triangle, its corners as east, down and north. It's turned around the
-	// upright axis by the angle with the given sine and cosine, and put at a place in the scene.
-	void add(float[] shape, float east, float down, float north, float sin, float cos)
+	// Draws a thin upright shape between two places, always turned to show its full width to the camera.
+	// It's a strip of two triangles, or with a point at its top just one.
+	void addLine(float east, float down, float north, float topEast, float topDown, float topNorth, float width, boolean pointed)
 	{
-		int area = area(east, north);
-		for (int i = 0; i < shape.length; i += 9)
+		float ux = topEast - east;
+		float uy = topDown - down;
+		float uz = topNorth - north;
+		float vx = view.cameraEast - east;
+		float vy = view.cameraDown - down;
+		float vz = view.cameraNorth - north;
+		// Across both the line and the way to the camera.
+		float sideEast = uy * vz - uz * vy;
+		float sideDown = uz * vx - ux * vz;
+		float sideNorth = ux * vy - uy * vx;
+		float length = (float) Math.sqrt(sideEast * sideEast + sideDown * sideDown + sideNorth * sideNorth);
+		if (length == 0)
 		{
-			triangle(area,
-				east + shape[i + 2] * sin + shape[i] * cos, down + shape[i + 1], north + shape[i + 2] * cos - shape[i] * sin,
-				east + shape[i + 5] * sin + shape[i + 3] * cos, down + shape[i + 4], north + shape[i + 5] * cos - shape[i + 3] * sin,
-				east + shape[i + 8] * sin + shape[i + 6] * cos, down + shape[i + 7], north + shape[i + 8] * cos - shape[i + 6] * sin);
+			return;
 		}
+		float scale = width / 2 / length;
+		sideEast *= scale;
+		sideDown *= scale;
+		sideNorth *= scale;
+		int area = area(east, north);
+		if (pointed)
+		{
+			triangle(area, topEast, topDown, topNorth,
+				east - sideEast, down - sideDown, north - sideNorth,
+				east + sideEast, down + sideDown, north + sideNorth);
+			return;
+		}
+		triangle(area, topEast + sideEast, topDown + sideDown, topNorth + sideNorth,
+			topEast - sideEast, topDown - sideDown, topNorth - sideNorth,
+			east - sideEast, down - sideDown, north - sideNorth);
+		triangle(area, topEast + sideEast, topDown + sideDown, topNorth + sideNorth,
+			east - sideEast, down - sideDown, north - sideNorth,
+			east + sideEast, down + sideDown, north + sideNorth);
 	}
 
 	// Draws a flat shape: 6 numbers for each triangle, its corners as two distances in the shape's plane.

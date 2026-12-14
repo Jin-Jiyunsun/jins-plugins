@@ -14,7 +14,7 @@ class Drop
 	int landEast;
 	int landNorth;
 	// Degrees from vertical.
-	int angle;
+	float angle;
 	// Sideways travel for each unit fallen.
 	float driftEast;
 	float driftNorth;
@@ -22,11 +22,11 @@ class Drop
 	int stopHeight;
 	// Not replaced once it lands.
 	boolean last;
-	// For snow: the flake's shape and size, how fast it falls next to the others, where in its sway it is,
-	// and the sine and cosine of which way it's turned.
-	int shape;
-	float size;
+	// Its size, and how fast it falls next to the others.
+	float size = 1;
 	float pace = 1;
+	// For snow: the flake's shape, where in its sway it is, and the sine and cosine of which way it's turned.
+	int shape;
 	float phase;
 	float sin;
 	float cos;

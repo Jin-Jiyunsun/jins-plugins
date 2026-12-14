@@ -2,6 +2,7 @@ package com.immersiveweather;
 
 import com.google.inject.Provides;
 import java.awt.Color;
+import java.util.function.UnaryOperator;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
@@ -35,10 +36,9 @@ public class ImmersiveWeatherPlugin extends Plugin
 	// Surface world map rows end below this y; higher rows are caves and dungeons.
 	private static final int SURFACE_MAX_Y = 4160;
 	// Temporary shower cycle on the real-time clock: ramp up, peak, ramp down, then dry.
-	private static final long RAMP_MS = 30_000;
-	private static final long PEAK_MS = 10_000;
-	private static final long DRY_MS = 10_000;
-	private static final long SHOWER_MS = RAMP_MS + PEAK_MS + RAMP_MS;
+	static final long RAMP_MILLIS = 30_000;
+	static final long PEAK_MILLIS = 10_000;
+	static final long DRY_MILLIS = 10_000;
 	// The share of the peak's drops in the opening drizzle, and the part of the ramp it sets in over.
 	private static final float DRIZZLE = 0.18f;
 	private static final float DRIZZLE_RAMP = 0.17f;
@@ -68,6 +68,11 @@ public class ImmersiveWeatherPlugin extends Plugin
 	boolean holdPeak;
 	// Only the debug plugin changes it.
 	int nearCamera = NEAR_CAMERA;
+	// The shower cycle, and a change to the settings before they're used. Only the debug plugin changes these.
+	long rampMillis = RAMP_MILLIS;
+	long peakMillis = PEAK_MILLIS;
+	long dryMillis = DRY_MILLIS;
+	UnaryOperator<WeatherSettings> tuner = UnaryOperator.identity();
 	private boolean built;
 	private boolean active;
 	private boolean indoors;
@@ -83,7 +88,7 @@ public class ImmersiveWeatherPlugin extends Plugin
 	protected void startUp()
 	{
 		lastFrame = System.nanoTime();
-		weather = blendFrom = blendTo = WeatherSettings.of(config);
+		weather = blendFrom = blendTo = tuner.apply(WeatherSettings.of(config));
 		blendSeconds = 0;
 		hdWeather.start();
 	}
@@ -119,8 +124,8 @@ public class ImmersiveWeatherPlugin extends Plugin
 		// 117 HD's fog and dimmed light fade over what's left of the shower's ramp up or down.
 		// Outside the ramps, such as after a settings change, they fade quickly.
 		long t = cycleMillis();
-		boolean building = t < RAMP_MS + PEAK_MS;
-		float fade = Math.max(Math.max(QUICK_FADE_SECONDS, blendLeft()), ((building ? RAMP_MS : SHOWER_MS) - t) / 1000f);
+		boolean building = t < rampMillis + peakMillis;
+		float fade = Math.max(Math.max(QUICK_FADE_SECONDS, blendLeft()), ((building ? rampMillis : showerMillis()) - t) / 1000f);
 		if (!outdoors)
 		{
 			hdWeather.clearFog(QUICK_FADE_SECONDS);
@@ -178,10 +183,10 @@ public class ImmersiveWeatherPlugin extends Plugin
 	}
 
 	// Starts moving from the weather as it is now to the settings.
-	private void blend(float seconds)
+	void blend(float seconds)
 	{
 		blendSeconds = Math.max(seconds, blendLeft());
-		WeatherSettings to = WeatherSettings.of(config);
+		WeatherSettings to = tuner.apply(WeatherSettings.of(config));
 		blendTo = to.fallingLike(weather);
 		blendFrom = weather.fallingLike(to);
 		blendStart = System.nanoTime();
@@ -225,10 +230,15 @@ public class ImmersiveWeatherPlugin extends Plugin
 		snow.update(view, Math.round(weather.snow.drops * strength), weather.snow.speed, angle(weather.snow));
 	}
 
+	private long showerMillis()
+	{
+		return rampMillis + peakMillis + rampMillis;
+	}
+
 	// How far into the shower cycle it is.
 	long cycleMillis()
 	{
-		return holdPeak ? RAMP_MS : System.currentTimeMillis() % (SHOWER_MS + DRY_MS);
+		return holdPeak ? rampMillis : System.currentTimeMillis() % (showerMillis() + dryMillis);
 	}
 
 	// 0 to 1: the share of the peak's drops falling at this moment of the cycle.
@@ -246,21 +256,21 @@ public class ImmersiveWeatherPlugin extends Plugin
 	private float showerRamp()
 	{
 		long t = cycleMillis();
-		if (t >= SHOWER_MS)
+		if (t >= showerMillis())
 		{
 			return 0;
 		}
-		return Math.min(1, Math.min(t, SHOWER_MS - t) / (float) RAMP_MS);
+		return Math.min(1, Math.min(t, showerMillis() - t) / (float) rampMillis);
 	}
 
 	// Degrees from vertical for drops starting now: straight down as a shower starts, the full angle at its peak.
-	private int angle(WeatherSettings.Fall fall)
+	private float angle(WeatherSettings.Fall fall)
 	{
-		return Math.min(Rain.MAX_ANGLE, Math.round(fall.angle * showerRamp()));
+		return Math.min(Rain.MAX_ANGLE, fall.angle * showerRamp());
 	}
 
 	// For the debug plugin.
-	int currentAngle()
+	float currentAngle()
 	{
 		return angle(weather.snow.drops > weather.rain.drops ? weather.snow : weather.rain);
 	}

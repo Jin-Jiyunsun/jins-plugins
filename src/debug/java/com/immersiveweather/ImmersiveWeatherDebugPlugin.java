@@ -29,6 +29,9 @@ public class ImmersiveWeatherDebugPlugin extends Plugin
 	@Inject
 	private ImmersiveWeatherDebugConfig config;
 
+	@Inject
+	private Tuning tuning;
+
 	@Override
 	protected void startUp()
 	{
@@ -39,6 +42,7 @@ public class ImmersiveWeatherDebugPlugin extends Plugin
 	protected void shutDown()
 	{
 		overlayManager.remove(overlay);
+		tuning.stop();
 		if (overlay.weather != null)
 		{
 			overlay.weather.rain.splashShape = -1;
@@ -60,6 +64,10 @@ public class ImmersiveWeatherDebugPlugin extends Plugin
 				.map(ImmersiveWeatherPlugin.class::cast)
 				.findFirst()
 				.orElse(null);
+			if (overlay.weather != null)
+			{
+				tuning.start(overlay.weather);
+			}
 		}
 		if (overlay.weather != null)
 		{

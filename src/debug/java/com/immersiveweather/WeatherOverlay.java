@@ -30,7 +30,7 @@ class WeatherOverlay extends OverlayPanel
 		line("Rain drops", weather.rain.count() + " / " + weather.rain.target());
 		line("Snowflakes", weather.snow.count() + " / " + weather.snow.target());
 		line("Shower", Math.round(weather.showerStrength() * 100) + "%");
-		line("Angle", weather.currentAngle() + "°");
+		line("Angle", Math.round(weather.currentAngle()) + "°");
 		line("Cycle", weather.holdPeak ? "Held at peak" : String.format("%.1f s", weather.cycleMillis() / 1000f));
 		line("Splashes", String.valueOf(weather.rain.landedCount()));
 		line("Resting flakes", String.valueOf(weather.snow.landedCount()));

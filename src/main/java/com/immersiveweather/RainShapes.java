@@ -1,6 +1,6 @@
 package com.immersiveweather;
 
-// The streaks and splashes, as triangles for Batches. Places are east, down and north of where a shape stands.
+// The splashes: where each one's droplets are as it spreads out.
 class RainShapes
 {
 	// The splash shape which follows the wind; the others look alike from all around.
@@ -19,20 +19,10 @@ class RainShapes
 	private static final float[] SPLASH_UP = {0.4f, 1, 1, 0.4f};
 	private static final float[] SPLASH_LENGTH = {1, 1, 0.8f, 0.5f};
 	static final int SPLASH_FRAMES = SPLASH_OUT.length;
-	// Two crossed strips of two triangles each.
-	private static final int CROSSED = 4 * 9;
 
-	// A falling streak, its top trailing by the given distances.
-	static float[] streak(float length, float leanEast, float leanNorth)
-	{
-		float[] shape = new float[CROSSED];
-		crossed(shape, 0, length, leanEast, leanNorth, 0, 0, 0);
-		return shape;
-	}
-
-	// The frames of each splash shape: droplets thrown up and out from where a drop lands.
-	// The wind's direction is in radians, counted from east to north.
-	static float[][][] splashes(double wind)
+	// The frames of each splash shape, as 4 numbers for each droplet: how far east, down and north its bottom is from
+	// where the drop landed, and its length. The ones which follow the wind are built for wind blowing east.
+	static float[][][] splashes()
 	{
 		float[][][] splashes = new float[SPLASHES.length][SPLASH_FRAMES][];
 		for (int s = 0; s < splashes.length; s++)
@@ -40,41 +30,19 @@ class RainShapes
 			float[][] droplets = SPLASHES[s];
 			for (int f = 0; f < SPLASH_FRAMES; f++)
 			{
-				float[] shape = new float[droplets.length * CROSSED];
+				float[] frame = new float[droplets.length * 4];
 				for (int d = 0; d < droplets.length; d++)
 				{
-					double direction = wind + Math.toRadians(droplets[d][0]);
+					double direction = Math.toRadians(droplets[d][0]);
 					float out = droplets[d][1] * SPLASH_OUT[f];
-					crossed(shape, d * CROSSED, droplets[d][3] * SPLASH_LENGTH[f], 0, 0,
-						(float) Math.cos(direction) * out, -droplets[d][2] * SPLASH_UP[f], (float) Math.sin(direction) * out);
+					frame[d * 4] = (float) Math.cos(direction) * out;
+					frame[d * 4 + 1] = -droplets[d][2] * SPLASH_UP[f];
+					frame[d * 4 + 2] = (float) Math.sin(direction) * out;
+					frame[d * 4 + 3] = droplets[d][3] * SPLASH_LENGTH[f];
 				}
-				splashes[s][f] = shape;
+				splashes[s][f] = frame;
 			}
 		}
 		return splashes;
-	}
-
-	// Two crossed upright strips, 2 wide, so they show from all around. Their bottom centre is at the given place.
-	private static void crossed(float[] shape, int at, float length, float leanEast, float leanNorth, float east, float down, float north)
-	{
-		strip(shape, at, 1, 0, length, leanEast, leanNorth, east, down, north);
-		strip(shape, at + CROSSED / 2, 0, 1, length, leanEast, leanNorth, east, down, north);
-	}
-
-	private static void strip(float[] shape, int at, float sideEast, float sideNorth, float length, float leanEast, float leanNorth,
-		float east, float down, float north)
-	{
-		float top = down - length;
-		float topEast = east + leanEast;
-		float topNorth = north + leanNorth;
-		float[] corners = {
-			topEast + sideEast, top, topNorth + sideNorth,
-			topEast - sideEast, top, topNorth - sideNorth,
-			east - sideEast, down, north - sideNorth,
-			topEast + sideEast, top, topNorth + sideNorth,
-			east - sideEast, down, north - sideNorth,
-			east + sideEast, down, north + sideNorth,
-		};
-		System.arraycopy(corners, 0, shape, at, corners.length);
 	}
 }

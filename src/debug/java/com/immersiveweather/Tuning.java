@@ -11,9 +11,9 @@ import java.util.TreeSet;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import javax.inject.Inject;
 import net.runelite.client.callback.ClientThread;
-import net.runelite.client.config.ConfigManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,9 +29,6 @@ class Tuning
 
 	@Inject
 	private ClientThread clientThread;
-
-	@Inject
-	private ConfigManager configManager;
 
 	private ScheduledFuture<?> watcher;
 	private FileTime read;
@@ -97,15 +94,26 @@ class Tuning
 		rain.speedVariation = number("rain.speedVariation", Rain.SPEED_VARIATION);
 		rain.splashSize = number("rain.splashSize", 100);
 		rain.splashMillis = number("rain.splashMillis", Rain.SPLASH_MILLIS);
+		rain.rippleSize = number("rain.rippleSize", Rain.RIPPLE_SIZE);
+		rain.rippleMillis = number("rain.rippleMillis", Rain.RIPPLE_MILLIS);
+		rain.rippleWidth = number("rain.rippleWidth", Rain.RIPPLE_WIDTH);
 		rain.dropletWidth = number("rain.dropletWidth", Rain.DROPLET_WIDTH);
 		rain.startHeight = (int) number("rain.startHeight", Rain.START_HEIGHT);
 		rain.radius = number("rain.radius", Falling.RADIUS);
 		weather.snow.startHeight = (int) number("snow.startHeight", Snow.START_HEIGHT);
 		weather.snow.radius = number("snow.radius", Falling.RADIUS);
+		Sand sand = weather.sand;
+		sand.windDegrees = number("sand.windDegrees", Sand.WIND_DEGREES);
+		sand.radius = number("sand.radius", Sand.RADIUS);
+		sand.height = number("sand.height", Sand.HEIGHT);
+		sand.size = number("sand.size", Sand.SIZE);
+		sand.lowShare = number("sand.lowShare", Sand.LOW_SHARE);
+		sand.lowHeight = number("sand.lowHeight", Sand.LOW_HEIGHT);
+		sand.bob = number("sand.bob", Sand.BOB);
+		sand.weave = number("sand.weave", Sand.WEAVE);
+		sand.speedVariation = number("sand.speedVariation", Sand.SPEED_VARIATION);
+		sand.climb = number("sand.climb", Sand.CLIMB);
 		Falling.windDegrees = number("wind.degrees", Falling.WIND_DEGREES);
-		weather.rampMillis = (long) (1000 * number("shower.ramp", ImmersiveWeatherPlugin.RAMP_MILLIS / 1000f));
-		weather.peakMillis = (long) (1000 * number("shower.peak", ImmersiveWeatherPlugin.PEAK_MILLIS / 1000f));
-		weather.dryMillis = (long) (1000 * number("shower.dry", ImmersiveWeatherPlugin.DRY_MILLIS / 1000f));
 		for (WeatherType type : WeatherType.values())
 		{
 			if (type.settings != null)
@@ -113,23 +121,13 @@ class Tuning
 				tune(type, type.settings);
 			}
 		}
-		weather.tuner = this::tune;
-		weather.blend(number("blend.seconds", 1));
-		log.info("Tuning applied to {}: {}", type(), values);
+		weather.looks = type -> tune(type, type.settings);
+		weather.refresh();
+		log.info("Tuning applied, weather is {}: {}", weather.skies().stream().map(Sky::type).collect(Collectors.toList()), values);
 		if (!unused.isEmpty())
 		{
 			log.warn("Tuning has unknown names: {}", unused);
 		}
-	}
-
-	private WeatherType type()
-	{
-		return configManager.getConfig(ImmersiveWeatherConfig.class).weatherType();
-	}
-
-	private WeatherSettings tune(WeatherSettings settings)
-	{
-		return type().settings == null ? settings : tune(type(), settings);
 	}
 
 	private WeatherSettings tune(WeatherType type, WeatherSettings s)
@@ -140,6 +138,7 @@ class Tuning
 			number(t + "splashes", s.splashes),
 			new WeatherSettings.Fall(number(t + "flakes", s.snow.drops), number(t + "snowAngle", s.snow.angle), number(t + "snowSpeed", s.snow.speed)),
 			number(t + "sway", s.sway),
+			number(t + "sand", s.sand), number(t + "sandSpeed", s.sandSpeed),
 			number(t + "fog", s.fogDepth), number(t + "groundFog", s.groundFog),
 			number(t + "sun", s.sunlight), number(t + "ambient", s.ambientLight));
 	}

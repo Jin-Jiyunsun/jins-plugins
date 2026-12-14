@@ -14,7 +14,7 @@ class Snow extends Falling
 	private static final float TUMBLE_FALL = 150;
 	private static final float SWAY_FALL = 120;
 	// How far a resting flake lies above the ground.
-	private static final float LIE_HEIGHT = 2;
+	private static final float LIE_HEIGHT = 3;
 	private static final float SHRINK_SECONDS = 0.5f;
 	// Past this many resting flakes, the next ones vanish as they land.
 	private static final int MAX_RESTING = 1000;
@@ -75,13 +75,21 @@ class Snow extends Falling
 	@Override
 	Landed land(Drop drop)
 	{
-		return landedCount() < MAX_RESTING
-			? new Landed(drop.landEast, drop.ground, drop.landNorth, drop.shape, drop.size, drop.sin, drop.cos)
-			: null;
+		if (landedCount() >= MAX_RESTING)
+		{
+			return null;
+		}
+		Landed l = new Landed(drop.landEast, drop.ground, drop.landNorth, drop.shape, drop.size, drop.sin, drop.cos);
+		if (drop.onWater)
+		{
+			// Melts right away.
+			l.age = restMillis / 1000f;
+		}
+		return l;
 	}
 
 	@Override
-	float lifetime()
+	float lifetime(Landed l)
 	{
 		return restMillis / 1000f + SHRINK_SECONDS;
 	}
@@ -89,7 +97,7 @@ class Snow extends Falling
 	@Override
 	void draw(Landed l, float distance, Batches batches)
 	{
-		float left = Math.min(1, (lifetime() - l.age) / SHRINK_SECONDS);
+		float left = Math.min(1, (lifetime(l) - l.age) / SHRINK_SECONDS);
 		draw(l.shape, l.size * left, 0, 1, l.sin, l.cos, l.east, l.down, l.north, distance, batches);
 	}
 

@@ -1,0 +1,362 @@
+package com.immersiveweather;
+
+import java.awt.Color;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
+import javax.inject.Inject;
+import lombok.RequiredArgsConstructor;
+import net.runelite.api.Client;
+import net.runelite.api.Model;
+import net.runelite.api.Perspective;
+import net.runelite.api.coords.LocalPoint;
+
+// Fine sand blowing past in a sandstorm: tiny round specks, thickest near the ground. 117 HD's fog does the rest.
+class Sand
+{
+	// Where it blows to, counted from east to north: south-west, the way 117 HD's desert plants lean.
+	static final float WIND_DEGREES = 225;
+	// How many tiles from the player it blows.
+	static final float RADIUS = 20;
+	// How high it reaches, in local units.
+	static final float HEIGHT = 450;
+	static final float SIZE = 2;
+	// Percent of it skimming over the dunes, and how high that reaches.
+	static final float LOW_SHARE = 45;
+	static final float LOW_HEIGHT = 60;
+	// How far it swirls up and down, and from side to side.
+	static final float BOB = 25;
+	static final float WEAVE = 40;
+	// How much speeds differ, in percent either way.
+	static final float SPEED_VARIATION = 35;
+	// How steeply it rises ahead of cliffs and sinks behind them, as a share of the distance across.
+	static final float CLIMB = 0.6f;
+	// How far sand travels for each radian of its swirling.
+	private static final float SWIRL_TRAVEL = 150;
+	private static final float LEAST_HEIGHT = 3;
+	// Specks this far from the camera have their full size.
+	private static final float FULL_SIZE_DISTANCE = 1000;
+	// Further than these they have fewer sides.
+	private static final float ROUND_DISTANCE = 1000;
+	private static final float FAR_DISTANCE = 2000;
+	// Adding more than this in one frame spreads it through the air instead of letting it blow in.
+	private static final int BURST = 50;
+
+	// Only the debug plugin changes these.
+	float windDegrees = WIND_DEGREES;
+	float radius = RADIUS;
+	float height = HEIGHT;
+	float size = SIZE;
+	float lowShare = LOW_SHARE;
+	float lowHeight = LOW_HEIGHT;
+	float bob = BOB;
+	float weave = WEAVE;
+	float speedVariation = SPEED_VARIATION;
+	float climb = CLIMB;
+
+	private final Client client;
+	private Batches batches;
+	// How low the wind reaches at each tile corner, and the floor and climb it was worked out for.
+	private float[][] flow;
+	private int flowPlane;
+	private float flowClimb;
+
+	@Inject
+	Sand(Client client)
+	{
+		this.client = client;
+	}
+
+	private static class Grain
+	{
+		// Where it is, in scene coordinates, and its height above the ground there.
+		private float east;
+		private float north;
+		private float height;
+		// Its size and speed next to the others.
+		private float size;
+		private float pace;
+		// Where in its swirling it is.
+		private float phase;
+		// Not replaced once it has blown past.
+		private boolean last;
+	}
+
+	// One sky's sand.
+	@RequiredArgsConstructor
+	static class Layer
+	{
+		private final Sky sky;
+		private final List<Grain> grains = new ArrayList<>();
+		// How much of it is on its last way past.
+		private int last;
+
+		boolean isEmpty()
+		{
+			return grains.isEmpty();
+		}
+
+		void clear()
+		{
+			grains.clear();
+			last = 0;
+		}
+
+		int count()
+		{
+			return grains.size();
+		}
+	}
+
+	void build(Color colour, Consumer<Model[]> onBuild)
+	{
+		batches = new Batches(client, colour, onBuild);
+	}
+
+	void begin(View view)
+	{
+		batches.begin(view);
+	}
+
+	void end()
+	{
+		batches.end();
+	}
+
+	void clear()
+	{
+		flow = null;
+		if (batches != null)
+		{
+			batches.clear();
+		}
+	}
+
+	// Moves and draws one sky's sand. The target is how much there should be, and speed is in tiles per second.
+	void update(View view, Layer layer, int target, float speed)
+	{
+		double wind = Math.toRadians(windDegrees);
+		float windEast = (float) Math.cos(wind);
+		float windNorth = (float) Math.sin(wind);
+		matchCount(view, layer, target, windEast, windNorth);
+		if (flow == null || flowPlane != view.wv.getPlane() || flowClimb != climb)
+		{
+			flowPlane = view.wv.getPlane();
+			flowClimb = climb;
+			flow = flowOver(view.wv.getTileHeights()[flowPlane], climb * Perspective.LOCAL_TILE_SIZE);
+		}
+
+		float reach = radius * Perspective.LOCAL_TILE_SIZE;
+		Iterator<Grain> it = layer.grains.iterator();
+		while (it.hasNext())
+		{
+			Grain grain = it.next();
+			float travel = speed * grain.pace * Perspective.LOCAL_TILE_SIZE * view.dt;
+			// Going up or down takes up some of its speed, so it doesn't race over slopes.
+			float rise = (flowAt(grain.east + windEast * travel, grain.north + windNorth * travel) - flowAt(grain.east, grain.north)) / Math.max(1, travel);
+			travel /= (float) Math.sqrt(1 + rise * rise);
+			grain.east += windEast * travel;
+			grain.north += windNorth * travel;
+			grain.phase += travel / SWIRL_TRAVEL;
+			float dx = grain.east - view.centre.getX();
+			float dy = grain.north - view.centre.getY();
+			if (Math.max(Math.abs(dx), Math.abs(dy)) > reach)
+			{
+				if (grain.last)
+				{
+					it.remove();
+					layer.last--;
+					continue;
+				}
+				// Comes back in on the other side as something new.
+				grain.east = view.centre.getX() + wrap(dx, reach);
+				grain.north = view.centre.getY() + wrap(dy, reach);
+				dress(grain);
+			}
+			draw(grain, view, layer, windEast, windNorth);
+		}
+	}
+
+	// A smooth surface lying over the ground like the wind does: it starts to rise well before a cliff, never more
+	// than the given climb for each tile, and stays above the ground. Heights count downwards, as the game's do.
+	private static float[][] flowOver(int[][] ground, float climb)
+	{
+		int size = ground.length;
+		float[][] flow = new float[size][size];
+		// The highest ground within two tiles, so smoothing it twice by one tile can't sink it into the ground.
+		for (int x = 0; x < size; x++)
+		{
+			for (int y = 0; y < size; y++)
+			{
+				flow[x][y] = ground[x][y];
+				for (int nx = Math.max(0, x - 2); nx <= Math.min(size - 1, x + 2); nx++)
+				{
+					for (int ny = Math.max(0, y - 2); ny <= Math.min(size - 1, y + 2); ny++)
+					{
+						flow[x][y] = Math.min(flow[x][y], ground[nx][ny]);
+					}
+				}
+			}
+		}
+		// Each corner is raised to what its neighbours allow, sweeping once from each end.
+		float across = climb * 1.414f;
+		for (int step = 1; step >= -1; step -= 2)
+		{
+			for (int i = 0; i < size * size; i++)
+			{
+				int tile = step > 0 ? i : size * size - 1 - i;
+				int x = tile / size;
+				int y = tile % size;
+				float height = Math.min(flow[x][y], at(flow, x, y - step) + climb);
+				height = Math.min(height, at(flow, x - step, y) + climb);
+				height = Math.min(height, at(flow, x - step, y - step) + across);
+				flow[x][y] = Math.min(height, at(flow, x - step, y + step) + across);
+			}
+		}
+		return smooth(smooth(flow));
+	}
+
+	private static float at(float[][] heights, int x, int y)
+	{
+		return x < 0 || y < 0 || x >= heights.length || y >= heights.length ? Float.POSITIVE_INFINITY : heights[x][y];
+	}
+
+	// Averages each corner with the ones around it.
+	private static float[][] smooth(float[][] heights)
+	{
+		int size = heights.length;
+		float[][] smooth = new float[size][size];
+		for (int x = 0; x < size; x++)
+		{
+			for (int y = 0; y < size; y++)
+			{
+				float total = 0;
+				int count = 0;
+				for (int nx = Math.max(0, x - 1); nx <= Math.min(size - 1, x + 1); nx++)
+				{
+					for (int ny = Math.max(0, y - 1); ny <= Math.min(size - 1, y + 1); ny++)
+					{
+						total += heights[nx][ny];
+						count++;
+					}
+				}
+				smooth[x][y] = total / count;
+			}
+		}
+		return smooth;
+	}
+
+	private float flowAt(float east, float north)
+	{
+		float x = Math.max(0, Math.min(flow.length - 1.001f, east / Perspective.LOCAL_TILE_SIZE));
+		float y = Math.max(0, Math.min(flow.length - 1.001f, north / Perspective.LOCAL_TILE_SIZE));
+		int tileX = (int) x;
+		int tileY = (int) y;
+		float dx = x - tileX;
+		float dy = y - tileY;
+		return (flow[tileX][tileY] * (1 - dx) + flow[tileX + 1][tileY] * dx) * (1 - dy)
+			+ (flow[tileX][tileY + 1] * (1 - dx) + flow[tileX + 1][tileY + 1] * dx) * dy;
+	}
+
+	private static float wrap(float from, float reach)
+	{
+		float size = 2 * reach;
+		return from - size * (float) Math.floor((from + reach) / size);
+	}
+
+	private void draw(Grain grain, View view, Layer layer, float windEast, float windNorth)
+	{
+		float side = weave * (float) Math.sin(grain.phase * 0.7f);
+		float east = grain.east - windNorth * side;
+		float north = grain.north + windEast * side;
+		int sceneX = (int) east >> Perspective.LOCAL_COORD_BITS;
+		int sceneY = (int) north >> Perspective.LOCAL_COORD_BITS;
+		if (sceneX < 0 || sceneY < 0 || sceneX >= view.wv.getSizeX() || sceneY >= view.wv.getSizeY()
+			|| !layer.sky.covers(view.climate.at(sceneX, sceneY)))
+		{
+			return;
+		}
+
+		LocalPoint lp = new LocalPoint((int) east, (int) north, view.wv);
+		int plane = view.wv.getPlane();
+		int ground = Perspective.getTileHeight(client, lp, plane);
+		// Above the wind's lowest reach, measured from the ground.
+		float up = Math.max(LEAST_HEIGHT, ground - flowAt(east, north) + grain.height + bob * (float) Math.sin(grain.phase));
+		// None inside buildings, nor over them while their upper floors are hidden.
+		int roof = Falling.roofHeight(view.wv, lp, plane, ground);
+		if (roof > 0 && (view.indoors || up < roof))
+		{
+			return;
+		}
+		float distance = view.distance(east, ground - up, north);
+		if (distance < 0)
+		{
+			return;
+		}
+		// Specks near the camera shrink, so they look no bigger than the ones further off.
+		float r = size * grain.size * Math.min(1, distance / FULL_SIZE_DISTANCE);
+		batches.addBall(east, ground - up, north, r, distance < ROUND_DISTANCE ? 8 : distance < FAR_DISTANCE ? 6 : 4);
+	}
+
+	// Sand is let go at random and blows in from upwind, so it stays evenly spread.
+	private void matchCount(View view, Layer layer, int target, float windEast, float windNorth)
+	{
+		ThreadLocalRandom r = ThreadLocalRandom.current();
+		List<Grain> grains = layer.grains;
+		while (grains.size() - layer.last > target)
+		{
+			Grain grain = grains.get(r.nextInt(grains.size()));
+			if (!grain.last)
+			{
+				grain.last = true;
+				layer.last++;
+			}
+		}
+		boolean burst = target - (grains.size() - layer.last) > BURST;
+		float reach = radius * Perspective.LOCAL_TILE_SIZE;
+		while (grains.size() - layer.last < target)
+		{
+			Grain grain = new Grain();
+			float dx = (r.nextFloat() * 2 - 1) * reach;
+			float dy = (r.nextFloat() * 2 - 1) * reach;
+			if (!burst)
+			{
+				// Each upwind side lets in as much as the wind blows through it.
+				if (r.nextFloat() * (Math.abs(windEast) + Math.abs(windNorth)) < Math.abs(windEast))
+				{
+					dx = -Math.signum(windEast) * reach;
+				}
+				else
+				{
+					dy = -Math.signum(windNorth) * reach;
+				}
+			}
+			grain.east = view.centre.getX() + dx;
+			grain.north = view.centre.getY() + dy;
+			dress(grain);
+			grains.add(grain);
+		}
+	}
+
+	private void dress(Grain grain)
+	{
+		ThreadLocalRandom r = ThreadLocalRandom.current();
+		grain.height = r.nextFloat() * 100 < lowShare ? lowHeight * r.nextFloat() : height * (float) Math.pow(r.nextFloat(), 1.5);
+		grain.size = 0.6f + r.nextFloat() * 0.8f;
+		grain.pace = 1 + (r.nextFloat() * 2 - 1) * speedVariation / 100;
+		grain.phase = r.nextFloat() * (float) (4 * Math.PI);
+	}
+
+	// For the debug plugin.
+	int objects()
+	{
+		return batches == null ? 0 : batches.objects();
+	}
+
+	int faces()
+	{
+		return batches == null ? 0 : batches.faces();
+	}
+}

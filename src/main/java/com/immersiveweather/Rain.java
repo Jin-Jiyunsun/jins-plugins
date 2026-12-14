@@ -4,10 +4,9 @@ import java.util.concurrent.ThreadLocalRandom;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 
-// Straight streaks, some making a splash where they land.
+// Straight streaks, some making a splash where they land, or a ripple on water.
 class Rain extends Falling
 {
-	static final int MAX_ANGLE = 60;
 	static final int START_HEIGHT = 3000;
 	static final float LENGTH = 60;
 	// The speed, in tiles per second, at which a streak is its usual length; faster drops are longer.
@@ -17,6 +16,15 @@ class Rain extends Falling
 	static final float SPEED_VARIATION = 10;
 	static final float SPLASH_MILLIS = 200;
 	static final float DROPLET_WIDTH = 3;
+	static final float RIPPLE_SIZE = 20;
+	static final float RIPPLE_MILLIS = 450;
+	static final float RIPPLE_WIDTH = 6;
+	// Marks a ripple among the splash shapes.
+	private static final int RIPPLE = -1;
+	// How far a ripple lies above the water.
+	private static final float RIPPLE_HEIGHT = 3;
+	// Ripples further than this from the camera have fewer sides.
+	private static final float FAR_DISTANCE = 1600;
 
 	// The frames of each splash shape.
 	private final float[][][] splashShapes = RainShapes.splashes();
@@ -34,6 +42,13 @@ class Rain extends Falling
 	float splashSize = 100;
 	float splashMillis = SPLASH_MILLIS;
 	float dropletWidth = DROPLET_WIDTH;
+	// How far ripples spread, how long they last and how thick they start.
+	float rippleSize = RIPPLE_SIZE;
+	float rippleMillis = RIPPLE_MILLIS;
+	float rippleWidth = RIPPLE_WIDTH;
+	// The rings being drawn, with 14 and 10 sides.
+	private final float[] nearRing = new float[14 * 12];
+	private final float[] farRing = new float[10 * 12];
 
 	@Inject
 	Rain(Client client)
@@ -71,6 +86,12 @@ class Rain extends Falling
 		{
 			return null;
 		}
+		if (drop.onWater)
+		{
+			double turn = r.nextDouble(2 * Math.PI);
+			return new Landed(drop.landEast, drop.ground, drop.landNorth, RIPPLE, 0.75f + r.nextFloat() * 0.5f,
+				(float) Math.sin(turn), (float) Math.cos(turn));
+		}
 		int shape = splashShape >= 0 ? splashShape : r.nextInt(splashShapes.length);
 		// Slanted rain splashes onwards, give or take 15 degrees; otherwise any way round will do.
 		boolean downwind = shape == RainShapes.SIDEWAYS && drop.angle != 0;
@@ -79,15 +100,20 @@ class Rain extends Falling
 	}
 
 	@Override
-	float lifetime()
+	float lifetime(Landed l)
 	{
-		return splashMillis / 1000;
+		return (l.shape == RIPPLE ? rippleMillis : splashMillis) / 1000;
 	}
 
 	@Override
 	void draw(Landed l, float distance, Batches batches)
 	{
-		int frame = Math.min((int) (l.age / lifetime() * RainShapes.SPLASH_FRAMES), RainShapes.SPLASH_FRAMES - 1);
+		if (l.shape == RIPPLE)
+		{
+			drawRipple(l, distance, batches);
+			return;
+		}
+		int frame = Math.min((int) (l.age / lifetime(l) * RainShapes.SPLASH_FRAMES), RainShapes.SPLASH_FRAMES - 1);
 		float[] droplets = splashShapes[l.shape][frame];
 		for (int i = 0; i < droplets.length; i += 4)
 		{
@@ -96,5 +122,15 @@ class Rain extends Falling
 			float north = l.north + (droplets[i + 2] * l.cos - droplets[i] * l.sin) * l.size;
 			batches.addLine(east, down, north, east, down - droplets[i + 3] * l.size, north, dropletWidth * l.size, true);
 		}
+	}
+
+	// A flat ring which spreads quickly at first, thinning away to nothing.
+	private void drawRipple(Landed l, float distance, Batches batches)
+	{
+		float left = 1 - l.age / lifetime(l);
+		float reach = rippleSize * l.size * (1 - 0.8f * left * left);
+		float[] ring = distance < FAR_DISTANCE ? nearRing : farRing;
+		RainShapes.ring(ring, reach, Math.min(reach, rippleWidth * left));
+		batches.addFlat(ring, l.east, l.down - RIPPLE_HEIGHT, l.north, l.cos, 0, -l.sin, l.sin, 0, l.cos);
 	}
 }

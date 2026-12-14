@@ -35,21 +35,35 @@ public interface ImmersiveWeatherDebugConfig extends Config
 	}
 
 	@ConfigSection(
-		name = "Debug: shower",
-		description = "Controls for the shower cycle",
+		name = "Debug: clock",
+		description = "Controls for the weather clock, used by the Natural type",
 		position = 0
 	)
-	String showerSection = "shower";
+	String clockSection = "clock";
 
 	@ConfigItem(
-		keyName = "holdPeak",
-		name = "Hold at peak",
-		description = "Ignores the shower cycle and keeps<br>the weather at its peak.",
-		section = showerSection
+		keyName = "skipAhead",
+		name = "Skip ahead",
+		description = "Switch either way to jump to just before<br>the next spell of weather here starts,<br>or the one going on ends.",
+		section = clockSection,
+		position = 0
 	)
-	default boolean holdPeak()
+	default boolean skipAhead()
 	{
 		return false;
+	}
+
+	@Range(min = 1, max = 1000)
+	@ConfigItem(
+		keyName = "clockSpeed",
+		name = "Clock speed",
+		description = "How many times faster than real time<br>the weather clock runs.",
+		section = clockSection,
+		position = 1
+	)
+	default int clockSpeed()
+	{
+		return 1;
 	}
 
 	@ConfigSection(

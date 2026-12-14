@@ -6,6 +6,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
 import net.runelite.api.Client;
 import net.runelite.api.Constants;
 import net.runelite.api.Model;
@@ -28,6 +29,7 @@ abstract class Falling
 
 	// Roof heights aren't known, so a roof is taken to be about one storey above its top floor.
 	private static final int ROOF_ABOVE_FLOOR = 300;
+	private static final int MAX_ANGLE = 60;
 	// While you're indoors a drop looks this many times for an open spot.
 	private static final int PLACE_TRIES = 5;
 	// Adding more drops than this in one frame spreads them through the air instead of starting them at the top.
@@ -36,19 +38,47 @@ abstract class Falling
 	private final Client client;
 
 	private Batches batches;
-	private final List<Drop> drops = new ArrayList<>();
 	private final List<Landed> landed = new ArrayList<>();
-	// How many of the drops are on their last fall.
-	private int lastDrops;
-	private int target;
-	private float angle;
-	// In tiles per second.
+	// In tiles per second, for the drops being drawn.
 	float speed;
 
 	Falling(Client client, int startHeight)
 	{
 		this.client = client;
 		this.startHeight = startHeight;
+	}
+
+	// One sky's drops.
+	@RequiredArgsConstructor
+	static class Layer
+	{
+		private final Sky sky;
+		private final List<Drop> drops = new ArrayList<>();
+		// How many of them are on their last fall, and how many there should be without those.
+		private int last;
+		private int target;
+		private float angle;
+
+		boolean isEmpty()
+		{
+			return drops.isEmpty();
+		}
+
+		void clear()
+		{
+			drops.clear();
+			last = 0;
+		}
+
+		int count()
+		{
+			return drops.size();
+		}
+
+		int target()
+		{
+			return target;
+		}
 	}
 
 	// Readies a drop which was just given a new place to fall.
@@ -61,7 +91,7 @@ abstract class Falling
 	abstract Landed land(Drop drop);
 
 	// How long something landed lasts, in seconds.
-	abstract float lifetime();
+	abstract float lifetime(Landed l);
 
 	abstract void draw(Landed l, float distance, Batches batches);
 
@@ -70,25 +100,35 @@ abstract class Falling
 		batches = new Batches(client, colour, onBuild);
 	}
 
-	// Moves and draws everything for one frame. The target is how many drops there should be, speed is in tiles per
-	// second, and the angle, in degrees from vertical, is for drops starting now.
-	void update(View view, int target, float speed, float angle)
+	// Starts a frame, with what's on the ground.
+	void begin(View view)
 	{
-		this.target = target;
-		this.angle = angle;
-		this.speed = speed;
 		batches.begin(view);
 		updateLanded(view);
-		matchDropCount(view);
+	}
 
-		Iterator<Drop> it = drops.iterator();
+	void end()
+	{
+		batches.end();
+	}
+
+	// Moves and draws one sky's drops. The target is how many there should be, speed is in tiles per second,
+	// and the angle, in degrees from vertical, is for drops starting now.
+	void update(View view, Layer layer, int target, float speed, float angle)
+	{
+		this.speed = speed;
+		layer.target = target;
+		layer.angle = Math.min(MAX_ANGLE, angle);
+		matchDropCount(view, layer);
+
+		Iterator<Drop> it = layer.drops.iterator();
 		while (it.hasNext())
 		{
 			Drop drop = it.next();
 			drop.height -= speed * drop.pace * Perspective.LOCAL_TILE_SIZE * view.dt;
 			if (drop.height <= drop.stopHeight)
 			{
-				Landed l = drop.stopHeight == 0 ? land(drop) : null;
+				Landed l = drop.stopHeight == 0 && !drop.absent ? land(drop) : null;
 				if (l != null)
 				{
 					landed.add(l);
@@ -96,11 +136,16 @@ abstract class Falling
 				if (drop.last)
 				{
 					it.remove();
-					lastDrops--;
+					layer.last--;
 					continue;
 				}
 				// Carries on from how far past the ground it got, so drops landing in the same frame stay apart.
-				place(drop, view, startHeight + drop.height - drop.stopHeight);
+				place(drop, view, layer, startHeight + drop.height - drop.stopHeight);
+			}
+			keepNear(drop, view, layer);
+			if (drop.absent)
+			{
+				continue;
 			}
 			move(drop);
 			float distance = view.distance(drop.east, drop.down, drop.north);
@@ -109,7 +154,6 @@ abstract class Falling
 				draw(drop, distance, batches);
 			}
 		}
-		batches.end();
 	}
 
 	void move(Drop drop)
@@ -120,9 +164,9 @@ abstract class Falling
 	}
 
 	// Ends drops already over a roof; they're placed again next frame, and leave nothing behind.
-	void leaveRoofs()
+	void leaveRoofs(Layer layer)
 	{
-		for (Drop drop : drops)
+		for (Drop drop : layer.drops)
 		{
 			if (drop.stopHeight > 0)
 			{
@@ -134,10 +178,7 @@ abstract class Falling
 
 	void clear()
 	{
-		drops.clear();
 		landed.clear();
-		lastDrops = 0;
-		target = 0;
 		if (batches != null)
 		{
 			batches.clear();
@@ -151,7 +192,7 @@ abstract class Falling
 		{
 			Landed l = it.next();
 			l.age += view.dt;
-			if (l.age >= lifetime())
+			if (l.age >= lifetime(l))
 			{
 				it.remove();
 				continue;
@@ -166,29 +207,60 @@ abstract class Falling
 
 	// Rain drops all take the same time to fall, so any that bunch up stay bunched up.
 	// Drops are therefore let go at random, and new ones start at random heights.
-	private void matchDropCount(View view)
+	private void matchDropCount(View view, Layer layer)
 	{
 		ThreadLocalRandom r = ThreadLocalRandom.current();
-		while (drops.size() - lastDrops > target)
+		List<Drop> drops = layer.drops;
+		while (drops.size() - layer.last > layer.target)
 		{
 			Drop drop = drops.get(r.nextInt(drops.size()));
 			if (!drop.last)
 			{
 				drop.last = true;
-				lastDrops++;
+				layer.last++;
 			}
 		}
 		// A few new drops start out of sight above the others; a lot at once fill the air right away.
-		int above = target - (drops.size() - lastDrops) > BURST ? 0 : startHeight;
-		while (drops.size() - lastDrops < target)
+		int above = layer.target - (drops.size() - layer.last) > BURST ? 0 : startHeight;
+		while (drops.size() - layer.last < layer.target)
 		{
 			Drop drop = new Drop();
-			place(drop, view, above + r.nextInt(startHeight));
+			place(drop, view, layer, above + r.nextInt(startHeight));
 			drops.add(drop);
 		}
 	}
 
-	private void place(Drop drop, View view, float height)
+	// Moves a drop the player has left behind to the other side of them, still at the same height.
+	// Snow falls so slowly that a boat would otherwise sail out of it.
+	private void keepNear(Drop drop, View view, Layer layer)
+	{
+		int reach = Math.round(radius * Perspective.LOCAL_TILE_SIZE);
+		int dx = Math.round(drop.landEast) - view.centre.getX();
+		int dy = Math.round(drop.landNorth) - view.centre.getY();
+		if (Math.max(Math.abs(dx), Math.abs(dy)) <= reach + Perspective.LOCAL_TILE_SIZE)
+		{
+			return;
+		}
+		int x = view.centre.getX() + Math.floorMod(dx + reach, 2 * reach) - reach;
+		int y = view.centre.getY() + Math.floorMod(dy + reach, 2 * reach) - reach;
+		LocalPoint lp = new LocalPoint(x, y, view.wv);
+		int ground = Perspective.getTileHeight(client, lp, view.wv.getPlane());
+		setSpot(drop, view, layer, x, y, ground, roofHeight(view.wv, lp, view.wv.getPlane(), ground));
+	}
+
+	private static void setSpot(Drop drop, View view, Layer layer, int x, int y, int ground, int stop)
+	{
+		int sceneX = x >> Perspective.LOCAL_COORD_BITS;
+		int sceneY = y >> Perspective.LOCAL_COORD_BITS;
+		drop.absent = !layer.sky.covers(view.climate.at(sceneX, sceneY));
+		drop.onWater = view.climate.isWaterAt(sceneX, sceneY);
+		drop.ground = ground;
+		drop.landEast = x;
+		drop.landNorth = y;
+		drop.stopHeight = stop;
+	}
+
+	private void place(Drop drop, View view, Layer layer, float height)
 	{
 		ThreadLocalRandom r = ThreadLocalRandom.current();
 		int plane = view.wv.getPlane();
@@ -207,14 +279,12 @@ abstract class Falling
 			stop = roofHeight(view.wv, lp, plane, ground);
 		}
 		while (view.indoors && stop > 0 && ++tries < PLACE_TRIES);
-		drop.ground = ground;
-		drop.landEast = x;
-		drop.landNorth = y;
-		drop.stopHeight = stop;
+		// Picked from the whole area around the player, so a sky over part of it is as dense as one over all of it.
+		setSpot(drop, view, layer, x, y, ground, stop);
 		drop.height = height;
 		// Kept for the whole fall, so a streak always points the way it moves.
-		drop.angle = angle;
-		double drift = Math.tan(Math.toRadians(angle));
+		drop.angle = layer.angle;
+		double drift = Math.tan(Math.toRadians(layer.angle));
 		double wind = Math.toRadians(windDegrees);
 		drop.driftEast = (float) (drift * Math.cos(wind));
 		drop.driftNorth = (float) (drift * Math.sin(wind));
@@ -247,19 +317,9 @@ abstract class Falling
 	}
 
 	// For the debug plugin.
-	int count()
-	{
-		return drops.size();
-	}
-
 	int landedCount()
 	{
 		return landed.size();
-	}
-
-	int target()
-	{
-		return target;
 	}
 
 	int objects()

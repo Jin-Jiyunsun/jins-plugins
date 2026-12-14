@@ -2,13 +2,18 @@ package com.immersiveweather;
 
 import com.google.inject.Provides;
 import java.awt.Color;
-import java.util.function.UnaryOperator;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Perspective;
 import net.runelite.api.Player;
+import net.runelite.api.WorldEntity;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
@@ -27,7 +32,7 @@ import net.runelite.client.util.ColorUtil;
 @PluginDescriptor(
 	name = "Immersive Weather",
 	description = "Regional weather that comes and goes, drawn in the game world",
-	tags = {"weather", "rain", "snow", "immersion"}
+	tags = {"weather", "rain", "snow", "sandstorm", "immersion"}
 )
 public class ImmersiveWeatherPlugin extends Plugin
 {
@@ -35,16 +40,11 @@ public class ImmersiveWeatherPlugin extends Plugin
 	static final int NEAR_CAMERA = 200;
 	// Surface world map rows end below this y; higher rows are caves and dungeons.
 	private static final int SURFACE_MAX_Y = 4160;
-	// Temporary shower cycle on the real-time clock: ramp up, peak, ramp down, then dry.
-	static final long RAMP_MILLIS = 30_000;
-	static final long PEAK_MILLIS = 10_000;
-	static final long DRY_MILLIS = 10_000;
-	// The share of the peak's drops in the opening drizzle, and the part of the ramp it sets in over.
-	private static final float DRIZZLE = 0.18f;
-	private static final float DRIZZLE_RAMP = 0.17f;
-	// How long one weather type takes to blend into another.
+	// How long the weather takes to change when the player picks another type or crosses into another region.
 	private static final float TYPE_BLEND_SECONDS = 10;
 	private static final float QUICK_FADE_SECONDS = 1;
+	// How many tiles from the player other skies are looked for, which is as far as drops land.
+	private static final int REACH = 20;
 
 	@Inject
 	private Client client;
@@ -58,45 +58,51 @@ public class ImmersiveWeatherPlugin extends Plugin
 	@Inject
 	private HdWeather hdWeather;
 
+	final WeatherClock clock = new WeatherClock();
+
 	@Inject
 	Rain rain;
 
 	@Inject
 	Snow snow;
 
-	// Stops the cycle at the shower's peak; only the debug plugin changes it.
-	boolean holdPeak;
+	@Inject
+	Sand sand;
+
 	// Only the debug plugin changes it.
 	int nearCamera = NEAR_CAMERA;
-	// The shower cycle, and a change to the settings before they're used. Only the debug plugin changes these.
-	long rampMillis = RAMP_MILLIS;
-	long peakMillis = PEAK_MILLIS;
-	long dryMillis = DRY_MILLIS;
-	UnaryOperator<WeatherSettings> tuner = UnaryOperator.identity();
+	// What each type looks like; only the debug plugin changes it.
+	Function<WeatherType, WeatherSettings> looks = type -> type.settings;
 	private boolean built;
 	private boolean active;
 	private boolean indoors;
-	// The weather now, on its way from one set of settings to another.
-	private WeatherSettings weather;
-	private WeatherSettings blendFrom;
-	private WeatherSettings blendTo;
-	private long blendStart;
-	private float blendSeconds;
 	private long lastFrame;
+	// The weather over each place near the player, and the one they're in; none until they're outdoors.
+	private final List<Sky> skies = new ArrayList<>();
+	private Sky home;
+	private Climate climate;
+	private Color fog;
+	private Region region;
+	private Place place;
+	private boolean wasNatural;
 
 	@Override
 	protected void startUp()
 	{
 		lastFrame = System.nanoTime();
-		weather = blendFrom = blendTo = tuner.apply(WeatherSettings.of(config));
-		blendSeconds = 0;
+		region = null;
 		hdWeather.start();
 	}
 
 	@Override
 	protected void shutDown()
 	{
-		clientThread.invoke(this::reset);
+		clientThread.invoke(() ->
+		{
+			reset();
+			skies.clear();
+			home = null;
+		});
 		hdWeather.stop();
 	}
 
@@ -107,8 +113,11 @@ public class ImmersiveWeatherPlugin extends Plugin
 		indoors = isIndoors();
 		if (indoors && !wasIndoors)
 		{
-			rain.leaveRoofs();
-			snow.leaveRoofs();
+			for (Sky sky : skies)
+			{
+				rain.leaveRoofs(sky.rain);
+				snow.leaveRoofs(sky.snow);
+			}
 		}
 
 		boolean outdoors = isOutdoors();
@@ -121,34 +130,109 @@ public class ImmersiveWeatherPlugin extends Plugin
 			stopWeather();
 		}
 
-		// 117 HD's fog and dimmed light fade over what's left of the shower's ramp up or down.
-		// Outside the ramps, such as after a settings change, they fade quickly.
-		long t = cycleMillis();
-		boolean building = t < rampMillis + peakMillis;
-		float fade = Math.max(Math.max(QUICK_FADE_SECONDS, blendLeft()), ((building ? rampMillis : showerMillis()) - t) / 1000f);
 		if (!outdoors)
 		{
+			skies.clear();
+			home = null;
 			hdWeather.clearFog(QUICK_FADE_SECONDS);
 			hdWeather.clearLight(QUICK_FADE_SECONDS);
+			return;
 		}
-		else if (building)
+		Sky last = home;
+		updateSkies();
+		// 117 HD's fog and dimmed light are for the whole view, so they follow the sky the player is under.
+		float fade = Math.max(home != last && last != null ? TYPE_BLEND_SECONDS : QUICK_FADE_SECONDS, home.left());
+		WeatherSettings goal = home.goal();
+		hdWeather.setFog(Math.round(goal.fogDepth), fogColour(goal), Math.round(goal.groundFog), fade);
+		hdWeather.setLight(Math.round(goal.sunlight), Math.round(goal.ambientLight), fade);
+	}
+
+	// Finds out which skies are near the player, and what the weather should be in each.
+	private void updateSkies()
+	{
+		WorldView wv = client.getTopLevelWorldView();
+		LocalPoint lp = playerPoint();
+		WorldPoint wp = WorldPoint.fromLocal(wv, lp.getX(), lp.getY(), wv.getPlane());
+		if (climate == null || !climate.isFor(wv))
 		{
-			hdWeather.setFog(Math.round(blendTo.fogDepth), fogColour(), Math.round(blendTo.groundFog), fade);
-			hdWeather.setLight(Math.round(blendTo.sunlight), Math.round(blendTo.ambientLight), fade);
+			climate = new Climate(wv);
 		}
-		else
+		int sceneX = wp.getX() - wv.getBaseX();
+		int sceneY = wp.getY() - wv.getBaseY();
+		place = climate.at(sceneX, sceneY);
+		// The sea off a cold coast goes by the coast's region, whichever one it's in itself.
+		boolean offCoast = place.region != Region.at(wp.getX(), wp.getY());
+		region = offCoast ? place.region : Region.near(wp.getX(), wp.getY(), region);
+		place = Place.of(region, place.cold);
+		WeatherType picked = config.weatherType();
+		boolean natural = picked == WeatherType.NATURAL;
+		// Logging in or coming outdoors, the weather is already there.
+		boolean fresh = skies.isEmpty();
+		boolean switched = !fresh && natural != wasNatural;
+		wasNatural = natural;
+
+		Set<Place> near = new LinkedHashSet<>();
+		near.add(natural ? place : null);
+		for (int dx = -REACH; natural && dx <= REACH; dx += 2)
 		{
-			hdWeather.clearFog(fade);
-			hdWeather.clearLight(fade);
+			for (int dy = -REACH; dy <= REACH; dy += 2)
+			{
+				near.add(climate.at(sceneX + dx, sceneY + dy));
+			}
+		}
+
+		for (Sky sky : skies)
+		{
+			if (!sky.leaving && !near.contains(sky.place))
+			{
+				sky.leaving = true;
+				sky.change(WeatherType.CLEAR, look(WeatherType.CLEAR), switched ? TYPE_BLEND_SECONDS : QUICK_FADE_SECONDS);
+			}
+		}
+		skies.removeIf(Sky::isGone);
+		home = null;
+		for (Place p : near)
+		{
+			Sky sky = skies.stream().filter(s -> s.place == p).findFirst().orElse(null);
+			WeatherClock.Moment now = natural ? WeatherClock.at(p, clock.now()) : null;
+			WeatherType next = natural ? now.to : picked;
+			float left = natural ? now.left / 1000f / clock.speed() : 0;
+			if (sky == null)
+			{
+				WeatherSettings to = look(next);
+				WeatherSettings from = natural ? look(now.from) : to;
+				sky = new Sky(p, switched ? look(WeatherType.CLEAR)
+					: WeatherSettings.mix(from.fallingLike(to), to.fallingLike(from), natural ? now.progress : 1));
+				sky.change(next, to, switched ? Math.max(left, TYPE_BLEND_SECONDS) : left);
+				skies.add(sky);
+			}
+			else if (next != sky.type() || sky.leaving)
+			{
+				sky.change(next, look(next), natural && !sky.leaving ? left : Math.max(left, TYPE_BLEND_SECONDS));
+			}
+			sky.leaving = false;
+			// The player's own place comes first.
+			home = home == null ? sky : home;
 		}
 	}
 
-	// The rain's or the snow's fog colour, or a mix when both fall.
-	private Color fogColour()
+	private WeatherSettings look(WeatherType type)
 	{
-		float total = blendTo.rain.drops + blendTo.snow.drops;
-		float snowShare = total == 0 ? 0 : blendTo.snow.drops / total;
-		return ColorUtil.colorLerp(config.fogColour(), config.snowFog(), snowShare);
+		return type == WeatherType.CUSTOM ? WeatherSettings.custom(config) : looks.apply(type);
+	}
+
+	// The fog colour of whatever is falling or blowing, or a mix.
+	private Color fogColour(WeatherSettings look)
+	{
+		float falling = look.rain.drops + look.snow.drops;
+		float total = falling + look.sand;
+		// Clearing up, it fades away in the colour it had.
+		if (fog == null || total > 0 || look.fogDepth > 0)
+		{
+			fog = ColorUtil.colorLerp(config.fogColour(), config.snowFog(), falling == 0 ? 0 : look.snow.drops / falling);
+			fog = ColorUtil.colorLerp(fog, config.sandFogColour(), total == 0 ? 0 : look.sand / total);
+		}
+		return fog;
 	}
 
 	@Subscribe
@@ -170,31 +254,26 @@ public class ImmersiveWeatherPlugin extends Plugin
 		}
 		clientThread.invoke(() ->
 		{
-			if (event.getKey().equals("rainColour") || event.getKey().equals("snowColour"))
+			// Changes of type are picked up on the next tick.
+			if (event.getKey().equals("rainColour") || event.getKey().equals("snowColour") || event.getKey().equals("sandTint"))
 			{
 				// Rebuilt in the new colour on the next tick.
 				reset();
 			}
 			else
 			{
-				blend(event.getKey().equals("weatherType") ? TYPE_BLEND_SECONDS : QUICK_FADE_SECONDS);
+				refresh();
 			}
 		});
 	}
 
-	// Starts moving from the weather as it is now to the settings.
-	void blend(float seconds)
+	// Moves to the looks of the current types again, after they may have changed.
+	void refresh()
 	{
-		blendSeconds = Math.max(seconds, blendLeft());
-		WeatherSettings to = tuner.apply(WeatherSettings.of(config));
-		blendTo = to.fallingLike(weather);
-		blendFrom = weather.fallingLike(to);
-		blendStart = System.nanoTime();
-	}
-
-	private float blendLeft()
-	{
-		return Math.max(0, blendSeconds - (System.nanoTime() - blendStart) / 1e9f);
+		for (Sky sky : skies)
+		{
+			sky.change(sky.type(), look(sky.type()), QUICK_FADE_SECONDS);
+		}
 	}
 
 	@Subscribe
@@ -203,87 +282,51 @@ public class ImmersiveWeatherPlugin extends Plugin
 		long now = System.nanoTime();
 		float dt = Math.min((now - lastFrame) / 1e9f, 0.1f);
 		lastFrame = now;
-		float left = blendLeft();
-		weather = left > 0 ? WeatherSettings.mix(blendFrom, blendTo, 1 - left / blendSeconds) : blendTo;
 		if (!active)
 		{
 			return;
 		}
 
-		Player player = client.getLocalPlayer();
-		if (player == null)
-		{
-			return;
-		}
 		WorldView wv = client.getTopLevelWorldView();
-		LocalPoint centre = LocalPoint.fromWorld(wv, player.getWorldLocation());
-		if (centre == null)
+		LocalPoint centre = playerPoint();
+		if (centre == null || climate == null)
 		{
 			return;
 		}
 
-		View view = new View(client, wv, centre, indoors, nearCamera, dt);
-		float strength = showerStrength();
-		rain.splashes = weather.splashes;
-		rain.update(view, Math.round(weather.rain.drops * strength), weather.rain.speed, angle(weather.rain));
-		snow.sway = weather.sway;
-		snow.update(view, Math.round(weather.snow.drops * strength), weather.snow.speed, angle(weather.snow));
-	}
-
-	private long showerMillis()
-	{
-		return rampMillis + peakMillis + rampMillis;
-	}
-
-	// How far into the shower cycle it is.
-	long cycleMillis()
-	{
-		return holdPeak ? rampMillis : System.currentTimeMillis() % (showerMillis() + dryMillis);
-	}
-
-	// 0 to 1: the share of the peak's drops falling at this moment of the cycle.
-	// A drizzle sets in, holds for a while, then builds ever faster to the peak.
-	float showerStrength()
-	{
-		float ramp = showerRamp();
-		float start = Math.min(1, ramp / DRIZZLE_RAMP);
-		// Eased at both ends, so the first drops don't arrive all at once.
-		float drizzle = start * start * (3 - 2 * start);
-		return (float) (DRIZZLE * drizzle + (1 - DRIZZLE) * Math.pow(ramp, 2.2));
-	}
-
-	// 0 to 1: how far the shower has built up, rising and falling evenly on the ramps.
-	private float showerRamp()
-	{
-		long t = cycleMillis();
-		if (t >= showerMillis())
+		View view = new View(client, wv, climate, centre, indoors, nearCamera, dt);
+		rain.begin(view);
+		snow.begin(view);
+		sand.begin(view);
+		for (Sky sky : skies)
 		{
-			return 0;
+			WeatherSettings weather = sky.now();
+			rain.splashes = weather.splashes;
+			rain.update(view, sky.rain, Math.round(weather.rain.drops), weather.rain.speed, weather.rain.angle);
+			snow.sway = weather.sway;
+			snow.update(view, sky.snow, Math.round(weather.snow.drops), weather.snow.speed, weather.snow.angle);
+			sand.update(view, sky.sand, Math.round(weather.sand), weather.sandSpeed);
 		}
-		return Math.min(1, Math.min(t, showerMillis() - t) / (float) rampMillis);
-	}
-
-	// Degrees from vertical for drops starting now: straight down as a shower starts, the full angle at its peak.
-	private float angle(WeatherSettings.Fall fall)
-	{
-		return Math.min(Rain.MAX_ANGLE, fall.angle * showerRamp());
+		rain.end();
+		snow.end();
+		sand.end();
 	}
 
 	// For the debug plugin.
-	float currentAngle()
+	Place place()
 	{
-		return angle(weather.snow.drops > weather.rain.drops ? weather.snow : weather.rain);
+		return place;
+	}
+
+	List<Sky> skies()
+	{
+		return skies;
 	}
 
 	private boolean isIndoors()
 	{
-		Player player = client.getLocalPlayer();
-		if (player == null)
-		{
-			return false;
-		}
 		WorldView wv = client.getTopLevelWorldView();
-		LocalPoint lp = LocalPoint.fromWorld(wv, player.getWorldLocation());
+		LocalPoint lp = playerPoint();
 		return lp != null && Falling.roofHeight(wv, lp, wv.getPlane(), Perspective.getTileHeight(client, lp, wv.getPlane())) > 0;
 	}
 
@@ -293,13 +336,28 @@ public class ImmersiveWeatherPlugin extends Plugin
 		{
 			return false;
 		}
+		LocalPoint lp = playerPoint();
+		return lp != null && client.getTopLevelWorldView().getBaseY() + lp.getSceneY() < SURFACE_MAX_Y;
+	}
+
+	// The middle of the player's tile in the main world, or null if that isn't known. A boat is a small world of its
+	// own, so on board it's the spot at sea under the player.
+	private LocalPoint playerPoint()
+	{
 		Player player = client.getLocalPlayer();
-		if (player == null)
+		WorldView wv = client.getTopLevelWorldView();
+		if (player == null || wv == null)
 		{
-			return false;
+			return null;
 		}
-		WorldPoint wp = player.getWorldLocation();
-		return wp.getY() < SURFACE_MAX_Y;
+		WorldView own = player.getWorldView();
+		if (own == null || own.isTopLevel())
+		{
+			return LocalPoint.fromWorld(wv, player.getWorldLocation());
+		}
+		WorldEntity boat = wv.worldEntities().byIndex(own.getId());
+		LocalPoint lp = boat == null ? null : boat.transformToMainWorld(player.getLocalLocation());
+		return lp == null ? null : LocalPoint.fromScene(lp.getSceneX(), lp.getSceneY(), wv);
 	}
 
 	private void startWeather()
@@ -313,6 +371,7 @@ public class ImmersiveWeatherPlugin extends Plugin
 			}
 			rain.build(config.rainColour(), hdWeather::setUnlit);
 			snow.build(config.snowColour(), hdWeather::setUnlit);
+			sand.build(config.sandTint(), hdWeather::setUnlit);
 			built = true;
 		}
 		active = true;
@@ -320,8 +379,15 @@ public class ImmersiveWeatherPlugin extends Plugin
 
 	private void stopWeather()
 	{
+		for (Sky sky : skies)
+		{
+			sky.rain.clear();
+			sky.snow.clear();
+			sky.sand.clear();
+		}
 		rain.clear();
 		snow.clear();
+		sand.clear();
 		active = false;
 	}
 

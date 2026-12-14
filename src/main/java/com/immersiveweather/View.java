@@ -9,6 +9,7 @@ import net.runelite.api.coords.LocalPoint;
 class View
 {
 	final WorldView wv;
+	final Climate climate;
 	// The player's tile, which the weather falls around, and its height.
 	final LocalPoint centre;
 	final int ground;
@@ -26,9 +27,10 @@ class View
 	// Drops are hidden while they're closer than this to the camera, so none fill the screen.
 	private final int nearCamera;
 
-	View(Client client, WorldView wv, LocalPoint centre, boolean indoors, int nearCamera, float dt)
+	View(Client client, WorldView wv, Climate climate, LocalPoint centre, boolean indoors, int nearCamera, float dt)
 	{
 		this.wv = wv;
+		this.climate = climate;
 		this.centre = centre;
 		this.indoors = indoors;
 		this.nearCamera = nearCamera;

@@ -2,7 +2,7 @@ package com.immersiveweather;
 
 import lombok.AllArgsConstructor;
 
-// How a shower looks at its peak.
+// How one type of weather looks.
 @AllArgsConstructor
 class WeatherSettings
 {
@@ -12,6 +12,9 @@ class WeatherSettings
 	final Fall snow;
 	// How far snowflakes swing to each side, in local units.
 	final float sway;
+	// How much sand blows around the player, and how fast in tiles per second.
+	final float sand;
+	final float sandSpeed;
 	// The rest is for 117 HD: its own fog depth scale, then percentages.
 	final float fogDepth;
 	final float groundFog;
@@ -45,19 +48,21 @@ class WeatherSettings
 		}
 	}
 
-	static WeatherSettings of(ImmersiveWeatherConfig config)
+	// The player's own settings, for the Custom type.
+	static WeatherSettings custom(ImmersiveWeatherConfig config)
 	{
-		WeatherSettings preset = config.weatherType().settings;
-		return preset != null ? preset : new WeatherSettings(
+		return new WeatherSettings(
 			new Fall(config.rainDrops(), config.rainAngle(), config.fallSpeed()), config.splashChance(),
 			new Fall(config.snowflakes(), config.snowAngle(), (float) config.snowSpeed()), config.snowSway(),
+			config.sand(), config.sandSpeed(),
 			config.fogDepth(), config.groundFog(), config.sunlight(), config.ambientLight());
 	}
 
-	// These settings, with any rain or snow they lack set to fall like the other's.
+	// These settings, with any rain, snow or sand they lack set to move like the other's.
 	WeatherSettings fallingLike(WeatherSettings other)
 	{
 		return new WeatherSettings(rain.orLike(other.rain), splashes, snow.orLike(other.snow), snow.drops == 0 ? other.sway : sway,
+			sand, sand == 0 ? other.sandSpeed : sandSpeed,
 			fogDepth, groundFog, sunlight, ambientLight);
 	}
 
@@ -68,6 +73,8 @@ class WeatherSettings
 			mix(from.splashes, to.splashes, t),
 			Fall.mix(from.snow, to.snow, t),
 			mix(from.sway, to.sway, t),
+			mix(from.sand, to.sand, t),
+			mix(from.sandSpeed, to.sandSpeed, t),
 			mix(from.fogDepth, to.fogDepth, t),
 			mix(from.groundFog, to.groundFog, t),
 			mix(from.sunlight, to.sunlight, t),

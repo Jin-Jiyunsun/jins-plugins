@@ -135,6 +135,48 @@ class Batches
 			east + sideEast, down + sideDown, north + sideNorth);
 	}
 
+	// Draws a ball. In a single colour that's just a disc turned to the camera, with two triangles fewer than its sides.
+	void addBall(float east, float down, float north, float radius, int sides)
+	{
+		float toEast = view.cameraEast - east;
+		float toDown = view.cameraDown - down;
+		float toNorth = view.cameraNorth - north;
+		float flat = (float) Math.sqrt(toEast * toEast + toNorth * toNorth);
+		float length = (float) Math.sqrt(flat * flat + toDown * toDown);
+		if (flat == 0)
+		{
+			return;
+		}
+		// Across the view, and up it.
+		float acrossEast = toNorth / flat;
+		float acrossNorth = -toEast / flat;
+		float upEast = -toDown * toEast / (flat * length);
+		float upDown = flat / length;
+		float upNorth = -toDown * toNorth / (flat * length);
+		int area = area(east, north);
+		float firstEast = east + acrossEast * radius;
+		float firstNorth = north + acrossNorth * radius;
+		float lastEast = 0;
+		float lastDown = 0;
+		float lastNorth = 0;
+		for (int i = 1; i < sides; i++)
+		{
+			double angle = 2 * Math.PI * i / sides;
+			float across = (float) Math.cos(angle) * radius;
+			float up = (float) Math.sin(angle) * radius;
+			float nextEast = east + acrossEast * across + upEast * up;
+			float nextDown = down + upDown * up;
+			float nextNorth = north + acrossNorth * across + upNorth * up;
+			if (i > 1)
+			{
+				triangle(area, firstEast, down, firstNorth, lastEast, lastDown, lastNorth, nextEast, nextDown, nextNorth);
+			}
+			lastEast = nextEast;
+			lastDown = nextDown;
+			lastNorth = nextNorth;
+		}
+	}
+
 	// Draws a flat shape: 6 numbers for each triangle, its corners as two distances in the shape's plane.
 	// The first distance goes along u and the second along w.
 	void addFlat(float[] shape, float east, float down, float north, float uEast, float uDown, float uNorth, float wEast, float wDown, float wNorth)

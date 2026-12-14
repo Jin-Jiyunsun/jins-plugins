@@ -2,7 +2,7 @@ package com.immersiveweather;
 
 import lombok.RequiredArgsConstructor;
 
-// What a drop leaves where it lands: a splash or a resting flake.
+// What a drop leaves where it lands: a splash, a ripple or a resting flake.
 @RequiredArgsConstructor
 class Landed
 {

@@ -1,6 +1,6 @@
 package com.immersiveweather;
 
-// The splashes: where each one's droplets are as it spreads out.
+// The splashes, as where each one's droplets are as it spreads out, and the ring of a ripple.
 class RainShapes
 {
 	// The splash shape which follows the wind; the others look alike from all around.
@@ -19,6 +19,36 @@ class RainShapes
 	private static final float[] SPLASH_UP = {0.4f, 1, 1, 0.4f};
 	private static final float[] SPLASH_LENGTH = {1, 1, 0.8f, 0.5f};
 	static final int SPLASH_FRAMES = SPLASH_OUT.length;
+
+	// Fills in a flat ring, with two triangles of 6 numbers each for every side.
+	static void ring(float[] ring, float reach, float width)
+	{
+		float inner = reach - width;
+		int sides = ring.length / 12;
+		float cos = 1;
+		float sin = 0;
+		for (int i = 0; i < sides; i++)
+		{
+			double angle = 2 * Math.PI * (i + 1) / sides;
+			float nextCos = (float) Math.cos(angle);
+			float nextSin = (float) Math.sin(angle);
+			int at = i * 12;
+			corner(ring, at, cos, sin, reach);
+			corner(ring, at + 2, nextCos, nextSin, reach);
+			corner(ring, at + 4, nextCos, nextSin, inner);
+			corner(ring, at + 6, cos, sin, reach);
+			corner(ring, at + 8, nextCos, nextSin, inner);
+			corner(ring, at + 10, cos, sin, inner);
+			cos = nextCos;
+			sin = nextSin;
+		}
+	}
+
+	private static void corner(float[] ring, int at, float cos, float sin, float reach)
+	{
+		ring[at] = cos * reach;
+		ring[at + 1] = sin * reach;
+	}
 
 	// The frames of each splash shape, as 4 numbers for each droplet: how far east, down and north its bottom is from
 	// where the drop landed, and its length. The ones which follow the wind are built for wind blowing east.

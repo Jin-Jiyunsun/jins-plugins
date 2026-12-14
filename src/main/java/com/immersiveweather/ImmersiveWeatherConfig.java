@@ -16,12 +16,12 @@ public interface ImmersiveWeatherConfig extends Config
 	@ConfigItem(
 		keyName = "weatherType",
 		name = "Weather type",
-		description = "The weather blends over when you change this.<br>Custom uses the settings in the section below.",
+		description = "Natural gives each part of the world its own weather,<br>which comes and goes and is the same for every player.<br>The others stay on all the time.<br>Custom uses the settings in the section below.",
 		position = 0
 	)
 	default WeatherType weatherType()
 	{
-		return WeatherType.RAIN;
+		return WeatherType.NATURAL;
 	}
 
 	@ConfigItem(
@@ -68,10 +68,32 @@ public interface ImmersiveWeatherConfig extends Config
 		return new Color(0xB8C5DB);
 	}
 
+	@ConfigItem(
+		keyName = "sandTint",
+		name = "Sand colour",
+		description = "The colour of the blowing sand.",
+		position = 5
+	)
+	default Color sandTint()
+	{
+		return new Color(0xE0B679);
+	}
+
+	@ConfigItem(
+		keyName = "sandFogColour",
+		name = "Sand fog colour",
+		description = "The colour of the fog in a sandstorm, with 117 HD only.<br>With its day-night cycle it tints the horizon;<br>without it, the whole sky.",
+		position = 6
+	)
+	default Color sandFogColour()
+	{
+		return new Color(0xCDAF7A);
+	}
+
 	@ConfigSection(
 		name = "Custom weather",
 		description = "Used when Weather type is set to Custom.",
-		position = 5
+		position = 7
 	)
 	String customSection = "custom";
 
@@ -79,7 +101,7 @@ public interface ImmersiveWeatherConfig extends Config
 	@ConfigItem(
 		keyName = "rainDrops",
 		name = "Rain drops",
-		description = "How many rain drops fall around you<br>at the height of a shower.",
+		description = "How many rain drops fall around you.",
 		section = customSection,
 		position = 0
 	)
@@ -93,7 +115,7 @@ public interface ImmersiveWeatherConfig extends Config
 	@ConfigItem(
 		keyName = "rainAngle",
 		name = "Rain angle",
-		description = "How far the rain leans from straight down<br>at the height of a shower.",
+		description = "How far the rain leans from straight down.",
 		section = customSection,
 		position = 1
 	)
@@ -121,7 +143,7 @@ public interface ImmersiveWeatherConfig extends Config
 	@ConfigItem(
 		keyName = "splashChance",
 		name = "Splashes",
-		description = "How many landing drops make a splash.",
+		description = "How many landing drops make a splash,<br>or a ripple on water.",
 		section = customSection,
 		position = 3
 	)
@@ -134,7 +156,7 @@ public interface ImmersiveWeatherConfig extends Config
 	@ConfigItem(
 		keyName = "snowflakes",
 		name = "Snowflakes",
-		description = "How many snowflakes fall around you<br>at the height of a shower.",
+		description = "How many snowflakes fall around you.",
 		section = customSection,
 		position = 4
 	)
@@ -148,7 +170,7 @@ public interface ImmersiveWeatherConfig extends Config
 	@ConfigItem(
 		keyName = "snowAngle",
 		name = "Snow angle",
-		description = "How far the snow blows from straight down<br>at the height of a shower.",
+		description = "How far the snow blows from straight down.",
 		section = customSection,
 		position = 5
 	)
@@ -183,13 +205,40 @@ public interface ImmersiveWeatherConfig extends Config
 		return 30;
 	}
 
+	@Range(min = 0, max = 6000)
+	@ConfigItem(
+		keyName = "sand",
+		name = "Sand",
+		description = "How much sand blows around you.",
+		section = customSection,
+		position = 8
+	)
+	default int sand()
+	{
+		return 0;
+	}
+
+	@Range(min = 1, max = 40)
+	@Units(" tiles/s")
+	@ConfigItem(
+		keyName = "sandSpeed",
+		name = "Sand speed",
+		description = "How fast the sand blows.",
+		section = customSection,
+		position = 9
+	)
+	default int sandSpeed()
+	{
+		return 9;
+	}
+
 	@Range(min = 0, max = 100)
 	@ConfigItem(
 		keyName = "fogDepth",
 		name = "Fog depth",
 		description = "With 117 HD only: how thick the fog is,<br>on 117 HD's own fog depth scale.<br>Areas with thicker fog keep their own.<br>0 turns it off.",
 		section = customSection,
-		position = 8
+		position = 10
 	)
 	default int fogDepth()
 	{
@@ -203,7 +252,7 @@ public interface ImmersiveWeatherConfig extends Config
 		name = "Ground fog",
 		description = "With 117 HD only: how thick the low fog<br>over the ground is.<br>Needs 117 HD's Ground fog setting on.",
 		section = customSection,
-		position = 9
+		position = 11
 	)
 	default int groundFog()
 	{
@@ -217,7 +266,7 @@ public interface ImmersiveWeatherConfig extends Config
 		name = "Sunlight",
 		description = "With 117 HD only: how strong the sun and<br>moon's light is, from their usual strength.",
 		section = customSection,
-		position = 10
+		position = 12
 	)
 	default int sunlight()
 	{
@@ -231,7 +280,7 @@ public interface ImmersiveWeatherConfig extends Config
 		name = "Ambient light",
 		description = "With 117 HD only: how strong the light from<br>all around is, from its usual strength.",
 		section = customSection,
-		position = 11
+		position = 13
 	)
 	default int ambientLight()
 	{

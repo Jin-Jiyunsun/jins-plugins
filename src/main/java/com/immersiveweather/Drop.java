@@ -20,6 +20,10 @@ class Drop
 	float driftNorth;
 	// Height above the ground where the drop ends: 0, or a guessed roof height over a roofed tile.
 	int stopHeight;
+	// Lands on water.
+	boolean onWater;
+	// Not drawn this time, as it lands where another sky has the say.
+	boolean absent;
 	// Not replaced once it lands.
 	boolean last;
 	// Its size, and how fast it falls next to the others.

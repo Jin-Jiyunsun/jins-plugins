@@ -8,13 +8,13 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 import net.runelite.client.ui.overlay.components.LineComponent;
 import net.runelite.client.ui.overlay.components.TitleComponent;
 
-// Debug panel: rain drops now, the count the shower wants, splashes, and where the cycle is.
-class RainOverlay extends OverlayPanel
+// Debug panel: how much is falling and how much the shower wants, what's on the ground, and where the cycle is.
+class WeatherOverlay extends OverlayPanel
 {
 	ImmersiveWeatherPlugin weather;
 
 	@Inject
-	RainOverlay()
+	WeatherOverlay()
 	{
 		setPosition(OverlayPosition.TOP_LEFT);
 	}
@@ -27,12 +27,15 @@ class RainOverlay extends OverlayPanel
 			return null;
 		}
 		panelComponent.getChildren().add(TitleComponent.builder().text("Immersive Weather").build());
-		line("Rain drops", weather.dropCount() + " / " + weather.targetDrops());
-		line("Peak", String.valueOf(weather.peakDrops()));
+		line("Rain drops", weather.rain.count() + " / " + weather.rain.target());
+		line("Snowflakes", weather.snow.count() + " / " + weather.snow.target());
 		line("Shower", Math.round(weather.showerStrength() * 100) + "%");
 		line("Angle", weather.currentAngle() + "°");
 		line("Cycle", weather.holdPeak ? "Held at peak" : String.format("%.1f s", weather.cycleMillis() / 1000f));
-		line("Splashes", String.valueOf(weather.splashCount()));
+		line("Splashes", String.valueOf(weather.rain.landedCount()));
+		line("Resting flakes", String.valueOf(weather.snow.landedCount()));
+		line("Objects", String.valueOf(weather.rain.objects() + weather.snow.objects()));
+		line("Faces", String.valueOf(weather.rain.faces() + weather.snow.faces()));
 		return super.render(graphics);
 	}
 

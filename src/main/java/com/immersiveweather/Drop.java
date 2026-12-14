@@ -1,0 +1,33 @@
+package com.immersiveweather;
+
+// One falling rain drop or snowflake.
+class Drop
+{
+	// Where it is now, in scene coordinates.
+	float east;
+	float down;
+	float north;
+	// Height above the ground under the drop, in local units.
+	float height;
+	int ground;
+	// Where the drop lands; it starts upwind of here.
+	int landEast;
+	int landNorth;
+	// Degrees from vertical.
+	int angle;
+	// Sideways travel for each unit fallen.
+	float driftEast;
+	float driftNorth;
+	// Height above the ground where the drop ends: 0, or a guessed roof height over a roofed tile.
+	int stopHeight;
+	// Not replaced once it lands.
+	boolean last;
+	// For snow: the flake's shape and size, how fast it falls next to the others, where in its sway it is,
+	// and the sine and cosine of which way it's turned.
+	int shape;
+	float size;
+	float pace = 1;
+	float phase;
+	float sin;
+	float cos;
+}

@@ -24,7 +24,7 @@ public class ImmersiveWeatherDebugPlugin extends Plugin
 	private OverlayManager overlayManager;
 
 	@Inject
-	private RainOverlay overlay;
+	private WeatherOverlay overlay;
 
 	@Inject
 	private ImmersiveWeatherDebugConfig config;
@@ -41,9 +41,10 @@ public class ImmersiveWeatherDebugPlugin extends Plugin
 		overlayManager.remove(overlay);
 		if (overlay.weather != null)
 		{
-			overlay.weather.splashShape = -1;
+			overlay.weather.rain.splashShape = -1;
 			overlay.weather.holdPeak = false;
 			overlay.weather.nearCamera = ImmersiveWeatherPlugin.NEAR_CAMERA;
+			tuneSnow(overlay.weather, Snow.SIZE, -1, Snow.REST_MILLIS, Snow.DETAIL);
 		}
 		overlay.weather = null;
 	}
@@ -62,10 +63,20 @@ public class ImmersiveWeatherDebugPlugin extends Plugin
 		}
 		if (overlay.weather != null)
 		{
-			overlay.weather.splashShape = config.splashShape().ordinal() - 1;
+			overlay.weather.rain.splashShape = config.splashShape().ordinal() - 1;
 			overlay.weather.holdPeak = config.holdPeak();
 			overlay.weather.nearCamera = config.nearCamera();
+			tuneSnow(overlay.weather, config.flakeSize(), config.flakeShape().ordinal() - 1, config.restMillis(), config.flakeDetail());
 		}
+	}
+
+	private void tuneSnow(ImmersiveWeatherPlugin weather, int size, int shape, int restMillis, int detail)
+	{
+		Snow snow = weather.snow;
+		snow.shape = shape;
+		snow.restMillis = restMillis;
+		snow.detail = detail;
+		snow.size = size;
 	}
 
 	@Provides

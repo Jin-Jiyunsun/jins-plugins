@@ -5,14 +5,27 @@ import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
 import net.runelite.client.config.Range;
+import net.runelite.client.config.Units;
 
 @ConfigGroup("immersive-weather-debug")
 public interface ImmersiveWeatherDebugConfig extends Config
 {
-	// In the order of RainModels.SPLASHES, after Random.
+	// In the order of RainShapes.SPLASHES, after Random.
 	enum SplashShape
 	{
 		RANDOM, CROWN, SIDEWAYS, PLIP;
+
+		@Override
+		public String toString()
+		{
+			return name().charAt(0) + name().substring(1).toLowerCase();
+		}
+	}
+
+	// In the order of SnowShapes.PARTS, after Random.
+	enum FlakeShape
+	{
+		RANDOM, BRANCHED, TIPPED, CENTRED, FEATHERED;
 
 		@Override
 		public String toString()
@@ -31,7 +44,7 @@ public interface ImmersiveWeatherDebugConfig extends Config
 	@ConfigItem(
 		keyName = "holdPeak",
 		name = "Hold at peak",
-		description = "Ignores the shower cycle and keeps<br>the rain at its peak.",
+		description = "Ignores the shower cycle and keeps<br>the weather at its peak.",
 		section = showerSection
 	)
 	default boolean holdPeak()
@@ -74,5 +87,62 @@ public interface ImmersiveWeatherDebugConfig extends Config
 	default int nearCamera()
 	{
 		return ImmersiveWeatherPlugin.NEAR_CAMERA;
+	}
+
+	@ConfigSection(
+		name = "Debug: snow",
+		description = "Controls for how snowflakes look and move",
+		position = 3
+	)
+	String snowSection = "snow";
+
+	@Range(min = 10, max = 500)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "flakeSize",
+		name = "Flake size",
+		description = "The size of every flake, from its usual size.",
+		section = snowSection
+	)
+	default int flakeSize()
+	{
+		return Snow.SIZE;
+	}
+
+	@ConfigItem(
+		keyName = "flakeShape",
+		name = "Flake shape",
+		description = "The shape of every new flake.<br>Random mixes them, as in the real plugin.",
+		section = snowSection
+	)
+	default FlakeShape flakeShape()
+	{
+		return FlakeShape.RANDOM;
+	}
+
+	@Range(max = 60000)
+	@Units(Units.MILLISECONDS)
+	@ConfigItem(
+		keyName = "restMillis",
+		name = "Rest time",
+		description = "How long flakes lie on the ground<br>before shrinking away in half a second.<br>0 makes them vanish as they land.",
+		section = snowSection
+	)
+	default int restMillis()
+	{
+		return Snow.REST_MILLIS;
+	}
+
+	@Range(max = 1000)
+	@Units(Units.PERCENT)
+	@ConfigItem(
+		keyName = "flakeDetail",
+		name = "Detail distance",
+		description = "How far from the camera flakes keep their<br>full shape, from the usual distance.<br>0 draws them all as triangles.",
+		section = snowSection
+	)
+	default int flakeDetail()
+	{
+		return Snow.DETAIL;
 	}
 }

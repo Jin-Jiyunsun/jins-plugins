@@ -8,13 +8,12 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Model;
-import net.runelite.api.gameval.ObjectID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.PluginMessage;
 
-// Asks 117 HD for fog, dimmed light and unlit rain through its plugin API. Without 117 HD nothing answers, and nothing happens.
+// Asks 117 HD for fog, dimmed light and unlit drops through its plugin API. Without 117 HD nothing answers, and nothing happens.
 @Slf4j
 @Singleton
 class HdWeather
@@ -101,7 +100,7 @@ class HdWeather
 		post("command:setLight", Map.of("fade", fadeSeconds));
 	}
 
-	// Draws the models in their plain colour, without 117 HD's lighting or shadows.
+	// Draws the models in exactly their own colour, without 117 HD's lighting or shadows.
 	void setUnlit(Model[] models)
 	{
 		unlitModels.add(models);
@@ -116,8 +115,7 @@ class HdWeather
 
 	private void sendUnlit(Model[] models)
 	{
-		// 117 HD draws this portal unlit and without shadows.
-		post("command:setObjectId", Map.of("models", models, "objectId", ObjectID.MINDTEMPLE_EXIT_PORTAL));
+		post("command:setUnlit", Map.of("models", models, "unlit", true));
 	}
 
 	@Subscribe

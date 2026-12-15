@@ -30,23 +30,11 @@ class Climate
 	// Only open water counts, where at least a third of what's this far around isn't land. Rivers stay as they are.
 	private static final int OPEN = 15;
 
-	// Islands which are cold all over though only some of their ground is snow, as the west, south, east and north
+	// Islands which are cold all over but share their region's weather, though only some of their ground is snow, as the west, south, east and north
 	// edges in world coordinates.
 	private static final int[][] COLD_ISLANDS = {
-		// Lunar Isle
-		{2046, 3836, 2180, 3972},
-		// Pirates' Cove
-		{2168, 3774, 2246, 3846},
-		// Waterbirth Island
-		{2494, 3706, 2564, 3777},
 		// The Island of Stone
 		{2435, 3983, 2493, 4034},
-		// The arch-shaped island north-west of Weiss
-		{2738, 3961, 2826, 4043},
-		// The four islands north of Neitiznot and Jatizso
-		{2300, 3843, 2430, 3909},
-		// Ungael
-		{2235, 4028, 2305, 4100},
 	};
 
 	private final int baseX;
@@ -88,8 +76,11 @@ class Climate
 			{
 				int tile = (x + MARGIN) * WIDE_TILES + y + MARGIN;
 				int from = coasts[tile] >= 0 ? coasts[tile] : tile;
-				Region region = Region.at(baseX - MARGIN + from / WIDE_TILES, baseY - MARGIN + from % WIDE_TILES);
-				places[x][y] = Place.of(region, cold[x + MARGIN][y + MARGIN]);
+				int worldX = baseX - MARGIN + from / WIDE_TILES;
+				int worldY = baseY - MARGIN + from % WIDE_TILES;
+				boolean isCold = cold[x + MARGIN][y + MARGIN];
+				Island island = isCold ? Island.at(worldX, worldY) : null;
+				places[x][y] = island != null ? Place.of(island) : Place.of(Region.at(worldX, worldY), isCold);
 			}
 		}
 	}
@@ -119,7 +110,7 @@ class Climate
 				return true;
 			}
 		}
-		return false;
+		return Island.at(x, y) != null;
 	}
 
 	private static void readGround(Scene scene, boolean[][] land, boolean[][] water, boolean[][] known,

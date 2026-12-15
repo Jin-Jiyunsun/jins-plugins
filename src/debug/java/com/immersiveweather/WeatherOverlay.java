@@ -66,8 +66,8 @@ class WeatherOverlay extends OverlayPanel
 	{
 		line("You're in", name(place));
 		long now = weather.clock.now();
-		WeatherClock.Moment moment = WeatherClock.at(place, now);
-		line("Now", moment.from == moment.to ? moment.to.toString() : moment.from + " to " + moment.to, NOW);
+		WeatherClock.Moment moment = weather.moment(place);
+		line("Now", moment.progress == 1 ? moment.to.toString() : moment.from + " to " + moment.to, NOW);
 		for (Sky sky : skies)
 		{
 			if (sky.place != place && !sky.leaving)
@@ -76,7 +76,19 @@ class WeatherOverlay extends OverlayPanel
 			}
 		}
 
-		WeatherClock.Spell spell = WeatherClock.spell(place.region, now);
+		WeatherClock.Spell spell = WeatherClock.spell(place, now);
+		if (spell.steps(place).length == 0)
+		{
+			if (place.island == Island.WINTERTODT)
+			{
+				line("Wintertodt round", weather.isWintertodtUp() ? "on" : "off", weather.isWintertodtUp() ? PEAK : Color.WHITE);
+			}
+			else
+			{
+				line("Never changes here", "");
+			}
+			return;
+		}
 		title(now < spell.start ? "Next weather" : "Coming up");
 		for (WeatherClock.Change change : WeatherClock.changes(place, spell))
 		{
@@ -89,11 +101,11 @@ class WeatherOverlay extends OverlayPanel
 		}
 	}
 
-	// Such as "Fossil Island (snow)".
+	// Such as "Fossil Island (snow)", or just "Ungael" for one with its own weather.
 	private static String name(Place place)
 	{
-		String name = place.region.name().replace('_', ' ').toLowerCase();
-		return WordUtils.capitalize(name) + (place.cold ? " (snow)" : "");
+		String name = (place.island != null ? place.island.name() : place.region.name()).replace('_', ' ').toLowerCase();
+		return WordUtils.capitalize(name) + (place.island == null && place.cold ? " (snow)" : "");
 	}
 
 	private void title(String text)

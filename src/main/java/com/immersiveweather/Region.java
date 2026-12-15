@@ -142,11 +142,6 @@ enum Region
 		this.marks = marks;
 	}
 
-	boolean isDesert()
-	{
-		return this == DESERT;
-	}
-
 	// The region a place in world coordinates is in.
 	static Region at(int x, int y)
 	{

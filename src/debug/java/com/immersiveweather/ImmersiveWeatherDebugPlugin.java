@@ -106,7 +106,7 @@ public class ImmersiveWeatherDebugPlugin extends Plugin
 		{
 			return;
 		}
-		WeatherClock.Spell spell = WeatherClock.spell(weather.place().region, weather.clock.now());
+		WeatherClock.Spell spell = WeatherClock.spell(weather.place(), weather.clock.now());
 		weather.clock.move((weather.clock.now() < spell.start - SKIP_EARLY ? spell.start : spell.end) - SKIP_EARLY);
 	}
 

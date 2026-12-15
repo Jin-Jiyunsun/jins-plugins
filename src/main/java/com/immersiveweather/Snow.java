@@ -14,7 +14,7 @@ class Snow extends Falling
 	private static final float TUMBLE_FALL = 150;
 	private static final float SWAY_FALL = 120;
 	// How far a resting flake lies above the ground.
-	private static final float LIE_HEIGHT = 3;
+	private static final float LIE_HEIGHT = 2;
 	private static final float SHRINK_SECONDS = 0.5f;
 	// Past this many resting flakes, the next ones vanish as they land.
 	private static final int MAX_RESTING = 1000;

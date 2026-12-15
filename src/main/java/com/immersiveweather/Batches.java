@@ -236,11 +236,11 @@ class Batches
 			batches.add(build());
 		}
 		Batch batch = batches.get(active++);
-		LocalPoint place = client.isGpu() ? view.centre : new LocalPoint(
+		LocalPoint place = client.isGpu() ? view.anchor : new LocalPoint(
 			(area >> 16) * SOFTWARE_AREA + SOFTWARE_AREA / 2,
 			(short) area * SOFTWARE_AREA + SOFTWARE_AREA / 2,
 			view.wv);
-		batch.setLocation(place, view.wv.getPlane());
+		batch.setLocation(place, client.isGpu() ? view.anchorPlane : view.wv.getPlane());
 		batch.setZ(view.ground);
 		batch.start();
 		filling.put(area, batch);

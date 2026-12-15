@@ -20,6 +20,8 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.events.ConfigChanged;
@@ -43,6 +45,8 @@ public class ImmersiveWeatherPlugin extends Plugin
 	// How long the weather takes to change when the player picks another type or crosses into another region.
 	private static final float TYPE_BLEND_SECONDS = 10;
 	private static final float QUICK_FADE_SECONDS = 1;
+	// How long Wintertodt's blizzard takes to build up or die down, in milliseconds.
+	private static final long WINTERTODT_CHANGE = 15_000;
 	// How many tiles from the player other skies are looked for, which is as far as drops land.
 	private static final int REACH = 20;
 
@@ -82,6 +86,9 @@ public class ImmersiveWeatherPlugin extends Plugin
 	private Sky home;
 	private Climate climate;
 	private Color fog;
+	// Whether a Wintertodt round is on, and when that last changed on the weather clock.
+	private boolean wintertodtUp;
+	private long wintertodtChanged;
 	private Region region;
 	private Place place;
 	private boolean wasNatural;
@@ -161,9 +168,13 @@ public class ImmersiveWeatherPlugin extends Plugin
 		int sceneY = wp.getY() - wv.getBaseY();
 		place = climate.at(sceneX, sceneY);
 		// The sea off a cold coast goes by the coast's region, whichever one it's in itself.
-		boolean offCoast = place.region != Region.at(wp.getX(), wp.getY());
-		region = offCoast ? place.region : Region.near(wp.getX(), wp.getY(), region);
-		place = Place.of(region, place.cold);
+		if (place.island == null)
+		{
+			boolean offCoast = place.region != Region.at(wp.getX(), wp.getY());
+			region = offCoast ? place.region : Region.near(wp.getX(), wp.getY(), region);
+			place = Place.of(region, place.cold);
+		}
+		watchWintertodt();
 		WeatherType picked = config.weatherType();
 		boolean natural = picked == WeatherType.NATURAL;
 		// Logging in or coming outdoors, the weather is already there.
@@ -194,7 +205,7 @@ public class ImmersiveWeatherPlugin extends Plugin
 		for (Place p : near)
 		{
 			Sky sky = skies.stream().filter(s -> s.place == p).findFirst().orElse(null);
-			WeatherClock.Moment now = natural ? WeatherClock.at(p, clock.now()) : null;
+			WeatherClock.Moment now = natural ? moment(p) : null;
 			WeatherType next = natural ? now.to : picked;
 			float left = natural ? now.left / 1000f / clock.speed() : 0;
 			if (sky == null)
@@ -202,7 +213,7 @@ public class ImmersiveWeatherPlugin extends Plugin
 				WeatherSettings to = look(next);
 				WeatherSettings from = natural ? look(now.from) : to;
 				sky = new Sky(p, switched ? look(WeatherType.CLEAR)
-					: WeatherSettings.mix(from.fallingLike(to), to.fallingLike(from), natural ? now.progress : 1));
+					: WeatherSettings.mix(from.calmBeside(to), to.calmBeside(from), natural ? now.progress : 1));
 				sky.change(next, to, switched ? Math.max(left, TYPE_BLEND_SECONDS) : left);
 				skies.add(sky);
 			}
@@ -213,6 +224,34 @@ public class ImmersiveWeatherPlugin extends Plugin
 			sky.leaving = false;
 			// The player's own place comes first.
 			home = home == null ? sky : home;
+		}
+	}
+
+	// The weather a place has now.
+	WeatherClock.Moment moment(Place place)
+	{
+		if (place.island != Island.WINTERTODT)
+		{
+			return WeatherClock.at(place, clock.now());
+		}
+		WeatherType up = WeatherType.BLIZZARD;
+		WeatherType calm = place.usual();
+		long past = Math.max(0, Math.min(WINTERTODT_CHANGE, clock.now() - wintertodtChanged));
+		return new WeatherClock.Moment(wintertodtUp ? calm : up, wintertodtUp ? up : calm,
+			past / (float) WINTERTODT_CHANGE, WINTERTODT_CHANGE - past);
+	}
+
+	private void watchWintertodt()
+	{
+		// The status panel only shows in the arena, and the delay only runs between rounds.
+		boolean panel = client.getWidget(InterfaceID.WintStatus.UNIVERSE) != null;
+		int delay = client.getVarbitValue(VarbitID.WINT_TRANSMIT_RESPAWNDELAY);
+		boolean up = panel && delay == 0;
+		if (up != wintertodtUp)
+		{
+			log.debug("Wintertodt round {} (status panel {}, delay {})", up ? "started" : "over", panel ? "shown" : "gone", delay);
+			wintertodtUp = up;
+			wintertodtChanged = clock.now();
 		}
 	}
 
@@ -316,6 +355,11 @@ public class ImmersiveWeatherPlugin extends Plugin
 	Place place()
 	{
 		return place;
+	}
+
+	boolean isWintertodtUp()
+	{
+		return wintertodtUp;
 	}
 
 	List<Sky> skies()

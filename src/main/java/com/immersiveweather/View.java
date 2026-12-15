@@ -13,6 +13,10 @@ class View
 	// The player's tile, which the weather falls around, and its height.
 	final LocalPoint centre;
 	final int ground;
+	// A tile in the middle of the view. Objects are skipped when their tile is off screen, as the player's is when
+	// zoomed in close, so what's drawn is attached here.
+	final LocalPoint anchor;
+	final int anchorPlane;
 	// On a roofed tile: the floors above are hidden, so nothing falls over any roof.
 	final boolean indoors;
 	// Seconds since the last frame.
@@ -20,6 +24,9 @@ class View
 	final float cameraEast;
 	final float cameraDown;
 	final float cameraNorth;
+	// How far ahead of the camera the anchor can be.
+	private static final float ANCHOR_REACH = 2000;
+
 	// The way the camera looks.
 	private final float lookEast;
 	private final float lookDown;
@@ -44,6 +51,16 @@ class View
 		lookEast = (float) (-Math.sin(yaw) * Math.cos(pitch));
 		lookDown = (float) Math.sin(pitch);
 		lookNorth = (float) (Math.cos(yaw) * Math.cos(pitch));
+
+		// Where the middle of the view meets the ground.
+		double across = pitch <= 0 ? ANCHOR_REACH : Math.max(0, Math.min(ANCHOR_REACH, (ground - cameraDown) / Math.tan(pitch)));
+		int sceneX = (int) (cameraEast - Math.sin(yaw) * across) >> Perspective.LOCAL_COORD_BITS;
+		int sceneY = (int) (cameraNorth + Math.cos(yaw) * across) >> Perspective.LOCAL_COORD_BITS;
+		boolean onMap = sceneX >= 0 && sceneY >= 0 && sceneX < wv.getSizeX() && sceneY < wv.getSizeY()
+			&& wv.getScene().getTiles()[0][sceneX][sceneY] != null;
+		anchor = onMap ? LocalPoint.fromScene(sceneX, sceneY, wv) : centre;
+		// The ground floor has a tile everywhere; upper floors may not.
+		anchorPlane = onMap ? 0 : wv.getPlane();
 	}
 
 	// How far a place is from the camera, or -1 if it's behind it or too near to draw.

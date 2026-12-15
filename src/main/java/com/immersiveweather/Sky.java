@@ -37,8 +37,8 @@ class Sky
 	{
 		this.type = type;
 		this.seconds = Math.max(seconds, left());
-		to = look.fallingLike(weather);
-		from = weather.fallingLike(look);
+		to = look.calmBeside(weather);
+		from = weather.calmBeside(look);
 		start = System.nanoTime();
 	}
 

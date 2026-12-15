@@ -33,10 +33,10 @@ class WeatherSettings
 		// Tiles per second.
 		final float speed;
 
-		// With no drops it takes on the other's angle and speed, so blending between them only changes how many fall.
-		private Fall orLike(Fall other)
+		// With no drops it falls like the lightest kind, or like the other if that's calmer still.
+		private Fall orCalm(Fall other, Fall lightest)
 		{
-			return drops == 0 ? new Fall(0, other.angle, other.speed) : this;
+			return drops == 0 ? new Fall(0, Math.min(other.angle, lightest.angle), Math.min(other.speed, lightest.speed)) : this;
 		}
 
 		private static Fall mix(Fall from, Fall to, float t)
@@ -58,11 +58,15 @@ class WeatherSettings
 			config.fogDepth(), config.groundFog(), config.sunlight(), config.ambientLight());
 	}
 
-	// These settings, with any rain, snow or sand they lack set to move like the other's.
-	WeatherSettings fallingLike(WeatherSettings other)
+	// These settings, with any rain, snow or sand they lack set to move like its lightest type. Blending with the
+	// other then calms the weather down as it thins out, and builds it up as it starts.
+	WeatherSettings calmBeside(WeatherSettings other)
 	{
-		return new WeatherSettings(rain.orLike(other.rain), splashes, snow.orLike(other.snow), snow.drops == 0 ? other.sway : sway,
-			sand, sand == 0 ? other.sandSpeed : sandSpeed,
+		WeatherSettings lightSnow = WeatherType.LIGHT_SNOW.settings;
+		return new WeatherSettings(
+			rain.orCalm(other.rain, WeatherType.DRIZZLE.settings.rain), splashes,
+			snow.orCalm(other.snow, lightSnow.snow), snow.drops == 0 ? Math.min(other.sway, lightSnow.sway) : sway,
+			sand, sand == 0 ? Math.min(other.sandSpeed, WeatherType.DUSTY_WIND.settings.sandSpeed) : sandSpeed,
 			fogDepth, groundFog, sunlight, ambientLight);
 	}
 

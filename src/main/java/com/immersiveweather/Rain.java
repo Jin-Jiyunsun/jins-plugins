@@ -22,7 +22,7 @@ class Rain extends Falling
 	// Marks a ripple among the splash shapes.
 	private static final int RIPPLE = -1;
 	// How far a ripple lies above the water.
-	private static final float RIPPLE_HEIGHT = 3;
+	private static final float RIPPLE_HEIGHT = 1;
 	// Ripples further than this from the camera have fewer sides.
 	private static final float FAR_DISTANCE = 1600;
 

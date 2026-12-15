@@ -19,14 +19,14 @@ public class WeatherClockTest
 		int spells = 0;
 		for (Region region : Region.values())
 		{
-			if (region.isDesert())
+			if (region == Region.DESERT)
 			{
 				continue;
 			}
-			WeatherClock.Spell last = WeatherClock.spell(region, START);
+			WeatherClock.Spell last = WeatherClock.spell(Place.of(region, false), START);
 			while (last.end < START + YEAR)
 			{
-				WeatherClock.Spell next = WeatherClock.spell(region, last.end);
+				WeatherClock.Spell next = WeatherClock.spell(Place.of(region, false), last.end);
 				long length = next.end - next.start;
 				long gap = next.start - last.end;
 				assertTrue("length " + length, length >= 5 * MINUTE && length <= 15 * MINUTE);
@@ -45,10 +45,10 @@ public class WeatherClockTest
 	@Test
 	public void theSpellIsTheSameWheneverItsAskedFor()
 	{
-		WeatherClock.Spell next = WeatherClock.spell(Region.MISTHALIN, START);
+		WeatherClock.Spell next = WeatherClock.spell(Place.of(Region.MISTHALIN, false), START);
 		for (long t = START; t < next.end; t += MINUTE / 4)
 		{
-			WeatherClock.Spell spell = WeatherClock.spell(Region.MISTHALIN, t);
+			WeatherClock.Spell spell = WeatherClock.spell(Place.of(Region.MISTHALIN, false), t);
 			assertEquals(next.start, spell.start);
 			assertEquals(next.end, spell.end);
 			assertEquals(next.strength, spell.strength);
@@ -58,21 +58,21 @@ public class WeatherClockTest
 	@Test
 	public void regionsHaveTheirOwnWeather()
 	{
-		assertNotEquals(WeatherClock.spell(Region.MISTHALIN, START).start, WeatherClock.spell(Region.KANDARIN, START).start);
+		assertNotEquals(WeatherClock.spell(Place.of(Region.MISTHALIN, false), START).start, WeatherClock.spell(Place.of(Region.KANDARIN, false), START).start);
 	}
 
 	// Every player's plugin has to agree, so this must never change without meaning to.
 	@Test
 	public void theWeatherIsTheSameForEveryone()
 	{
-		WeatherClock.Spell spell = WeatherClock.spell(Region.MISTHALIN, START);
+		WeatherClock.Spell spell = WeatherClock.spell(Place.of(Region.MISTHALIN, false), START);
 		assertEquals("1765000228747 1765000589051 1", spell.start + " " + spell.end + " " + spell.strength);
 	}
 
 	@Test
 	public void weatherChangesWithoutJumps()
 	{
-		for (Place spot : new Place[]{Place.of(Region.MISTHALIN, false), Place.of(Region.FREMENNIK, true), Place.of(Region.DESERT, false)})
+		for (Place spot : new Place[]{Place.of(Region.MISTHALIN, false), Place.of(Region.FREMENNIK, true), Place.of(Region.DESERT, false), Place.of(Island.LUNAR_ISLE)})
 		{
 			WeatherClock.Moment last = WeatherClock.at(spot, START);
 			for (long t = START; t < START + YEAR / 12; t += 500)
@@ -96,10 +96,10 @@ public class WeatherClockTest
 	public void heavySpellsBuildUpAndEaseOff()
 	{
 		Place spot = Place.of(Region.MISTHALIN, false);
-		WeatherClock.Spell spell = WeatherClock.spell(spot.region, START);
+		WeatherClock.Spell spell = WeatherClock.spell(spot, START);
 		while (spell.strength != 3)
 		{
-			spell = WeatherClock.spell(spot.region, spell.end);
+			spell = WeatherClock.spell(spot, spell.end);
 		}
 		StringBuilder seen = new StringBuilder();
 		WeatherType last = null;
@@ -137,10 +137,10 @@ public class WeatherClockTest
 	{
 		int[] strengths = new int[3];
 		int spells = 0;
-		WeatherClock.Spell last = WeatherClock.spell(Region.DESERT, START);
+		WeatherClock.Spell last = WeatherClock.spell(Place.of(Region.DESERT, false), START);
 		while (last.end < START + 10 * YEAR)
 		{
-			WeatherClock.Spell next = WeatherClock.spell(Region.DESERT, last.end);
+			WeatherClock.Spell next = WeatherClock.spell(Place.of(Region.DESERT, false), last.end);
 			long gap = next.start - last.end;
 			assertTrue("gap " + gap, gap >= 12 * MINUTE && gap <= 38 * MINUTE);
 			strengths[next.strength]++;
@@ -157,16 +157,54 @@ public class WeatherClockTest
 	@Test
 	public void sandstormsAreTheSameForEveryone()
 	{
-		WeatherClock.Spell spell = WeatherClock.spell(Region.DESERT, START);
+		WeatherClock.Spell spell = WeatherClock.spell(Place.of(Region.DESERT, false), START);
 		assertEquals("1765000820368 1765001269679 0", spell.start + " " + spell.end + " " + spell.strength);
 	}
 
 	@Test
 	public void coldPlacesShareTheirRegionsTiming()
 	{
-		long during = WeatherClock.spell(Region.KANDARIN, START).start + MINUTE / 2;
+		long during = WeatherClock.spell(Place.of(Region.KANDARIN, false), START).start + MINUTE / 2;
 		assertSame(WeatherType.DRIZZLE, WeatherClock.at(Place.of(Region.KANDARIN, false), during).to);
 		assertSame(WeatherType.LIGHT_SNOW, WeatherClock.at(Place.of(Region.KANDARIN, true), during).to);
+	}
+
+	@Test
+	public void islandsHaveTheirOwnWeather()
+	{
+		assertEquals("Snow 93% Blizzard 7% ", shares(Island.WATERBIRTH));
+		assertEquals("Snow 100% ", shares(Island.UNGAEL));
+		assertEquals("Snow 100% ", shares(Island.FREMENNIK_ISLES));
+		assertEquals("Blizzard 100% ", shares(Island.FREMENNIK_ISLES_NORTH));
+		assertEquals("Light snow 100% ", shares(Island.WINTERTODT));
+		assertTrue(shares(Island.LUNAR_ISLE).matches("Light snow 8\\d% Snow \\d+% Blizzard \\d% "));
+		assertSame(Island.GRIMSTONE, Island.at(2913, 4070));
+		assertSame(Island.THE_GRAVEYARD, Island.at(2786, 3996));
+		assertSame(Island.ICEBERG, Island.at(2652, 4032));
+		assertSame(Island.LUNAR_ISLE, Island.at(2212, 3810));
+		assertSame(Island.WINTERTODT, Island.at(1630, 3945));
+		assertSame(Island.WINTERTODT, Island.at(1630, 4007));
+	}
+
+	// How much of a year each type is the one settled on or changed to.
+	private static String shares(Island island)
+	{
+		int[] counts = new int[WeatherType.values().length];
+		int total = 0;
+		for (long t = START; t < START + YEAR; t += MINUTE)
+		{
+			counts[WeatherClock.at(Place.of(island), t).to.ordinal()]++;
+			total++;
+		}
+		StringBuilder shares = new StringBuilder();
+		for (WeatherType type : WeatherType.values())
+		{
+			if (counts[type.ordinal()] > 0)
+			{
+				shares.append(type).append(' ').append(Math.round(100.0 * counts[type.ordinal()] / total)).append("% ");
+			}
+		}
+		return shares.toString();
 	}
 
 	@Test

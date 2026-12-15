@@ -17,6 +17,11 @@ class WeatherClock
 	// And 12 to 38 in the desert, where most are just a dusty wind.
 	private static final Rhythm DESERT = new Rhythm(35 * MINUTE, 8 * MINUTE, new int[]{85, 11, 4});
 	// What a spell of each strength builds up through; it eases off the same way back.
+	// For islands: a spell about every 70 minutes, mostly light, or one about every two hours.
+	static final Rhythm OFTEN = new Rhythm(70 * MINUTE, 15 * MINUTE, new int[]{70, 30});
+	static final Rhythm SOMETIMES = new Rhythm(120 * MINUTE, 60 * MINUTE, new int[]{100});
+	static final WeatherType[][] JUST_BLIZZARD = {{BLIZZARD}};
+	static final WeatherType[][] SNOW_OR_BLIZZARD = {{SNOW}, {SNOW, BLIZZARD}};
 	private static final WeatherType[][] RAIN_STEPS = {
 		{DRIZZLE}, {DRIZZLE, RAIN}, {DRIZZLE, RAIN, DOWNPOUR}, {DRIZZLE, RAIN, STORM},
 	};
@@ -31,7 +36,7 @@ class WeatherClock
 
 	// How often spells come, and how strong they get.
 	@RequiredArgsConstructor
-	private static class Rhythm
+	static class Rhythm
 	{
 		// How long each stretch of time is, and the latest a spell starts in it.
 		private final long stretch;
@@ -39,13 +44,13 @@ class WeatherClock
 		// Percent of spells that reach each strength, from the lightest.
 		private final int[] chances;
 
-		private static Rhythm of(Region region)
+		private static Rhythm of(Place place)
 		{
-			return region.isDesert() ? DESERT : USUAL;
+			return place.island != null ? place.island.rhythm : place.isDesert() ? DESERT : USUAL;
 		}
 	}
 
-	// One spell of weather in a region.
+	// One spell of weather in a place.
 	@RequiredArgsConstructor
 	static class Spell
 	{
@@ -55,13 +60,13 @@ class WeatherClock
 
 		WeatherType[] steps(Place place)
 		{
-			return (place.region.isDesert() ? SAND_STEPS : place.cold ? SNOW_STEPS : RAIN_STEPS)[strength];
+			return (place.island != null ? place.island.steps : place.isDesert() ? SAND_STEPS : place.cold ? SNOW_STEPS : RAIN_STEPS)[strength];
 		}
 
 		WeatherType peak(Place place)
 		{
 			WeatherType[] steps = steps(place);
-			return steps[steps.length - 1];
+			return steps.length == 0 ? place.usual() : steps[steps.length - 1];
 		}
 	}
 
@@ -90,21 +95,26 @@ class WeatherClock
 		}
 	}
 
-	// The spell going on in a region, or else its next one.
-	static Spell spell(Region region, long time)
+	// The spell going on in a place, or else its next one. A region's cold parts share its timing.
+	static Spell spell(Place place, long time)
 	{
-		// Regions don't start their stretches together.
-		long length = Rhythm.of(region).stretch;
-		long shift = Math.floorMod(random(region.name().hashCode()), length);
+		// They don't all start their stretches together.
+		long length = Rhythm.of(place).stretch;
+		long shift = Math.floorMod(random(seed(place)), length);
 		long stretch = Math.floorDiv(time + shift, length);
-		Spell spell = spell(region, stretch, shift);
-		return time < spell.end ? spell : spell(region, stretch + 1, shift);
+		Spell spell = spell(place, stretch, shift);
+		return time < spell.end ? spell : spell(place, stretch + 1, shift);
 	}
 
-	private static Spell spell(Region region, long stretch, long shift)
+	private static int seed(Place place)
 	{
-		Rhythm rhythm = Rhythm.of(region);
-		long seed = random(region.name().hashCode() ^ random(stretch));
+		return (place.island != null ? place.island.name() : place.region.name()).hashCode();
+	}
+
+	private static Spell spell(Place place, long stretch, long shift)
+	{
+		Rhythm rhythm = Rhythm.of(place);
+		long seed = random(seed(place) ^ random(stretch));
 		long start = stretch * rhythm.stretch - shift + Math.floorMod(seed, rhythm.latestStart);
 		seed = random(seed);
 		long length = SHORTEST + Math.floorMod(seed, LONGEST - SHORTEST);
@@ -119,11 +129,15 @@ class WeatherClock
 		return new Spell(start, start + length, strength);
 	}
 
-	// The changes a spell goes through in a place, in order: up through the steps, back down and off again.
+	// The changes a spell goes through in a place, in order: up through the steps, back down and back to the usual.
 	static List<Change> changes(Place place, Spell spell)
 	{
 		List<Change> changes = new ArrayList<>();
 		WeatherType[] steps = spell.steps(place);
+		if (steps.length == 0)
+		{
+			return changes;
+		}
 		// The peak is held twice as long as the rest.
 		int held = steps.length * 2 - 1;
 		int count = held + 1;
@@ -133,7 +147,7 @@ class WeatherClock
 		long t = spell.start;
 		for (int i = 0; i < count; i++)
 		{
-			changes.add(new Change(i == held ? CLEAR : steps[Math.min(i, held - 1 - i)], t, t + change));
+			changes.add(new Change(i == held ? place.usual() : steps[Math.min(i, held - 1 - i)], t, t + change));
 			t += change + (i == steps.length - 1 ? hold * 2 : hold);
 		}
 		return changes;
@@ -141,8 +155,8 @@ class WeatherClock
 
 	static Moment at(Place place, long time)
 	{
-		WeatherType from = CLEAR;
-		for (Change change : changes(place, spell(place.region, time)))
+		WeatherType from = place.usual();
+		for (Change change : changes(place, spell(place, time)))
 		{
 			if (time < change.start)
 			{

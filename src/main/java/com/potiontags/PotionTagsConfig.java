@@ -99,7 +99,7 @@ public interface PotionTagsConfig extends Config
 	)
 	default int attackThreshold()
 	{
-		return 0;
+		return 1;
 	}
 
 	@Range(min = 0, max = 30)
@@ -112,7 +112,7 @@ public interface PotionTagsConfig extends Config
 	)
 	default int strengthThreshold()
 	{
-		return 0;
+		return 1;
 	}
 
 	@Range(min = 0, max = 30)
@@ -125,7 +125,7 @@ public interface PotionTagsConfig extends Config
 	)
 	default int defenceThreshold()
 	{
-		return 0;
+		return 1;
 	}
 
 	@Range(min = 0, max = 30)
@@ -138,7 +138,7 @@ public interface PotionTagsConfig extends Config
 	)
 	default int rangedThreshold()
 	{
-		return 0;
+		return 1;
 	}
 
 	@Range(min = 0, max = 30)
@@ -151,7 +151,7 @@ public interface PotionTagsConfig extends Config
 	)
 	default int magicThreshold()
 	{
-		return 0;
+		return 1;
 	}
 
 	@Range(min = 0, max = 99)

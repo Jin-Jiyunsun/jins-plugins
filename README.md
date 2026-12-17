@@ -2,7 +2,7 @@
 
 Outlines potions like inventory tags when the stat they boost is low.
 
-- Set a threshold for each stat: Attack, Strength, Defence, Ranged and Magic by boost left, Prayer by points missing. All start off.
+- Set a threshold for each stat: Attack, Strength, Defence, Ranged and Magic by boost left, Prayer by points missing. Combat stats start at 1, Prayer starts off.
 - Each stat has its own colour, and each potion can have its own.
 - Potions that boost several stats, apart from Super combat, are only tagged once you give them a colour.
 - Show tags always, or only in combat.

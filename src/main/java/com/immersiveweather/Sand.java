@@ -11,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
 import net.runelite.api.Perspective;
-import net.runelite.api.coords.LocalPoint;
 
 // Fine sand blowing past in a sandstorm: tiny round specks, thickest near the ground. 117 HD's fog does the rest.
 class Sand
@@ -19,7 +18,7 @@ class Sand
 	// Where it blows to, counted from east to north: south-west, the way 117 HD's desert plants lean.
 	static final float WIND_DEGREES = 225;
 	// How many tiles from the player it blows.
-	static final float RADIUS = 20;
+	static final float RADIUS = 32;
 	// How high it reaches, in local units.
 	static final float HEIGHT = 450;
 	static final float SIZE = 2;
@@ -48,6 +47,8 @@ class Sand
 	float windDegrees = WIND_DEGREES;
 	float radius = RADIUS;
 	float height = HEIGHT;
+	// Specks drawn this frame, for the debug plugin.
+	int drawn;
 	float size = SIZE;
 	float lowShare = LOW_SHARE;
 	float lowHeight = LOW_HEIGHT;
@@ -82,6 +83,8 @@ class Sand
 		private float phase;
 		// Not replaced once it has blown past.
 		private boolean last;
+		// Drawn only where the density is above this, as with drops.
+		private float keep;
 	}
 
 	// One sky's sand.
@@ -110,14 +113,24 @@ class Sand
 		}
 	}
 
+	// Readies the models in the given colour, replacing any in another.
 	void build(Color colour, Consumer<Model[]> onBuild)
 	{
+		if (batches != null && batches.isFor(colour))
+		{
+			return;
+		}
+		if (batches != null)
+		{
+			batches.clear();
+		}
 		batches = new Batches(client, colour, onBuild);
 	}
 
 	void begin(View view)
 	{
 		batches.begin(view);
+		drawn = 0;
 	}
 
 	void end()
@@ -125,7 +138,9 @@ class Sand
 		batches.end();
 	}
 
-	void clear()
+	// Takes the objects out of a scene that's being loaded; everything is put back on the next frame drawn.
+	// The ground the sand flows over is worked out again for the new scene.
+	void leaveScene()
 	{
 		flow = null;
 		if (batches != null)
@@ -134,13 +149,46 @@ class Sand
 		}
 	}
 
+	// Moves one sky's sand by the given local units, as the scene's corner moved the other way.
+	static void shift(Layer layer, int east, int north)
+	{
+		for (Grain grain : layer.grains)
+		{
+			grain.east += east;
+			grain.north += north;
+		}
+	}
+
+	// Spreads one sky's sand around the player again, at its heights, after a jump such as a teleport.
+	void scatter(View view, Layer layer)
+	{
+		ThreadLocalRandom r = ThreadLocalRandom.current();
+		float reach = radius * Perspective.LOCAL_TILE_SIZE;
+		for (Grain grain : layer.grains)
+		{
+			grain.east = view.centre.getX() + (r.nextFloat() * 2 - 1) * reach;
+			grain.north = view.centre.getY() + (r.nextFloat() * 2 - 1) * reach;
+		}
+	}
+
+	// Takes it all out of the scene and lets go of the models.
+	void discard()
+	{
+		leaveScene();
+		batches = null;
+	}
+
 	// Moves and draws one sky's sand. The target is how much there should be, and speed is in tiles per second.
 	void update(View view, Layer layer, int target, float speed)
 	{
+		if (target == 0 && layer.isEmpty())
+		{
+			return;
+		}
 		double wind = Math.toRadians(windDegrees);
 		float windEast = (float) Math.cos(wind);
 		float windNorth = (float) Math.sin(wind);
-		matchCount(view, layer, target, windEast, windNorth);
+		matchCount(view, layer, Falling.forSquare(target, radius), windEast, windNorth);
 		if (flow == null || flowPlane != view.wv.getPlane() || flowClimb != climb)
 		{
 			flowPlane = view.wv.getPlane();
@@ -184,20 +232,32 @@ class Sand
 	private static float[][] flowOver(int[][] ground, float climb)
 	{
 		int size = ground.length;
-		float[][] flow = new float[size][size];
 		// The highest ground within two tiles, so smoothing it twice by one tile can't sink it into the ground.
+		// Found along one way, then along the other.
+		int[][] along = new int[size][size];
 		for (int x = 0; x < size; x++)
 		{
 			for (int y = 0; y < size; y++)
 			{
-				flow[x][y] = ground[x][y];
+				int highest = ground[x][y];
+				for (int ny = Math.max(0, y - 2); ny <= Math.min(size - 1, y + 2); ny++)
+				{
+					highest = Math.min(highest, ground[x][ny]);
+				}
+				along[x][y] = highest;
+			}
+		}
+		float[][] flow = new float[size][size];
+		for (int x = 0; x < size; x++)
+		{
+			for (int y = 0; y < size; y++)
+			{
+				int highest = along[x][y];
 				for (int nx = Math.max(0, x - 2); nx <= Math.min(size - 1, x + 2); nx++)
 				{
-					for (int ny = Math.max(0, y - 2); ny <= Math.min(size - 1, y + 2); ny++)
-					{
-						flow[x][y] = Math.min(flow[x][y], ground[nx][ny]);
-					}
+					highest = Math.min(highest, along[nx][y]);
 				}
+				flow[x][y] = highest;
 			}
 		}
 		// Each corner is raised to what its neighbours allow, sweeping once from each end.
@@ -271,6 +331,10 @@ class Sand
 		float side = weave * (float) Math.sin(grain.phase * 0.7f);
 		float east = grain.east - windNorth * side;
 		float north = grain.north + windEast * side;
+		if (Falling.density(view, east, north, radius) <= grain.keep)
+		{
+			return;
+		}
 		int sceneX = (int) east >> Perspective.LOCAL_COORD_BITS;
 		int sceneY = (int) north >> Perspective.LOCAL_COORD_BITS;
 		if (sceneX < 0 || sceneY < 0 || sceneX >= view.wv.getSizeX() || sceneY >= view.wv.getSizeY()
@@ -279,13 +343,11 @@ class Sand
 			return;
 		}
 
-		LocalPoint lp = new LocalPoint((int) east, (int) north, view.wv);
-		int plane = view.wv.getPlane();
-		int ground = Perspective.getTileHeight(client, lp, plane);
+		int ground = view.terrain.height((int) east, (int) north);
 		// Above the wind's lowest reach, measured from the ground.
 		float up = Math.max(LEAST_HEIGHT, ground - flowAt(east, north) + grain.height + bob * (float) Math.sin(grain.phase));
 		// None inside buildings, nor over them while their upper floors are hidden.
-		int roof = Falling.roofHeight(view.wv, lp, plane, ground);
+		int roof = view.terrain.roofHeight((int) east, (int) north, ground);
 		if (roof > 0 && (view.indoors || up < roof))
 		{
 			return;
@@ -298,6 +360,7 @@ class Sand
 		// Specks near the camera shrink, so they look no bigger than the ones further off.
 		float r = size * grain.size * Math.min(1, distance / FULL_SIZE_DISTANCE);
 		batches.addBall(east, ground - up, north, r, distance < ROUND_DISTANCE ? 8 : distance < FAR_DISTANCE ? 6 : 4);
+		drawn++;
 	}
 
 	// Sand is let go at random and blows in from upwind, so it stays evenly spread.
@@ -347,6 +410,7 @@ class Sand
 		grain.size = 0.6f + r.nextFloat() * 0.8f;
 		grain.pace = 1 + (r.nextFloat() * 2 - 1) * speedVariation / 100;
 		grain.phase = r.nextFloat() * (float) (4 * Math.PI);
+		grain.keep = r.nextFloat();
 	}
 
 	// For the debug plugin.

@@ -51,11 +51,12 @@ class WeatherOverlay extends OverlayPanel
 		}
 
 		title("Drawn");
-		line("Rain drops", String.valueOf(skies.stream().mapToInt(sky -> sky.rain.count()).sum()));
+		// Drawn this frame, then how many are moving, including those faded out or off screen.
+		line("Rain drops", weather.rain.drawn + " / " + skies.stream().mapToInt(sky -> sky.rain.count()).sum());
 		line("Splashes", String.valueOf(weather.rain.landedCount()));
-		line("Snowflakes", String.valueOf(skies.stream().mapToInt(sky -> sky.snow.count()).sum()));
+		line("Snowflakes", weather.snow.drawn + " / " + skies.stream().mapToInt(sky -> sky.snow.count()).sum());
 		line("Resting flakes", String.valueOf(weather.snow.landedCount()));
-		line("Sand", String.valueOf(skies.stream().mapToInt(sky -> sky.sand.count()).sum()));
+		line("Sand", weather.sand.drawn + " / " + skies.stream().mapToInt(sky -> sky.sand.count()).sum());
 		line("Objects / faces", weather.rain.objects() + weather.snow.objects() + weather.sand.objects()
 			+ " / " + (weather.rain.faces() + weather.snow.faces() + weather.sand.faces()));
 		return super.render(graphics);

@@ -1,9 +1,11 @@
 package com.immersiveweather;
 
 import java.awt.Color;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
@@ -34,8 +36,8 @@ class HdWeather
 	private int groundFog;
 	private int sunlight = -1;
 	private int ambientLight;
-	// Kept to send again if 117 HD restarts.
-	private final List<Model[]> unlitModels = new ArrayList<>();
+	// Kept to send again if 117 HD restarts. Held weakly, so the ones the plugin has let go of are forgotten.
+	private final List<WeakReference<Model>> unlitModels = new ArrayList<>();
 
 	void start()
 	{
@@ -103,14 +105,12 @@ class HdWeather
 	// Draws the models in exactly their own colour, without 117 HD's lighting or shadows.
 	void setUnlit(Model[] models)
 	{
-		unlitModels.add(models);
+		unlitModels.removeIf(model -> model.get() == null);
+		for (Model model : models)
+		{
+			unlitModels.add(new WeakReference<>(model));
+		}
 		sendUnlit(models);
-	}
-
-	// 117 HD holds the models weakly, so it needs no telling.
-	void forgetModels()
-	{
-		unlitModels.clear();
 	}
 
 	private void sendUnlit(Model[] models)
@@ -131,7 +131,11 @@ class HdWeather
 			clientThread.invoke(() ->
 			{
 				forget();
-				unlitModels.forEach(this::sendUnlit);
+				Model[] models = unlitModels.stream().map(WeakReference::get).filter(Objects::nonNull).toArray(Model[]::new);
+				if (models.length > 0)
+				{
+					sendUnlit(models);
+				}
 			});
 		}
 		else if (message.getName().startsWith("error:") && message.getNamespace().equals(FROM_HD + "immersive-weather"))

@@ -8,6 +8,8 @@ import net.runelite.api.Client;
 class Snow extends Falling
 {
 	static final int START_HEIGHT = 2000;
+	// How many tiles from the player flakes land.
+	static final float RADIUS = 90;
 	// How far the flakes reach out from their middle, in local units.
 	private static final float[] SIZES = {5, 6.5f, 8};
 	// How far a flake falls for each radian of its tumble, and of its sway.
@@ -18,9 +20,10 @@ class Snow extends Falling
 	private static final float SHRINK_SECONDS = 0.5f;
 	// Past this many resting flakes, the next ones vanish as they land.
 	private static final int MAX_RESTING = 1000;
-	// Flakes further than this from the camera are drawn as plain stars, and further still as triangles.
-	private static final float MIDDLE_DISTANCE = 1600;
-	private static final float FAR_DISTANCE = 3000;
+	// Flakes reaching fewer screen pixels from their middle than this are drawn as simpler stand-ins, and fewer than
+	// the second as triangles.
+	static final float FULL_PIXELS = 2.5f;
+	static final float FAR_PIXELS = 1.4f;
 
 	static final int SIZE = 100;
 	static final int REST_MILLIS = 1000;
@@ -31,6 +34,8 @@ class Snow extends Falling
 	int shape = -1;
 	int restMillis = REST_MILLIS;
 	int detail = DETAIL;
+	float fullPixels = FULL_PIXELS;
+	float farPixels = FAR_PIXELS;
 	// How far flakes swing to each side, in local units.
 	float sway;
 
@@ -38,6 +43,7 @@ class Snow extends Falling
 	Snow(Client client)
 	{
 		super(client, START_HEIGHT);
+		radius = RADIUS;
 	}
 
 	@Override
@@ -48,34 +54,31 @@ class Snow extends Falling
 		drop.size = SIZES[r.nextInt(SIZES.length)];
 		drop.pace = 0.75f + r.nextFloat() * 0.5f;
 		drop.phase = r.nextFloat() * (float) (2 * Math.PI);
+		drop.phaseSin = (float) Math.sin(drop.phase);
+		drop.phaseCos = (float) Math.cos(drop.phase);
 		double turn = r.nextDouble(2 * Math.PI);
 		drop.sin = (float) Math.sin(turn);
 		drop.cos = (float) Math.cos(turn);
 	}
 
 	@Override
-	void move(Drop drop)
+	void draw(Drop drop, float pixels, Batches batches)
 	{
-		super.move(drop);
-		// Measured from where the sway is at the ground, so the flake still lands on its spot.
+		// The sway is only worked out for flakes being drawn. It's measured from where the sway is at the ground, so
+		// the flake still lands on its spot.
 		double at = drop.height / SWAY_FALL + drop.phase;
-		drop.east += sway * (Math.sin(at) - Math.sin(drop.phase));
-		drop.north += sway * (Math.cos(at) - Math.cos(drop.phase));
-	}
-
-	@Override
-	void draw(Drop drop, float distance, Batches batches)
-	{
+		float east = drop.east + sway * ((float) Math.sin(at) - drop.phaseSin);
+		float north = drop.north + sway * ((float) Math.cos(at) - drop.phaseCos);
 		// Measured from the ground, so the flake lands lying flat.
 		double tumble = drop.height / TUMBLE_FALL;
 		draw(drop.shape, drop.size, (float) Math.sin(tumble), (float) Math.cos(tumble), drop.sin, drop.cos,
-			drop.east, drop.down, drop.north, distance, batches);
+			east, drop.down, north, pixels, batches);
 	}
 
 	@Override
 	Landed land(Drop drop)
 	{
-		if (landedCount() >= MAX_RESTING)
+		if (landedCount() >= forArea(MAX_RESTING, radius))
 		{
 			return null;
 		}
@@ -95,20 +98,21 @@ class Snow extends Falling
 	}
 
 	@Override
-	void draw(Landed l, float distance, Batches batches)
+	void draw(Landed l, float pixels, Batches batches)
 	{
 		float left = Math.min(1, (lifetime(l) - l.age) / SHRINK_SECONDS);
-		draw(l.shape, l.size * left, 0, 1, l.sin, l.cos, l.east, l.down, l.north, distance, batches);
+		draw(l.shape, l.size * left, 0, 1, l.sin, l.cos, l.east, l.down, l.north, pixels, batches);
 	}
 
 	// A flake standing on the given place, tipped up from lying flat and then turned around the upright axis,
 	// each by the angle with the given sine and cosine.
 	private void draw(int shape, float reach, float tipSin, float tipCos, float sin, float cos,
-		float east, float down, float north, float distance, Batches batches)
+		float east, float down, float north, float pixels, Batches batches)
 	{
 		float r = reach * size / 100;
-		int shown = distance * 100 < MIDDLE_DISTANCE * detail ? shape
-			: distance * 100 < FAR_DISTANCE * detail ? SnowShapes.MIDDLE : SnowShapes.FAR;
+		// How far it reaches on screen, in pixels.
+		float seen = r * pixels * detail;
+		int shown = seen >= fullPixels * 100 ? shape : seen >= farPixels * 100 ? SnowShapes.MIDDLE[shape] : SnowShapes.FAR;
 		batches.addFlat(SnowShapes.SHAPES[shown], east, down - LIE_HEIGHT - r * Math.abs(tipSin), north,
 			r * cos, 0, -r * sin,
 			r * tipCos * sin, r * tipSin, r * tipCos * cos);

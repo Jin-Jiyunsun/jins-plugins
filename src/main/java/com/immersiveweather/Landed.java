@@ -1,14 +1,12 @@
 package com.immersiveweather;
 
-import lombok.RequiredArgsConstructor;
-
 // What a drop leaves where it lands: a splash, a ripple or a resting flake.
-@RequiredArgsConstructor
 class Landed
 {
-	final float east;
+	// In scene coordinates, which move when the scene does.
+	float east;
 	final float down;
-	final float north;
+	float north;
 	final int shape;
 	final float size;
 	// The sine and cosine of which way it's turned.
@@ -16,4 +14,15 @@ class Landed
 	final float cos;
 	// In seconds.
 	float age;
+
+	Landed(float east, float down, float north, int shape, float size, float sin, float cos)
+	{
+		this.east = east;
+		this.down = down;
+		this.north = north;
+		this.shape = shape;
+		this.size = size;
+		this.sin = sin;
+		this.cos = cos;
+	}
 }

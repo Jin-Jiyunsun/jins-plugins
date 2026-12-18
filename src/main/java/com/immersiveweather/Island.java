@@ -1,6 +1,7 @@
 package com.immersiveweather;
 
 import static com.immersiveweather.WeatherType.*;
+import java.util.Arrays;
 
 // Islands with weather of their own instead of their region's: one type that's always there, and spells of stronger ones.
 enum Island
@@ -39,10 +40,10 @@ enum Island
 		this(usual, WeatherClock.SOMETIMES, new WeatherType[][]{{}}, area);
 	}
 
-	// The island a place in world coordinates is on, or null.
-	static Island at(int x, int y)
+	// The island a place in world coordinates is on, or null, from the given ones.
+	static Island at(int x, int y, Island[] islands)
 	{
-		for (Island island : values())
+		for (Island island : islands)
 		{
 			for (int[] area : island.areas)
 			{
@@ -53,5 +54,14 @@ enum Island
 			}
 		}
 		return null;
+	}
+
+	// The islands with any part in an area, given by its west, south, east and north edges in world coordinates.
+	static Island[] within(int west, int south, int east, int north)
+	{
+		return Arrays.stream(values())
+			.filter(island -> Arrays.stream(island.areas).anyMatch(area ->
+				area[0] <= east && area[2] >= west && area[1] <= north && area[3] >= south))
+			.toArray(Island[]::new);
 	}
 }

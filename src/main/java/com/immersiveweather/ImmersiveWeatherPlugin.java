@@ -2,6 +2,7 @@ package com.immersiveweather;
 
 import com.google.inject.Provides;
 import java.awt.Color;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,6 +41,8 @@ public class ImmersiveWeatherPlugin extends Plugin
 {
 	// Drops are hidden while they're closer than this to the camera, so none fill the screen.
 	static final int NEAR_CAMERA = 200;
+	// How far past the edges of the screen weather is still drawn, in local units.
+	static final float VIEW_MARGIN = 150;
 	// Surface world map rows end below this y; higher rows are caves and dungeons.
 	private static final int SURFACE_MAX_Y = 4160;
 	// How long the weather takes to change when the player picks another type or crosses into another region.
@@ -47,8 +50,8 @@ public class ImmersiveWeatherPlugin extends Plugin
 	private static final float QUICK_FADE_SECONDS = 1;
 	// How long Wintertodt's blizzard takes to build up or die down, in milliseconds.
 	private static final long WINTERTODT_CHANGE = 15_000;
-	// How many tiles from the player other skies are looked for, which is as far as drops land.
-	private static final int REACH = 20;
+	// Moving further than this many tiles in one frame is a jump, such as a teleport, not walking or sailing.
+	private static final int JUMP_TILES = 10;
 
 	@Inject
 	private Client client;
@@ -75,6 +78,7 @@ public class ImmersiveWeatherPlugin extends Plugin
 
 	// Only the debug plugin changes it.
 	int nearCamera = NEAR_CAMERA;
+	float viewMargin = VIEW_MARGIN;
 	// What each type looks like; only the debug plugin changes it.
 	Function<WeatherType, WeatherSettings> looks = type -> type.settings;
 	private boolean built;
@@ -85,6 +89,16 @@ public class ImmersiveWeatherPlugin extends Plugin
 	private final List<Sky> skies = new ArrayList<>();
 	private Sky home;
 	private Climate climate;
+	// Every surface tile's region, cold and water, read when the plugin starts; null if it couldn't be.
+	private volatile ClimateMap climateMap;
+	// Until the next scene load.
+	private Terrain terrain;
+	// The scene's corner when the weather was last moved, in world coordinates.
+	private int sceneBaseX;
+	private int sceneBaseY;
+	// The player's last tile in the world, to notice jumps.
+	private int lastTileX = Integer.MIN_VALUE;
+	private int lastTileY;
 	private Color fog;
 	// Whether a Wintertodt round is on, and when that last changed on the weather clock.
 	private boolean wintertodtUp;
@@ -98,6 +112,14 @@ public class ImmersiveWeatherPlugin extends Plugin
 	{
 		lastFrame = System.nanoTime();
 		region = null;
+		try
+		{
+			climateMap = ClimateMap.load();
+		}
+		catch (IOException e)
+		{
+			log.warn("Could not read the climate map, so it will only rain", e);
+		}
 		hdWeather.start();
 	}
 
@@ -106,7 +128,12 @@ public class ImmersiveWeatherPlugin extends Plugin
 	{
 		clientThread.invoke(() ->
 		{
-			reset();
+			stopWeather();
+			rain.discard();
+			snow.discard();
+			sand.discard();
+			built = false;
+			terrain = null;
 			skies.clear();
 			home = null;
 		});
@@ -160,10 +187,7 @@ public class ImmersiveWeatherPlugin extends Plugin
 		WorldView wv = client.getTopLevelWorldView();
 		LocalPoint lp = playerPoint();
 		WorldPoint wp = WorldPoint.fromLocal(wv, lp.getX(), lp.getY(), wv.getPlane());
-		if (climate == null || !climate.isFor(wv))
-		{
-			climate = new Climate(wv);
-		}
+		Climate climate = climate(wv);
 		int sceneX = wp.getX() - wv.getBaseX();
 		int sceneY = wp.getY() - wv.getBaseY();
 		place = climate.at(sceneX, sceneY);
@@ -184,11 +208,16 @@ public class ImmersiveWeatherPlugin extends Plugin
 
 		Set<Place> near = new LinkedHashSet<>();
 		near.add(natural ? place : null);
-		for (int dx = -REACH; natural && dx <= REACH; dx += 2)
+		// Other skies are looked for as far out as anything is drawn.
+		int reach = Math.round(Math.max(rain.radius, Math.max(snow.radius, sand.radius)));
+		for (int dx = -reach; natural && dx <= reach; dx += 2)
 		{
-			for (int dy = -REACH; dy <= REACH; dy += 2)
+			for (int dy = -reach; dy <= reach; dy += 2)
 			{
-				near.add(climate.at(sceneX + dx, sceneY + dy));
+				if (dx * dx + dy * dy <= reach * reach)
+				{
+					near.add(climate.at(sceneX + dx, sceneY + dy));
+				}
 			}
 		}
 
@@ -277,10 +306,14 @@ public class ImmersiveWeatherPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
-		// A scene load (loading lines, renderer switches) stops drawing our models; rebuild on the next tick.
+		// A scene load (loading lines, renderer switches) stops drawing our objects. The weather itself carries on,
+		// and goes back into the new scene on the first frame drawn.
 		if (event.getGameState() == GameState.LOADING)
 		{
-			reset();
+			rain.leaveScene();
+			snow.leaveScene();
+			sand.leaveScene();
+			terrain = null;
 		}
 	}
 
@@ -296,8 +329,10 @@ public class ImmersiveWeatherPlugin extends Plugin
 			// Changes of type are picked up on the next tick.
 			if (event.getKey().equals("rainColour") || event.getKey().equals("snowColour") || event.getKey().equals("sandTint"))
 			{
-				// Rebuilt in the new colour on the next tick.
-				reset();
+				if (built)
+				{
+					buildModels();
+				}
 			}
 			else
 			{
@@ -321,19 +356,30 @@ public class ImmersiveWeatherPlugin extends Plugin
 		long now = System.nanoTime();
 		float dt = Math.min((now - lastFrame) / 1e9f, 0.1f);
 		lastFrame = now;
-		if (!active)
+		// Nothing moves while a scene loads, as the game stands still too.
+		if (!active || client.getGameState() == GameState.LOADING)
 		{
+			return;
+		}
+		// The software renderer can't keep up with this many faces, so nothing is drawn without a GPU renderer.
+		if (!client.isGpu())
+		{
+			rain.leaveScene();
+			snow.leaveScene();
+			sand.leaveScene();
 			return;
 		}
 
 		WorldView wv = client.getTopLevelWorldView();
 		LocalPoint centre = playerPoint();
-		if (centre == null || climate == null)
+		if (centre == null)
 		{
 			return;
 		}
+		followScene(wv);
 
-		View view = new View(client, wv, climate, centre, indoors, nearCamera, dt);
+		View view = new View(client, wv, climate(wv), terrain(), centre, indoors, nearCamera, viewMargin, dt);
+		followJump(wv, centre, view);
 		rain.begin(view);
 		snow.begin(view);
 		sand.begin(view);
@@ -349,6 +395,61 @@ public class ImmersiveWeatherPlugin extends Plugin
 		rain.end();
 		snow.end();
 		sand.end();
+	}
+
+	// After a jump such as a teleport, the weather is spread around the player's new spot at once.
+	private void followJump(WorldView wv, LocalPoint centre, View view)
+	{
+		int tileX = wv.getBaseX() + centre.getSceneX();
+		int tileY = wv.getBaseY() + centre.getSceneY();
+		boolean jumped = lastTileX != Integer.MIN_VALUE
+			&& Math.max(Math.abs(tileX - lastTileX), Math.abs(tileY - lastTileY)) > JUMP_TILES;
+		lastTileX = tileX;
+		lastTileY = tileY;
+		if (!jumped)
+		{
+			return;
+		}
+		for (Sky sky : skies)
+		{
+			rain.scatter(view, sky.rain);
+			snow.scatter(view, sky.snow);
+			sand.scatter(view, sky.sand);
+		}
+		rain.forgetLanded();
+		snow.forgetLanded();
+	}
+
+	// Local coordinates count from the scene's corner, which a scene load can move. Everything is moved back by as
+	// much, so it stays where it was in the world.
+	private void followScene(WorldView wv)
+	{
+		int east = (sceneBaseX - wv.getBaseX()) * Perspective.LOCAL_TILE_SIZE;
+		int north = (sceneBaseY - wv.getBaseY()) * Perspective.LOCAL_TILE_SIZE;
+		sceneBaseX = wv.getBaseX();
+		sceneBaseY = wv.getBaseY();
+		if (east == 0 && north == 0)
+		{
+			return;
+		}
+		for (Sky sky : skies)
+		{
+			Falling.shift(sky.rain, east, north);
+			Falling.shift(sky.snow, east, north);
+			Sand.shift(sky.sand, east, north);
+		}
+		rain.shift(east, north);
+		snow.shift(east, north);
+	}
+
+	// Which region each tile of the loaded scene is in, read from the map for each new scene.
+	private Climate climate(WorldView wv)
+	{
+		if (climate == null || !climate.isFor(wv))
+		{
+			climate = new Climate(climateMap, wv.getBaseX(), wv.getBaseY());
+		}
+		return climate;
 	}
 
 	// For the debug plugin.
@@ -369,9 +470,19 @@ public class ImmersiveWeatherPlugin extends Plugin
 
 	private boolean isIndoors()
 	{
-		WorldView wv = client.getTopLevelWorldView();
 		LocalPoint lp = playerPoint();
-		return lp != null && Falling.roofHeight(wv, lp, wv.getPlane(), Perspective.getTileHeight(client, lp, wv.getPlane())) > 0;
+		return lp != null && terrain().isRoofed(lp.getX(), lp.getY());
+	}
+
+	// The ground and roofs on the player's floor.
+	private Terrain terrain()
+	{
+		WorldView wv = client.getTopLevelWorldView();
+		if (terrain == null || terrain.plane != wv.getPlane())
+		{
+			terrain = new Terrain(wv);
+		}
+		return terrain;
 	}
 
 	private boolean isOutdoors()
@@ -413,12 +524,18 @@ public class ImmersiveWeatherPlugin extends Plugin
 				log.debug("The weather's base model did not load");
 				return;
 			}
-			rain.build(config.rainColour(), hdWeather::setUnlit);
-			snow.build(config.snowColour(), hdWeather::setUnlit);
-			sand.build(config.sandTint(), hdWeather::setUnlit);
+			buildModels();
 			built = true;
 		}
 		active = true;
+	}
+
+	// Readies the models in the chosen colours; only ones whose colour changed are made again.
+	private void buildModels()
+	{
+		rain.build(config.rainColour(), hdWeather::setUnlit);
+		snow.build(config.snowColour(), hdWeather::setUnlit);
+		sand.build(config.sandTint(), hdWeather::setUnlit);
 	}
 
 	private void stopWeather()
@@ -431,16 +548,8 @@ public class ImmersiveWeatherPlugin extends Plugin
 		}
 		rain.clear();
 		snow.clear();
-		sand.clear();
+		sand.leaveScene();
 		active = false;
-	}
-
-	// Stops the weather and lets go of the models. While the plugin runs, both come back on the next tick.
-	private void reset()
-	{
-		stopWeather();
-		built = false;
-		hdWeather.forgetModels();
 	}
 
 	@Provides

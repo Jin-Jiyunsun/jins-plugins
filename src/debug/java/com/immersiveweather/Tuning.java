@@ -90,6 +90,8 @@ class Tuning
 		Rain rain = weather.rain;
 		rain.length = number("rain.length", Rain.LENGTH);
 		rain.width = number("rain.width", Rain.WIDTH);
+		rain.widestPixels = number("rain.widestPixels", Rain.WIDEST_PIXELS);
+		rain.faces = Math.round(number("rain.faces", Rain.FACES));
 		rain.lengthVariation = number("rain.lengthVariation", Rain.LENGTH_VARIATION);
 		rain.speedVariation = number("rain.speedVariation", Rain.SPEED_VARIATION);
 		rain.splashSize = number("rain.splashSize", 100);
@@ -97,11 +99,14 @@ class Tuning
 		rain.rippleSize = number("rain.rippleSize", Rain.RIPPLE_SIZE);
 		rain.rippleMillis = number("rain.rippleMillis", Rain.RIPPLE_MILLIS);
 		rain.rippleWidth = number("rain.rippleWidth", Rain.RIPPLE_WIDTH);
+		rain.ripplePixels = number("rain.ripplePixels", Rain.RIPPLE_PIXELS);
+		weather.snow.fullPixels = number("snow.fullPixels", Snow.FULL_PIXELS);
+		weather.snow.farPixels = number("snow.farPixels", Snow.FAR_PIXELS);
 		rain.dropletWidth = number("rain.dropletWidth", Rain.DROPLET_WIDTH);
 		rain.startHeight = (int) number("rain.startHeight", Rain.START_HEIGHT);
 		rain.radius = number("rain.radius", Falling.RADIUS);
 		weather.snow.startHeight = (int) number("snow.startHeight", Snow.START_HEIGHT);
-		weather.snow.radius = number("snow.radius", Falling.RADIUS);
+		weather.snow.radius = number("snow.radius", Snow.RADIUS);
 		Sand sand = weather.sand;
 		sand.windDegrees = number("sand.windDegrees", Sand.WIND_DEGREES);
 		sand.radius = number("sand.radius", Sand.RADIUS);
@@ -114,6 +119,10 @@ class Tuning
 		sand.speedVariation = number("sand.speedVariation", Sand.SPEED_VARIATION);
 		sand.climb = number("sand.climb", Sand.CLIMB);
 		Falling.windDegrees = number("wind.degrees", Falling.WIND_DEGREES);
+		Falling.fadeStart = number("fade.start", Falling.FADE_START);
+		Falling.fadePower = number("fade.power", Falling.FADE_POWER);
+		Falling.landedTiles = number("landed.tiles", Falling.LANDED_TILES);
+		weather.viewMargin = number("view.margin", ImmersiveWeatherPlugin.VIEW_MARGIN);
 		for (WeatherType type : WeatherType.values())
 		{
 			if (type.settings != null)

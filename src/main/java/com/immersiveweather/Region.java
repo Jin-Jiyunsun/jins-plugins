@@ -1,5 +1,8 @@
 package com.immersiveweather;
 
+import java.util.ArrayList;
+import java.util.List;
+
 // The parts of the surface which have their own weather. Each is marked by places in world coordinates, and anywhere
 // on the map belongs to the nearest of them, at sea too.
 enum Region
@@ -134,6 +137,7 @@ enum Region
 
 	// How many tiles nearer another region has to be before it takes over from the last one.
 	private static final int BORDER = 8;
+	private static final Region[] ALL = values();
 
 	private final int[][] marks;
 
@@ -145,9 +149,15 @@ enum Region
 	// The region a place in world coordinates is in.
 	static Region at(int x, int y)
 	{
+		return at(x, y, ALL);
+	}
+
+	// The same, from the regions that could be nearest, in their usual order.
+	static Region at(int x, int y, Region[] regions)
+	{
 		Region nearest = null;
 		long distance = Long.MAX_VALUE;
-		for (Region region : values())
+		for (Region region : regions)
 		{
 			long d = region.distance(x, y);
 			if (d < distance)
@@ -157,6 +167,86 @@ enum Region
 			}
 		}
 		return nearest;
+	}
+
+	// The marks that could be the nearest anywhere in an area, given by its west, south, east and north edges in
+	// world coordinates, for looking up many places there. Every place there is at most some distance from one mark;
+	// a mark further than that from the whole area can't be nearest, nor tie with the nearest.
+	static Nearby nearby(int west, int south, int east, int north)
+	{
+		long reach = Long.MAX_VALUE;
+		for (Region region : ALL)
+		{
+			for (int[] mark : region.marks)
+			{
+				long dx = Math.max(Math.abs(mark[0] - west), Math.abs(mark[0] - east));
+				long dy = Math.max(Math.abs(mark[1] - south), Math.abs(mark[1] - north));
+				reach = Math.min(reach, dx * dx + dy * dy);
+			}
+		}
+		List<Region> owners = new ArrayList<>();
+		List<int[]> near = new ArrayList<>();
+		for (Region region : ALL)
+		{
+			for (int[] mark : region.marks)
+			{
+				long dx = Math.max(0, Math.max(west - mark[0], mark[0] - east));
+				long dy = Math.max(0, Math.max(south - mark[1], mark[1] - north));
+				if (dx * dx + dy * dy <= reach)
+				{
+					owners.add(region);
+					near.add(mark);
+				}
+			}
+		}
+		return new Nearby(owners.toArray(new Region[0]), near.toArray(new int[0][]));
+	}
+
+	// The marks near an area and whose they are, in the regions' usual order, so the first nearest wins as with at.
+	static final class Nearby
+	{
+		private final Region[] owners;
+		private final int[] xs;
+		private final int[] ys;
+		// The region when all the marks are its own.
+		private final Region only;
+
+		private Nearby(Region[] owners, int[][] marks)
+		{
+			this.owners = owners;
+			xs = new int[marks.length];
+			ys = new int[marks.length];
+			Region only = owners[0];
+			for (int i = 0; i < marks.length; i++)
+			{
+				xs[i] = marks[i][0];
+				ys[i] = marks[i][1];
+				only = owners[i] == only ? only : null;
+			}
+			this.only = only;
+		}
+
+		Region at(int x, int y)
+		{
+			if (only != null)
+			{
+				return only;
+			}
+			Region nearest = null;
+			long distance = Long.MAX_VALUE;
+			for (int i = 0; i < xs.length; i++)
+			{
+				long dx = x - xs[i];
+				long dy = y - ys[i];
+				long d = dx * dx + dy * dy;
+				if (d < distance)
+				{
+					distance = d;
+					nearest = owners[i];
+				}
+			}
+			return nearest;
+		}
 	}
 
 	// The same for the player, with some slack at borders so it doesn't keep changing for someone walking along one.

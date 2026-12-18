@@ -187,7 +187,8 @@ class WeatherClock
 
 	long now()
 	{
-		return base + (long) ((System.currentTimeMillis() - realBase) * speed);
+		// In doubles: until the clock is first moved this counts from 1970, and a float only changes every 2 minutes there.
+		return base + (long) ((System.currentTimeMillis() - realBase) * (double) speed);
 	}
 
 	float speed()

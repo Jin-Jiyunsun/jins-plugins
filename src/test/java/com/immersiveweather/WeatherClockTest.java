@@ -43,6 +43,13 @@ public class WeatherClockTest
 	}
 
 	@Test
+	public void theClockKeepsRealTime()
+	{
+		long now = new WeatherClock().now();
+		assertEquals(System.currentTimeMillis(), now, 1000);
+	}
+
+	@Test
 	public void theSpellIsTheSameWheneverItsAskedFor()
 	{
 		WeatherClock.Spell next = WeatherClock.spell(Place.of(Region.MISTHALIN, false), START);
@@ -178,12 +185,12 @@ public class WeatherClockTest
 		assertEquals("Blizzard 100% ", shares(Island.FREMENNIK_ISLES_NORTH));
 		assertEquals("Light snow 100% ", shares(Island.WINTERTODT));
 		assertTrue(shares(Island.LUNAR_ISLE).matches("Light snow 8\\d% Snow \\d+% Blizzard \\d% "));
-		assertSame(Island.GRIMSTONE, Island.at(2913, 4070));
-		assertSame(Island.THE_GRAVEYARD, Island.at(2786, 3996));
-		assertSame(Island.ICEBERG, Island.at(2652, 4032));
-		assertSame(Island.LUNAR_ISLE, Island.at(2212, 3810));
-		assertSame(Island.WINTERTODT, Island.at(1630, 3945));
-		assertSame(Island.WINTERTODT, Island.at(1630, 4007));
+		assertSame(Island.GRIMSTONE, Island.at(2913, 4070, Island.values()));
+		assertSame(Island.THE_GRAVEYARD, Island.at(2786, 3996, Island.values()));
+		assertSame(Island.ICEBERG, Island.at(2652, 4032, Island.values()));
+		assertSame(Island.LUNAR_ISLE, Island.at(2212, 3810, Island.values()));
+		assertSame(Island.WINTERTODT, Island.at(1630, 3945, Island.values()));
+		assertSame(Island.WINTERTODT, Island.at(1630, 4007, Island.values()));
 	}
 
 	// How much of a year each type is the one settled on or changed to.

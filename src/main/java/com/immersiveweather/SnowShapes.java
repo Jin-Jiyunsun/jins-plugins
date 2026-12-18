@@ -18,16 +18,21 @@ class SnowShapes
 		{{-1, 1, 0.1f, 3}, {0.6f, 0, -0.3f, 0.52f, -0.3f, -0.52f, 2}},
 		// Feathered: a pair of branches angled outwards on each arm.
 		{{-1, 1, 0.08f, 3}, {0.3f, 0, 0.5f, 0, 0.78f, 0.32f, 6}, {0.3f, 0, 0.78f, -0.32f, 0.5f, 0, 6}},
-		// For flakes some way off: a six-pointed star made of two triangles.
-		{{1, 0, -0.5f, 0.87f, -0.5f, -0.87f, 2}},
+		// Simpler stand-ins for flakes some way off, with the same outline. Branched: plain arms a little wider.
+		{{-1, 1, 0.13f, 3}},
+		// Tipped: each arm one narrow wedge, widest at the end.
+		{{0, 0, 1, -0.15f, 1, 0.15f, 6}},
+		// Feathered: each pair of branches filled in as one triangle.
+		{{-1, 1, 0.08f, 3}, {0.3f, 0, 0.8f, 0.32f, 0.8f, -0.32f, 6}},
 		// For flakes far off, only a few pixels wide: a single triangle.
 		{{0.9f, 0, -0.45f, 0.78f, -0.45f, -0.78f, 1}},
 	};
-	static final int FAR = PARTS.length - 1;
-	static final int MIDDLE = PARTS.length - 2;
 	// The most common shape, and the percent of flakes it makes up; the others share the rest evenly.
-	private static final int FEATHERED = MIDDLE - 1;
+	private static final int FEATHERED = 3;
 	private static final int FEATHERED_SHARE = 40;
+	// The stand-in for each shape some way off; centred is simple enough to stay as it is.
+	static final int[] MIDDLE = {4, 5, 2, 6};
+	static final int FAR = PARTS.length - 1;
 
 	// Every shape as its triangles' corners, two numbers each.
 	static final float[][] SHAPES = new float[PARTS.length][];

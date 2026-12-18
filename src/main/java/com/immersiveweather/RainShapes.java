@@ -25,13 +25,14 @@ class RainShapes
 	{
 		float inner = reach - width;
 		int sides = ring.length / 12;
-		float cos = 1;
-		float sin = 0;
+		float[] circle = Batches.circle(sides);
 		for (int i = 0; i < sides; i++)
 		{
-			double angle = 2 * Math.PI * (i + 1) / sides;
-			float nextCos = (float) Math.cos(angle);
-			float nextSin = (float) Math.sin(angle);
+			int next = (i + 1) % sides * 2;
+			float cos = circle[i * 2];
+			float sin = circle[i * 2 + 1];
+			float nextCos = circle[next];
+			float nextSin = circle[next + 1];
 			int at = i * 12;
 			corner(ring, at, cos, sin, reach);
 			corner(ring, at + 2, nextCos, nextSin, reach);
@@ -39,8 +40,6 @@ class RainShapes
 			corner(ring, at + 6, cos, sin, reach);
 			corner(ring, at + 8, nextCos, nextSin, inner);
 			corner(ring, at + 10, cos, sin, inner);
-			cos = nextCos;
-			sin = nextSin;
 		}
 	}
 

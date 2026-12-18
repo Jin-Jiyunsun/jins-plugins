@@ -13,8 +13,6 @@ class Drop
 	// Where the drop lands; it starts upwind of here.
 	int landEast;
 	int landNorth;
-	// Degrees from vertical.
-	float angle;
 	// Sideways travel for each unit fallen.
 	float driftEast;
 	float driftNorth;
@@ -26,12 +24,19 @@ class Drop
 	boolean absent;
 	// Not replaced once it lands.
 	boolean last;
+	// How dense the weather was where it was placed, from 0 to 1. Drops are placed as often as it's dense there; as the
+	// player moves away it's drawn only while the density there now is above keep times that, so it thins out.
+	float placed = 1;
+	float keep;
 	// Its size, and how fast it falls next to the others.
 	float size = 1;
 	float pace = 1;
-	// For snow: the flake's shape, where in its sway it is, and the sine and cosine of which way it's turned.
+	// For snow: the flake's shape, where in its sway it is and that one's sine and cosine, and the sine and cosine of
+	// which way it's turned.
 	int shape;
 	float phase;
+	float phaseSin;
+	float phaseCos;
 	float sin;
 	float cos;
 }

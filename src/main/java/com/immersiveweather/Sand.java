@@ -63,6 +63,9 @@ class Sand
 	private float[][] flow;
 	private int flowPlane;
 	private float flowClimb;
+	// How much of its speed sand keeps at each tile corner, going up or down the flow with the wind it was worked out for.
+	private float[][] slowing;
+	private float slowingWind;
 
 	@Inject
 	Sand(Client client)
@@ -194,6 +197,12 @@ class Sand
 			flowPlane = view.wv.getPlane();
 			flowClimb = climb;
 			flow = flowOver(view.wv.getTileHeights()[flowPlane], climb * Perspective.LOCAL_TILE_SIZE);
+			slowing = null;
+		}
+		if (slowing == null || slowingWind != windDegrees)
+		{
+			slowingWind = windDegrees;
+			slowing = slowingOver(flow, windEast, windNorth);
 		}
 
 		float reach = radius * Perspective.LOCAL_TILE_SIZE;
@@ -201,10 +210,8 @@ class Sand
 		while (it.hasNext())
 		{
 			Grain grain = it.next();
-			float travel = speed * grain.pace * Perspective.LOCAL_TILE_SIZE * view.dt;
 			// Going up or down takes up some of its speed, so it doesn't race over slopes.
-			float rise = (flowAt(grain.east + windEast * travel, grain.north + windNorth * travel) - flowAt(grain.east, grain.north)) / Math.max(1, travel);
-			travel /= (float) Math.sqrt(1 + rise * rise);
+			float travel = speed * grain.pace * Perspective.LOCAL_TILE_SIZE * view.dt * sample(slowing, grain.east, grain.north);
 			grain.east += windEast * travel;
 			grain.north += windNorth * travel;
 			grain.phase += travel / SWIRL_TRAVEL;
@@ -308,16 +315,45 @@ class Sand
 		return smooth;
 	}
 
+	// The share of its speed sand keeps at each corner: the flow's slope along the wind, from the corners either side,
+	// turns travel along the ground into travel across the map.
+	private static float[][] slowingOver(float[][] flow, float windEast, float windNorth)
+	{
+		int size = flow.length;
+		float[][] slowing = new float[size][size];
+		for (int x = 0; x < size; x++)
+		{
+			int west = Math.max(0, x - 1);
+			int east = Math.min(size - 1, x + 1);
+			for (int y = 0; y < size; y++)
+			{
+				int south = Math.max(0, y - 1);
+				int north = Math.min(size - 1, y + 1);
+				float slopeEast = (flow[east][y] - flow[west][y]) / Math.max(1, east - west);
+				float slopeNorth = (flow[x][north] - flow[x][south]) / Math.max(1, north - south);
+				float rise = (slopeEast * windEast + slopeNorth * windNorth) / Perspective.LOCAL_TILE_SIZE;
+				slowing[x][y] = 1 / (float) Math.sqrt(1 + rise * rise);
+			}
+		}
+		return slowing;
+	}
+
 	private float flowAt(float east, float north)
 	{
-		float x = Math.max(0, Math.min(flow.length - 1.001f, east / Perspective.LOCAL_TILE_SIZE));
-		float y = Math.max(0, Math.min(flow.length - 1.001f, north / Perspective.LOCAL_TILE_SIZE));
+		return sample(flow, east, north);
+	}
+
+	// A value between the tile corners around a spot.
+	private static float sample(float[][] corners, float east, float north)
+	{
+		float x = Math.max(0, Math.min(corners.length - 1.001f, east / Perspective.LOCAL_TILE_SIZE));
+		float y = Math.max(0, Math.min(corners.length - 1.001f, north / Perspective.LOCAL_TILE_SIZE));
 		int tileX = (int) x;
 		int tileY = (int) y;
 		float dx = x - tileX;
 		float dy = y - tileY;
-		return (flow[tileX][tileY] * (1 - dx) + flow[tileX + 1][tileY] * dx) * (1 - dy)
-			+ (flow[tileX][tileY + 1] * (1 - dx) + flow[tileX + 1][tileY + 1] * dx) * dy;
+		return (corners[tileX][tileY] * (1 - dx) + corners[tileX + 1][tileY] * dx) * (1 - dy)
+			+ (corners[tileX][tileY + 1] * (1 - dx) + corners[tileX + 1][tileY + 1] * dx) * dy;
 	}
 
 	private static float wrap(float from, float reach)

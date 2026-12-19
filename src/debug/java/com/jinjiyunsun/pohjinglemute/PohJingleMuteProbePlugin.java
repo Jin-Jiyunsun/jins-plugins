@@ -13,6 +13,7 @@ import net.runelite.api.MidiRequest;
 import net.runelite.api.events.ClientTick;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.gameval.VarPlayerID;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -50,6 +51,7 @@ public class PohJingleMuteProbePlugin extends Plugin
 	private final Map<String, Long> firstSeenNanos = new HashMap<>();
 	private int lastClientVolume = -1;
 	private int lastOptionMusic = -1;
+	private int lastCutscene = -1;
 
 	private boolean jingleWasActive;
 	private boolean muting;
@@ -71,6 +73,7 @@ public class PohJingleMuteProbePlugin extends Plugin
 		firstSeenNanos.clear();
 		lastClientVolume = -1;
 		lastOptionMusic = -1;
+		lastCutscene = -1;
 		jingleWasActive = false;
 		muting = false;
 	}
@@ -249,6 +252,13 @@ public class PohJingleMuteProbePlugin extends Plugin
 	{
 		int clientVolume = client.getMusicVolume();
 		int optionMusic = client.getVarpValue(VarPlayerID.OPTION_MUSIC);
+		int cutscene = client.getVarbitValue(VarbitID.CUTSCENE_STATUS);
+		if (cutscene != lastCutscene)
+		{
+			report("cutscene status " + cutscene);
+			lastCutscene = cutscene;
+		}
+
 		if (clientVolume != lastClientVolume || optionMusic != lastOptionMusic)
 		{
 			report("volume: client " + clientVolume + ", slider " + optionMusic);

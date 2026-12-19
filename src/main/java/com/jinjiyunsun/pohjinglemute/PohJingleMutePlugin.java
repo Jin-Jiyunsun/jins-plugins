@@ -17,6 +17,7 @@ import net.runelite.api.MidiRequest;
 import net.runelite.api.events.ClientTick;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.gameval.DBTableID;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
@@ -162,7 +163,7 @@ public class PohJingleMutePlugin extends Plugin
 			for (MidiRequest request : active)
 			{
 				int id = request.getArchiveId();
-				if (request.isJingle() ? mutedJingles.contains(id) : mutedTracks.contains(id))
+				if (request.isJingle() ? mutedJingles.contains(id) && !inCutscene() : mutedTracks.contains(id))
 				{
 					if (targets == null)
 					{
@@ -173,6 +174,12 @@ public class PohJingleMutePlugin extends Plugin
 			}
 		}
 		return targets == null ? Collections.emptySet() : targets;
+	}
+
+	// Cutscenes reuse house jingles (Basic Wood in Daddy's Home), so jingles play as normal during one
+	private boolean inCutscene()
+	{
+		return client.getVarbitValue(VarbitID.CUTSCENE_STATUS) == 1;
 	}
 
 	private static String key(MidiRequest request)

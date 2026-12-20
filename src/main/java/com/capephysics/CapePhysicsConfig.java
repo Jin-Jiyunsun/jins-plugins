@@ -50,7 +50,8 @@ public interface CapePhysicsConfig extends Config
 		name = "Blend animation frames",
 		description = "Moves the cape smoothly between your<br>"
 			+ "animation's frames instead of jumping<br>"
-			+ "from one to the next.",
+			+ "from one to the next. Not needed (off)<br>"
+			+ "while Animation Smoothing is on.",
 		position = 2
 	)
 	default boolean blendFrames()
@@ -288,7 +289,8 @@ public interface CapePhysicsConfig extends Config
 		name = "Cloth frame time",
 		description = "How often the drawn cloth changes shape, to<br>"
 			+ "step like the game's animations. 0 is every<br>"
-			+ "frame, perfectly smooth.",
+			+ "frame, perfectly smooth. Off (0) while<br>"
+			+ "Animation Smoothing is on.",
 		position = 17
 	)
 	default int clothFrameTime()
@@ -317,7 +319,8 @@ public interface CapePhysicsConfig extends Config
 		keyName = "turningFrameTime",
 		name = "Turning frame time",
 		description = "Cloth frame time while turning (and for Smooth<br>"
-			+ "after turning). 0 is every frame.",
+			+ "after turning). 0 is every frame. Off (0) while<br>"
+			+ "Animation Smoothing is on.",
 		position = 18
 	)
 	default int turningFrameTime()

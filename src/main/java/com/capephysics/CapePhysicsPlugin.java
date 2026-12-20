@@ -315,13 +315,16 @@ public class CapePhysicsPlugin extends Plugin
 		sinceTurn = facing != lastFacing ? 0 : sinceTurn + dt;
 		lastFacing = facing;
 		boolean turning = sinceTurn < config.smoothAfterTurn() / 1000f;
-		float frameTime = turning ? config.turningFrameTime() / 1000f : settings.frameTime;
+		// With RuneLite's Animation Smoothing on (it sets an interpolation filter) the player moves smoothly
+		// between animation frames, so the cape does too: no frame stepping and no blending of its own.
+		boolean smoothed = client.getAnimationInterpolationFilter() != null;
+		float frameTime = smoothed ? 0 : turning ? config.turningFrameTime() / 1000f : settings.frameTime;
 		clothFrame = frameTime <= 0 || sinceClothFrame >= frameTime;
 		if (clothFrame)
 		{
 			sinceClothFrame = frameTime <= 0 ? 0 : sinceClothFrame % frameTime;
 		}
-		pose.update(client, player, model, config.blendFrames());
+		pose.update(client, player, model, config.blendFrames() && !smoothed);
 		// An action (an emote) can turn the body without changing the facing, as the spin emote does. The cloth
 		// then works as if the facing had turned (pose turned back to match), so it swings round as on a real turn.
 		bodyYaw = player.getAnimation() != -1 ? bodyYaw(pose.rawX, pose.rawZ) : 0;

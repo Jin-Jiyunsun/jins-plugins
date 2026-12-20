@@ -43,6 +43,8 @@ public class CapePhysicsPlugin extends Plugin
 	private static final int LIGHT_X = -30;
 	private static final int LIGHT_Y = -50;
 	private static final int LIGHT_Z = -30;
+	// A change in the cape's size beyond this share shows the real cape instead (teleports shrink the player).
+	private static final float SIZE_CHANGE = 0.1f;
 	// Spare vertices for texture anchors come from copies of the cape moved this far away, so merging can't weld them.
 	private static final float SPARE_AWAY = 100000;
 
@@ -80,6 +82,8 @@ public class CapePhysicsPlugin extends Plugin
 	private float[] restCapeZ;
 	// How far the current action animation has turned the body this frame, in radians.
 	private float bodyYaw;
+	// The real cape's size at rest, to tell when an animation shrinks or grows the player.
+	private float restSize;
 	// Whether the cloth was built with its tassels pinned, to rebuild it when the setting changes.
 	private boolean builtPinTassels;
 	private CapeTexture texture;
@@ -274,6 +278,20 @@ public class CapePhysicsPlugin extends Plugin
 		if (mapping == null || player.getWorldView() == null || player.getLocalLocation() == null)
 		{
 			removeObject();
+			return;
+		}
+
+		// Some animations shrink or grow the player (teleports). The cloth can't follow that, so the real cape
+		// is shown instead, and the game shrinks and fades it, until the size is back.
+		float scale = restSize > 0 ? size(model.getVerticesX(), model.getVerticesY(), model.getVerticesZ(), capeVertices) / restSize : 1;
+		if (Math.abs(scale - 1) > SIZE_CHANGE)
+		{
+			showOwnCape();
+			removeObject();
+			if (cloth != null)
+			{
+				cloth.reset();
+			}
 			return;
 		}
 
@@ -610,11 +628,14 @@ public class CapePhysicsPlugin extends Plugin
 		capeVertices = vertices.stream().mapToInt(Integer::intValue).toArray();
 		restCapeX = new float[capeVertices.length];
 		restCapeZ = new float[capeVertices.length];
+		float[] restCapeY = new float[capeVertices.length];
 		for (int i = 0; i < capeVertices.length; i++)
 		{
 			restCapeX[i] = rx[capeVertices[i]];
+			restCapeY[i] = ry[capeVertices[i]];
 			restCapeZ[i] = rz[capeVertices[i]];
 		}
+		restSize = size(restCapeX, restCapeY, restCapeZ, null);
 		if (keptCloth != null && Arrays.equals(map, keptMapping) && builtPinTassels == config.pinTassels())
 		{
 			// The game only rebuilt the player's model: the cloth carries on.
@@ -743,6 +764,42 @@ public class CapePhysicsPlugin extends Plugin
 		return cross == 0 && dot == 0 ? 0 : (float) Math.atan2(-cross, dot);
 	}
 
+	/**
+	 * How big the cape is: the average distance of its vertices from their centre. With {@code vertices} the
+	 * arrays are the whole model, read at those vertices; without, the arrays are the cape's vertices alone.
+	 */
+	private static float size(float[] x, float[] y, float[] z, int[] vertices)
+	{
+		int count = vertices == null ? x.length : vertices.length;
+		if (count == 0)
+		{
+			return 0;
+		}
+		float cx = 0, cy = 0, cz = 0;
+		for (int i = 0; i < count; i++)
+		{
+			int v = vertices == null ? i : vertices[i];
+			if (v >= x.length)
+			{
+				return 0;
+			}
+			cx += x[v];
+			cy += y[v];
+			cz += z[v];
+		}
+		cx /= count;
+		cy /= count;
+		cz /= count;
+		float total = 0;
+		for (int i = 0; i < count; i++)
+		{
+			int v = vertices == null ? i : vertices[i];
+			float dx = x[v] - cx, dy = y[v] - cy, dz = z[v] - cz;
+			total += (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+		}
+		return total / count;
+	}
+
 	// Turns points about the upright axis, in the same sense as the player's facing.
 	private static void turn(float[] x, float[] z, float angle)
 	{
@@ -768,6 +825,7 @@ public class CapePhysicsPlugin extends Plugin
 		int height = footprintHeight(view, location, player.getFootprintSize()) - player.getAnimationHeightOffset();
 		int yaw = Math.round((float) (bodyYaw * 2048 / (2 * Math.PI)));
 		frame.set(location.getX(), location.getY(), height, player.getCurrentOrientation() + yaw, view.getPlane());
+		frame.emoteTurn = bodyYaw;
 		return true;
 	}
 
@@ -783,6 +841,7 @@ public class CapePhysicsPlugin extends Plugin
 		settings.stopSmoothing = config.stopSmoothing() / 1000f;
 		settings.bend = config.bend() / 100f;
 		settings.turnFollow = config.turnFollow() / 100f;
+		settings.emoteTurnFollow = config.emoteTurnFollow() / 100f;
 		settings.damping = config.damping();
 		settings.wind = config.wind();
 		settings.ripple = config.ripple() / 100f;

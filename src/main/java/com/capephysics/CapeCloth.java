@@ -38,6 +38,8 @@ final class CapeCloth
 		float cos;
 		float sin;
 		int plane;
+		// How much of the angle is an emote turning the body rather than the player's facing, in radians.
+		float emoteTurn;
 
 		void set(float x, float y, float h, int orientation, int plane)
 		{
@@ -78,6 +80,8 @@ final class CapeCloth
 		float damping;
 		// 0 to 1: how much of each turn the cloth is carried round by, the rest being left to swing.
 		float turnFollow;
+		// 0 to 1: the same for a body turned by an emote (a spin is far faster than turning on foot).
+		float emoteTurnFollow;
 		// Seconds the pinned top takes to follow the body; 0 keeps it exactly on the body, more smooths
 		// out the jumps of animation frames.
 		float pinFollow;
@@ -947,7 +951,10 @@ final class CapeCloth
 		lastY = now.y;
 		if (!teleport && s.turnFollow > 0)
 		{
-			carryRound(wrap(now.angle - frame.angle) * s.turnFollow);
+			// The facing's turn and an emote's turn are carried round by their own shares.
+			float emote = wrap(now.emoteTurn - frame.emoteTurn);
+			float facing = wrap(now.angle - frame.angle) - emote;
+			carryRound(facing * s.turnFollow + emote * s.emoteTurnFollow);
 		}
 		if (!teleport && rawX == 0 && rawY == 0
 			&& Math.abs(easedSpeedX) + Math.abs(easedSpeedY) < 1 && Math.abs(easedPushX) + Math.abs(easedPushY) < 1)
@@ -1282,6 +1289,7 @@ final class CapeCloth
 		frame.y = now.y;
 		frame.h = now.h;
 		frame.angle = now.angle;
+		frame.emoteTurn = now.emoteTurn;
 		frame.cos = now.cos;
 		frame.sin = now.sin;
 		frame.plane = now.plane;

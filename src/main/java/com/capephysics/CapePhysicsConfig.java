@@ -210,6 +210,21 @@ public interface CapePhysicsConfig extends Config
 		return 0;
 	}
 
+	@Units(Units.PERCENT)
+	@Range(max = 100)
+	@ConfigItem(
+		keyName = "emoteTurnFollow",
+		name = "Emote turn follow",
+		description = "Turn follow for emotes that turn your body, such<br>"
+			+ "as the spin. Higher keeps the cape from wrapping<br>"
+			+ "round you and tangling.",
+		position = 11
+	)
+	default int emoteTurnFollow()
+	{
+		return 70;
+	}
+
 	@Range(max = 50)
 	@ConfigItem(
 		keyName = "damping",

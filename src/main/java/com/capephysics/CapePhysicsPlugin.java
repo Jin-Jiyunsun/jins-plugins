@@ -74,6 +74,12 @@ public class CapePhysicsPlugin extends Plugin
 	private int ownFaces;
 	// The cape's tassel faces (hanging over it), by face index in the drawn model.
 	private int[] tasselFaces = new int[0];
+	// The real cape's vertices and where they are at rest seen from above, to tell how far an emote turns the body.
+	private int[] capeVertices;
+	private float[] restCapeX;
+	private float[] restCapeZ;
+	// How far the current action animation has turned the body this frame, in radians.
+	private float bodyYaw;
 	// Whether the cloth was built with its tassels pinned, to rebuild it when the setting changes.
 	private boolean builtPinTassels;
 	private CapeTexture texture;
@@ -298,6 +304,14 @@ public class CapePhysicsPlugin extends Plugin
 			sinceClothFrame = frameTime <= 0 ? 0 : sinceClothFrame % frameTime;
 		}
 		pose.update(client, player, model, config.blendFrames());
+		// An action (an emote) can turn the body without changing the facing, as the spin emote does. The cloth
+		// then works as if the facing had turned (pose turned back to match), so it swings round as on a real turn.
+		bodyYaw = player.getAnimation() != -1 ? bodyYaw(pose.rawX, pose.rawZ) : 0;
+		if (bodyYaw != 0)
+		{
+			turn(pose.rawX, pose.rawZ, -bodyYaw);
+			turn(pose.x, pose.z, -bodyYaw);
+		}
 		if (!config.physics())
 		{
 			cloth.reset();
@@ -593,6 +607,14 @@ public class CapePhysicsPlugin extends Plugin
 			worst = Math.max(worst, best);
 		}
 		mapping = map;
+		capeVertices = vertices.stream().mapToInt(Integer::intValue).toArray();
+		restCapeX = new float[capeVertices.length];
+		restCapeZ = new float[capeVertices.length];
+		for (int i = 0; i < capeVertices.length; i++)
+		{
+			restCapeX[i] = rx[capeVertices[i]];
+			restCapeZ[i] = rz[capeVertices[i]];
+		}
 		if (keptCloth != null && Arrays.equals(map, keptMapping) && builtPinTassels == config.pinTassels())
 		{
 			// The game only rebuilt the player's model: the cloth carries on.
@@ -663,6 +685,21 @@ public class CapePhysicsPlugin extends Plugin
 		float[] y = relight ? work.getVerticesY() : drawn.getVerticesY();
 		float[] z = relight ? work.getVerticesZ() : drawn.getVerticesZ();
 		cloth.write(pose.rawX, pose.rawY, pose.rawZ, frame, settings, clothFrame, x, y, z);
+		if (bodyYaw != 0)
+		{
+			// Back from the turned frame the cloth was worked out in to the player's own.
+			float c = (float) Math.cos(bodyYaw);
+			float sn = (float) Math.sin(bodyYaw);
+			for (int i = 0; i < mapping.length; i++)
+			{
+				if (mapping[i] >= 0)
+				{
+					float vx = x[i];
+					x[i] = vx * c + z[i] * sn;
+					z[i] = z[i] * c - vx * sn;
+				}
+			}
+		}
 		if (texture != null)
 		{
 			texture.place(x, y, z, work.getFaceIndices1(), work.getFaceIndices2(), work.getFaceIndices3());
@@ -681,6 +718,44 @@ public class CapePhysicsPlugin extends Plugin
 		place(player);
 	}
 
+	/**
+	 * How far the animation has turned the cape about the body's upright axis from rest, in the same sense
+	 * as the player's facing.
+	 */
+	private float bodyYaw(float[] x, float[] z)
+	{
+		if (capeVertices == null)
+		{
+			return 0;
+		}
+		float cross = 0;
+		float dot = 0;
+		for (int i = 0; i < capeVertices.length; i++)
+		{
+			int v = capeVertices[i];
+			if (v >= x.length)
+			{
+				continue;
+			}
+			cross += restCapeX[i] * z[v] - restCapeZ[i] * x[v];
+			dot += restCapeX[i] * x[v] + restCapeZ[i] * z[v];
+		}
+		return cross == 0 && dot == 0 ? 0 : (float) Math.atan2(-cross, dot);
+	}
+
+	// Turns points about the upright axis, in the same sense as the player's facing.
+	private static void turn(float[] x, float[] z, float angle)
+	{
+		float c = (float) Math.cos(angle);
+		float s = (float) Math.sin(angle);
+		for (int v = 0; v < Math.min(x.length, z.length); v++)
+		{
+			float px = x[v];
+			x[v] = px * c + z[v] * s;
+			z[v] = z[v] * c - px * s;
+		}
+	}
+
 	/** Where the player's model is drawn this moment. */
 	private boolean setFrame(Player player)
 	{
@@ -691,7 +766,8 @@ public class CapePhysicsPlugin extends Plugin
 			return false;
 		}
 		int height = footprintHeight(view, location, player.getFootprintSize()) - player.getAnimationHeightOffset();
-		frame.set(location.getX(), location.getY(), height, player.getCurrentOrientation(), view.getPlane());
+		int yaw = Math.round((float) (bodyYaw * 2048 / (2 * Math.PI)));
+		frame.set(location.getX(), location.getY(), height, player.getCurrentOrientation() + yaw, view.getPlane());
 		return true;
 	}
 

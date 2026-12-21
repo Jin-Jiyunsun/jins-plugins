@@ -8,7 +8,7 @@ A lightweight RuneLite plugin that adds a visual 'countdown' ring around the HP 
 
 ## Features
 * **Visual Countdown:** A green or purple arc that tracks the 30-tick cycle between poison/venom hits.
-* **Smart Tracking:** Automatically resyncs with hitsplats and handles immunity states (anti-venoms) correctly.
+* **Smart Tracking:** Follows the game's own poison timer, which keeps running after a cure, so the first hit is timed right when you're venomed again.
 * **Customizable:** Integrated with RuneLite's config panel to allow users to adjust:
     * Ring X/Y offsets
     * Circle diameter

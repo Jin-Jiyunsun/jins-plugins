@@ -7,7 +7,7 @@ public class PoisonRingPluginTest
 {
 	public static void main(String[] args) throws Exception
 	{
-		ExternalPluginManager.loadBuiltin(PoisonRingPlugin.class);
+		ExternalPluginManager.loadBuiltin(PoisonRingPlugin.class, PoisonRingDebugPlugin.class);
 		RuneLite.main(args);
 	}
 }

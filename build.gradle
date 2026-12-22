@@ -29,6 +29,15 @@ dependencies {
 
 group = 'com.github.corhen'
 
+// Dev-only debug plugin: compiled into the dev client, never into the Hub build
+sourceSets {
+	test {
+		java {
+			srcDir 'src/debug/java'
+		}
+	}
+}
+
 tasks.withType(JavaCompile).configureEach {
 	options.encoding = 'UTF-8'
 	options.release.set(11)

@@ -12,6 +12,7 @@ import java.util.Set;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
+import net.runelite.api.Constants;
 import net.runelite.api.GameState;
 import net.runelite.api.JagexColor;
 import net.runelite.api.Model;
@@ -1598,15 +1599,14 @@ public class BarberShopPlugin extends Plugin
 
 	/**
 	 * The highest ground under an actor's footprint, as Perspective.getFootprintTileHeight works it out,
-	 * but without moving up a level for bridge tiles first: the view's own height lookup already does,
-	 * so doing both lifts the head two levels on bridge tiles.
+	 * but moving up a level only at the points that are on a bridge tile themselves, as the game does.
 	 */
 	private static int footprintHeight(WorldView view, LocalPoint location, int size)
 	{
 		int x = location.getX();
 		int y = location.getY();
 		int plane = view.getPlane();
-		int height = view.getTileHeight(x, y, plane);
+		int height = groundHeight(view, x, y, plane);
 		if (size == 0)
 		{
 			return height;
@@ -1620,14 +1620,30 @@ public class BarberShopPlugin extends Plugin
 		{
 			for (int tileY = startY; tileY <= endY; tileY++)
 			{
-				height = Math.min(height, view.getTileHeight(tileX << Perspective.LOCAL_COORD_BITS, tileY << Perspective.LOCAL_COORD_BITS, plane));
+				height = Math.min(height, groundHeight(view, tileX << Perspective.LOCAL_COORD_BITS, tileY << Perspective.LOCAL_COORD_BITS, plane));
 			}
 		}
-		height = Math.min(height, view.getTileHeight(x - half, y - half, plane));
-		height = Math.min(height, view.getTileHeight(x - half, y + half, plane));
-		height = Math.min(height, view.getTileHeight(x + half, y - half, plane));
-		height = Math.min(height, view.getTileHeight(x + half, y + half, plane));
+		height = Math.min(height, groundHeight(view, x - half, y - half, plane));
+		height = Math.min(height, groundHeight(view, x - half, y + half, plane));
+		height = Math.min(height, groundHeight(view, x + half, y - half, plane));
+		height = Math.min(height, groundHeight(view, x + half, y + half, plane));
 		return height;
+	}
+
+	/**
+	 * The ground height at one point. A bridge's surface is stored one level above the level it's walked on.
+	 */
+	private static int groundHeight(WorldView view, int x, int y, int plane)
+	{
+		int tileX = x >> Perspective.LOCAL_COORD_BITS;
+		int tileY = y >> Perspective.LOCAL_COORD_BITS;
+		boolean inScene = tileX >= 0 && tileY >= 0 && tileX < view.getSizeX() && tileY < view.getSizeY();
+		if (inScene && plane < Constants.MAX_Z - 1
+			&& (view.getTileSettings()[1][tileX][tileY] & Constants.TILE_FLAG_BRIDGE) != 0)
+		{
+			plane++;
+		}
+		return view.getTileHeight(x, y, plane);
 	}
 
 	private void hideObject()

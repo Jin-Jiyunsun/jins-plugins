@@ -6,8 +6,9 @@ import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.Range;
 
-@ConfigGroup("poisonring")
+@ConfigGroup(PoisonRingConfig.GROUP)
 public interface PoisonRingConfig extends Config {
+    String GROUP = "poisonring";
 
     @ConfigItem(
         keyName = "shiftX",

@@ -1,5 +1,6 @@
 package com.barbershop;
 
+import java.util.stream.IntStream;
 import lombok.Value;
 import net.runelite.api.Model;
 import net.runelite.api.Player;
@@ -25,6 +26,18 @@ final class HeadFaces
 		boolean contains(int face)
 		{
 			return face >= hairStart && face < hairEnd || face >= jawStart && face < jawEnd;
+		}
+
+		/** The vertices at these faces' corners, three per face, in the model's order. */
+		int[] corners(Model model)
+		{
+			int[] a = model.getFaceIndices1();
+			int[] b = model.getFaceIndices2();
+			int[] c = model.getFaceIndices3();
+			return IntStream.range(0, faceCount)
+				.filter(this::contains)
+				.flatMap(face -> IntStream.of(a[face], b[face], c[face]))
+				.toArray();
 		}
 	}
 

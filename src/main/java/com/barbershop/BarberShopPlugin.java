@@ -5,10 +5,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
@@ -29,6 +29,7 @@ import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.WidgetLoaded;
+import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetModelType;
@@ -64,7 +65,7 @@ public class BarberShopPlugin extends Plugin
 	private static final int LIGHT_Y = -50;
 	private static final int LIGHT_Z = -30;
 
-	// NPC heads sit this much too high on a player of their own body type (measured in game).
+	// The standing pose puts the player's head this far below where it's modelled, so NPC heads go down too.
 	private static final int HEAD_DROP = 2;
 
 	// The colour skin is modelled in; the game swaps it for a skin tone from SKIN_TONES.
@@ -190,16 +191,12 @@ public class BarberShopPlugin extends Plugin
 		@Override
 		public boolean addEntity(Renderable renderable, boolean ui)
 		{
-			Player player = client.getLocalPlayer();
-			if (!ui && renderable == player)
+			if (tracking && !ui)
 			{
-				if (tracking)
+				Player player = client.getLocalPlayer();
+				if (renderable == player)
 				{
-					Model model = player.getModel();
-					if (model != null && model.getFaceCount() == ranges.getFaceCount())
-					{
-						track(player, model);
-					}
+					place(player);
 				}
 			}
 			return true;
@@ -248,10 +245,10 @@ public class BarberShopPlugin extends Plugin
 	private HeadFit fit;
 	private int[] hiddenColours;
 	private int[] savedColours;
-	// The player's whole model's unanimated heights, for the neck line.
+	// Standing heights of the player's own head, by vertex of their animated model, for the neck line.
 	private float[] ownRestY;
 
-	// The choices whose models have all been loaded ahead of time, see preload.
+	// The choices for which everything has been loaded ahead of time, see preload.
 	private String preloaded;
 
 	// Headgear taken off, and a stand-in hairstyle put on when headgear had hidden the hair.
@@ -687,6 +684,13 @@ public class BarberShopPlugin extends Plugin
 			// New look, the game rebuilt the model, or the last try failed: find and hide the head again.
 			showOwnHead();
 			appearance = now;
+			fit = null;
+			if (!standingLoaded(model))
+			{
+				// Tried again next frame.
+				hideObject();
+				return;
+			}
 			if (!follow(player))
 			{
 				failedTick = client.getTickCount();
@@ -737,15 +741,17 @@ public class BarberShopPlugin extends Plugin
 	}
 
 	/**
-	 * Moves the head to match the player's hidden head and puts it where the player stands. Done at
-	 * the start of the frame, then again as the game adds the player to the scene, as their position
-	 * can still move in between (smoothed movement while walking).
+	 * Moves the head to match the player's hidden head and puts it where the player stands. Done at the
+	 * start of the frame. The draw hook then only places it again, as the player's position can still
+	 * move in between (smoothed movement while walking) but their pose can't.
 	 */
 	private void track(Player player, Model model)
 	{
 		fit.fit(model.getVerticesX(), model.getVerticesY(), model.getVerticesZ());
 		fit.apply(headRestX, headRestY, headRestZ,
 			headModel.getVerticesX(), headModel.getVerticesY(), headModel.getVerticesZ(), headRestX.length);
+		// A measured model keeps its bounds until it's moved this way, so they'd stay as on the first frame.
+		headModel.translate(0, 0, 0);
 		headModel.calculateBoundsCylinder();
 		copyFade(model);
 		place(player);
@@ -905,9 +911,9 @@ public class BarberShopPlugin extends Plugin
 	}
 
 	/**
-	 * Asks for the chosen heads' and add-ons' models before the player appears, such as on the login
-	 * screen. loadModelData gives nothing while a model is still loading, so a head first built at login
-	 * would otherwise leave the player's own head showing for a moment.
+	 * Asks for the chosen heads' and add-ons' models and the standing pose before the player appears, such
+	 * as on the login screen. loadModelData gives nothing while a model is still loading, so a head first
+	 * built at login would otherwise leave the player's own head showing for a moment.
 	 */
 	private void preload()
 	{
@@ -921,7 +927,9 @@ public class BarberShopPlugin extends Plugin
 		{
 			for (int piece : head.isNone() ? new int[0] : head.getPieces())
 			{
-				ready &= loadPiece(head.getNpcId(), piece) != null;
+				ModelData part = loadPiece(head.getNpcId(), piece);
+				Model lit = part == null ? null : part.light();
+				ready &= lit != null && standingLoaded(lit);
 			}
 		}
 		Glasses glasses = config.glasses();
@@ -1416,52 +1424,85 @@ public class BarberShopPlugin extends Plugin
 	}
 
 	/**
-	 * Finds the player's own head faces and takes their unanimated positions, by briefly
-	 * clearing the player's animations. Returns false if there's no head to follow, such as
-	 * under a helmet that hides it.
+	 * Whether the game has loaded the standing pose; asking makes it load. Until then it quietly poses
+	 * the player in their weapon's stance instead.
+	 */
+	private boolean standingLoaded(Model model)
+	{
+		int count = model.getVerticesCount();
+		float[] before = Arrays.copyOf(model.getVerticesY(), count);
+		Model posed = client.applyTransformations(model, client.loadAnimation(AnimationID.HUMAN_READY), 0, null, 0);
+		return !Arrays.equals(before, 0, count, posed.getVerticesY(), 0, count);
+	}
+
+	/**
+	 * Finds the player's own head faces and takes their positions in the standing pose, by briefly
+	 * putting the player in it. Returns false if there's no head to follow, such as under a helmet
+	 * that hides it.
 	 */
 	private boolean follow(Player player)
 	{
-		fit = null;
 		ranges = HeadFaces.find(player);
+		Model model = player.getModel();
 		// Without hair there's no head to follow; dressHead normally makes sure there is some.
-		if (ranges == null || ranges.getHairEnd() == ranges.getHairStart())
+		if (ranges == null || ranges.getHairEnd() == ranges.getHairStart()
+			|| model == null || model.getFaceCount() != ranges.getFaceCount())
 		{
 			return false;
 		}
+		int[] corners = ranges.corners(model);
+		int vertices = model.getVerticesCount();
 
 		int animation = player.getAnimation();
 		int animationFrame = player.getAnimationFrame();
 		int pose = player.getPoseAnimation();
 		int poseFrame = player.getPoseAnimationFrame();
-		player.setAnimation(-1);
-		player.setPoseAnimation(-1);
-		Model rest = player.getModel();
-		player.setAnimation(animation);
-		player.setAnimationFrame(animationFrame);
-		player.setPoseAnimation(pose);
-		player.setPoseAnimationFrame(poseFrame);
-		if (rest == null || rest.getFaceCount() != ranges.getFaceCount())
+		IntPredicate smoothing = client.getAnimationInterpolationFilter();
+		HeadFaces.Ranges restRanges;
+		Model rest;
+		try
+		{
+			// Not the weapon's own stance, as some hold the head to one side.
+			player.setAnimation(-1);
+			player.setPoseAnimation(AnimationID.HUMAN_READY);
+			player.setPoseAnimationFrame(0);
+			// Animation smoothing would mix in some of the next frame.
+			client.setAnimationInterpolationFilter(null);
+			// Many animations take held items out of the model or show others, which moves the head's faces
+			// to another place in it, so they're found again without the animation.
+			restRanges = HeadFaces.find(player);
+			rest = player.getModel();
+		}
+		finally
+		{
+			client.setAnimationInterpolationFilter(smoothing);
+			player.setAnimation(animation);
+			player.setAnimationFrame(animationFrame);
+			player.setPoseAnimation(pose);
+			player.setPoseAnimationFrame(poseFrame);
+		}
+		if (restRanges == null || rest == null || rest.getFaceCount() != restRanges.getFaceCount())
+		{
+			return false;
+		}
+		int[] restCorners = restRanges.corners(rest);
+		if (restCorners.length != corners.length)
 		{
 			return false;
 		}
 
-		Set<Integer> vertices = new LinkedHashSet<>();
-		int[] a = rest.getFaceIndices1();
-		int[] b = rest.getFaceIndices2();
-		int[] c = rest.getFaceIndices3();
-		for (int face = 0; face < ranges.getFaceCount(); face++)
+		// The head itself is the same in both, so its corners pair up in order.
+		float[] restX = new float[vertices];
+		float[] restY = new float[vertices];
+		float[] restZ = new float[vertices];
+		for (int i = 0; i < corners.length; i++)
 		{
-			if (ranges.contains(face))
-			{
-				vertices.add(a[face]);
-				vertices.add(b[face]);
-				vertices.add(c[face]);
-			}
+			restX[corners[i]] = rest.getVerticesX()[restCorners[i]];
+			restY[corners[i]] = rest.getVerticesY()[restCorners[i]];
+			restZ[corners[i]] = rest.getVerticesZ()[restCorners[i]];
 		}
-		ownRestY = rest.getVerticesY().clone();
-		int[] list = vertices.stream().mapToInt(Integer::intValue).toArray();
-		fit = HeadFit.of(list, rest.getVerticesX(), rest.getVerticesY(), rest.getVerticesZ());
+		ownRestY = restY;
+		fit = HeadFit.of(Arrays.stream(corners).distinct().toArray(), restX, restY, restZ);
 		return fit != null;
 	}
 

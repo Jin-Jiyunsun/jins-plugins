@@ -1,8 +1,8 @@
 package com.barbershop;
 
 /**
- * Follows how the player's own head moves: from where its vertices sit unanimated to where
- * they are this frame, fits the best matching affine transform (least squares), so another
+ * Follows how the player's own head moves: from where its vertices sit in the standing pose to
+ * where they are this frame, fits the best matching affine transform (least squares), so another
  * head can be moved the same way.
  */
 final class HeadFit

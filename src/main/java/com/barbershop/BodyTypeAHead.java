@@ -13,6 +13,8 @@ import net.runelite.api.gameval.NpcID;
 public enum BodyTypeAHead implements Head
 {
 	NONE("None", -1, new int[0]),
+	// Jobless Jim
+	JOBLESS_JIM("Anchor hat", NpcID.SAILING_CREW_GENERIC_1_WORLD, new int[]{0, 1}),
 	// Father Aereck
 	FATHER_AERECK("Balding", NpcID.FATHER_AERECK, new int[]{0, 1}),
 	// Ribs
@@ -43,8 +45,6 @@ public enum BodyTypeAHead implements Head
 	PIRATE_PETE("Hood", NpcID._100_PIRATE, new int[]{0, 1}),
 	// Auburn citizen (man 3)
 	AUBURN_CITIZEN_M_3("Leaf crown", NpcID.AUBURN_CITIZEN_NORMAL_M_3, new int[]{4, 5}),
-	// Jobless Jim
-	JOBLESS_JIM("Long bandana", NpcID.SAILING_CREW_GENERIC_1_WORLD, new int[]{0, 1}),
 	// Auburn bartender
 	AUBURN_BARTENDER("Long braids", NpcID.AUBURN_BARTENDER, new int[]{0, 4}),
 	// Theodore Paxton

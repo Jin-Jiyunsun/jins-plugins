@@ -275,7 +275,7 @@ public class BarberShopPlugin extends Plugin
 		Earring earring = config.earring();
 		EarringSide side = config.earringSide();
 		int earringColour = config.customEarringColour() ? JagexColor.rgbToHSL(config.earringColour().getRGB(), 1.0) & 0xFFFF : -1;
-		Look look = new Look(head, skin, hair, glasses, earring, side, earringColour);
+		Look look = new Look(head, skin, hair, glasses, earring, side, earringColour, config.elfEars());
 		int glassesNudge = HeadBuilder.glassesNudgeDown * 1000 + HeadBuilder.glassesNudgeBack;
 		if ((!look.equals(built) || builtDrop != drop || builtGlassesNudge != glassesNudge) && !build(look, drop))
 		{
@@ -512,7 +512,8 @@ public class BarberShopPlugin extends Plugin
 	 */
 	private void preload()
 	{
-		String wanted = config.headBodyTypeA() + "/" + config.headBodyTypeB() + "/" + config.glasses() + "/" + config.earring();
+		String wanted = config.headBodyTypeA() + "/" + config.headBodyTypeB() + "/" + config.glasses() + "/" + config.earring()
+			+ "/" + config.elfEars();
 		if (wanted.equals(preloaded))
 		{
 			return;
@@ -536,6 +537,10 @@ public class BarberShopPlugin extends Plugin
 		if (earring != Earring.NONE)
 		{
 			ready &= headBuilder.loadPiece(earring.getNpcId(), earring.getPiece()) != null;
+		}
+		if (config.elfEars())
+		{
+			ready &= headBuilder.loadPiece(HeadBuilder.ELF, 0) != null;
 		}
 		if (ready)
 		{

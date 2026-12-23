@@ -16,4 +16,5 @@ class Look
 	EarringSide side;
 	/** The earring's custom colour, or -1 for its own. */
 	int earringColour;
+	boolean elfEars;
 }

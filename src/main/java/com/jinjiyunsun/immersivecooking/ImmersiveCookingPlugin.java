@@ -163,6 +163,10 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.UNCOOKED_STEW, ItemID.STEW), Map.entry(ItemID.UNCOOKED_CURRY, ItemID.CURRY),
 		Map.entry(ItemID.BOWL_EGG_RAW, ItemID.BOWL_EGG_SCRAMBLED), Map.entry(ItemID.BOWL_ONION, ItemID.BOWL_ONION_FRIED),
 		Map.entry(ItemID.BOWL_MUSHROOM_RAW, ItemID.BOWL_MUSHROOM_FRIED),
+		// Not food.
+		Map.entry(ItemID.SEAWEED, ItemID.SODA_ASH), Map.entry(ItemID.GIANT_SEAWEED, ItemID.SODA_ASH),
+		Map.entry(ItemID.EDIBLE_SEAWEED, ItemID.SODA_ASH), Map.entry(ItemID.DORGESH_SWAMP_WEED, ItemID.SODA_ASH),
+		Map.entry(ItemID.RAWSWAMPPASTE, ItemID.SWAMPPASTE),
 		// Other baking.
 		Map.entry(ItemID.BREAD_DOUGH, ItemID.BREAD), Map.entry(ItemID.UNCOOKED_PITTA_BREAD, ItemID.PITTA_BREAD),
 		Map.entry(ItemID.UNCOOKED_CAKE, ItemID.CAKE), Map.entry(ItemID.UNCOOKED_PIZZA, ItemID.PLAIN_PIZZA),
@@ -170,7 +174,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.POTATO, ItemID.POTATO_BAKED)
 	);
 
-	// Burnt models. Foods missing here (e.g. moss lizard, bream, pitta bread, harpoonfish, guide cake) can't burn, or burn to ashes (karambwanji).
+	// Burnt models. Foods missing here (e.g. moss lizard, bream, pitta bread, harpoonfish, guide cake) can't burn, or leave nothing behind (karambwanji, swamp paste).
 	static final Map<Integer, Integer> BURNT_BY_RAW = Map.ofEntries(
 		Map.entry(ItemID.RAW_SWORDFISH, ItemID.BURNT_SWORDFISH), Map.entry(ItemID.RAW_LOBSTER, ItemID.BURNT_LOBSTER),
 		Map.entry(ItemID.RAW_SHARK, ItemID.BURNT_SHARK), Map.entry(ItemID.RAW_MANTARAY, ItemID.BURNT_MANTARAY),
@@ -228,6 +232,10 @@ public class ImmersiveCookingPlugin extends Plugin
 	);
 
 	private static final Set<Integer> RAW_FOOD_ITEM_IDS = COOKED_BY_RAW.keySet();
+
+	// Meats a range can also dry into sinew.
+	private static final Set<Integer> SINEW_MEATS = Set.of(ItemID.RAW_BEEF, ItemID.RAW_BEAR_MEAT, ItemID.RAW_BOAR_MEAT,
+		ItemID.RAW_IMPALER_MEAT);
 
 	// These only bake on a range, not on a fire, and go in its oven if it has an open one.
 	private static final Set<Integer> BAKED_ITEM_IDS = Set.of(
@@ -1021,7 +1029,9 @@ public class ImmersiveCookingPlugin extends Plugin
 		{
 			return itemId == ItemID.TEMPOROSS_RAW_HARPOONFISH;
 		}
-		if (OTHER_COOKING_OBJECTS.contains(objectId))
+		// Raw swamp paste only cooks on fires.
+		boolean fireOnly = itemId == ItemID.RAWSWAMPPASTE;
+		if (!fireOnly && OTHER_COOKING_OBJECTS.contains(objectId))
 		{
 			return true;
 		}
@@ -1036,7 +1046,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		}
 
 		String[] actions = object.getActions();
-		if (actions != null)
+		if (actions != null && !fireOnly)
 		{
 			for (String action : actions)
 			{
@@ -1279,7 +1289,16 @@ public class ImmersiveCookingPlugin extends Plugin
 					addRawFoodName(name.substring(name.indexOf(' ') + 1), rawItemId);
 				}
 				// Some foods, like karambwan, are labelled by what they cook into.
-				addRawFoodName(client.getItemDefinition(COOKED_BY_RAW.get(rawItemId)).getName().toLowerCase(), rawItemId);
+				int cookedItemId = COOKED_BY_RAW.get(rawItemId);
+				addRawFoodName(client.getItemDefinition(cookedItemId).getName().toLowerCase(), rawItemId);
+				if (cookedItemId == ItemID.SODA_ASH)
+				{
+					addRawFoodName("seaweed", rawItemId);
+				}
+				if (SINEW_MEATS.contains(rawItemId))
+				{
+					addRawFoodName("sinew", rawItemId);
+				}
 			}
 		}
 		return rawFoodByName;
@@ -1425,9 +1444,13 @@ public class ImmersiveCookingPlugin extends Plugin
 		// Matched precisely: "You eat the shark.", "Are you sure you wish to cook..." and
 		// "The fire burns out" would otherwise pass as results.
 		boolean burnt = message.startsWith("you accidentally") || message.startsWith("you burn the mushroom");
-		boolean cooked = message.startsWith("you successfully cook") || message.startsWith("you successfully bake")
+		// Only while cooking seaweed: making glass mentions soda ash too.
+		boolean makingSodaAsh = Integer.valueOf(ItemID.SODA_ASH).equals(COOKED_BY_RAW.get(pendingCookItemId));
+		boolean sinew = message.startsWith("you dry a piece of meat");
+		boolean cooked = sinew || message.startsWith("you successfully cook") || message.startsWith("you successfully bake")
 			|| message.startsWith("you successfully scramble") || message.startsWith("you successfully fry")
 			|| message.startsWith("you manage to cook") || message.startsWith("you cook ") || message.startsWith("you roast a")
+			|| message.startsWith("you warm the paste") || makingSodaAsh && message.contains("soda ash")
 			// Undead meat: "The undead beef is now cooked, but it may not be good to eat."
 			|| message.startsWith("the undead") && message.contains("is now cooked");
 		if (!burnt && !cooked)
@@ -1465,7 +1488,8 @@ public class ImmersiveCookingPlugin extends Plugin
 			return;
 		}
 
-		Integer resultItemId = burnt ? BURNT_BY_RAW.get(pendingCookItemId) : COOKED_BY_RAW.get(pendingCookItemId);
+		Integer resultItemId = burnt ? BURNT_BY_RAW.get(pendingCookItemId)
+			: sinew ? Integer.valueOf(ItemID.XBOWS_SINEW) : COOKED_BY_RAW.get(pendingCookItemId);
 		if (resultItemId == null)
 		{
 			// No burnt model for this food.

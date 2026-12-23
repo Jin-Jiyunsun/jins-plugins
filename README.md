@@ -11,7 +11,7 @@ Puts the food you're cooking onto the range or fire while it cooks!
 - Raw food sits on the range or fire, then turns cooked or burnt. Hopefully it doesn't all go up in smoke...
 - Hovering a food in the cooking menu previews it on the range.
 - Works on ranges, fires, TzHaar sulphur vents, the Tempoross shrine and the POH steel and fancy ranges.
-- Supports fish, meats, pies, bread, cake, pizza and potatoes.
+- Supports fish, meats, pies, bread, cake, pizza, potatoes and sweetcorn.
 - Baked food, chicken, rabbit and kebbits go in the oven, on ranges with an open one. A setting hides baked food on ranges without one.
 
 ### License

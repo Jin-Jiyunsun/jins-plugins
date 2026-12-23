@@ -90,7 +90,7 @@ public class ImmersiveCookingPlugin extends Plugin
 	private static final int MEAT_SCALE_PERCENT = 150;
 	private static final Set<Integer> MEAT_MODEL_ITEMS = Set.of(ItemID.RAW_BEEF, ItemID.RAW_RAT_MEAT,
 		ItemID.RAW_BEAR_MEAT, ItemID.RAW_UGTHANKI_MEAT, ItemID.YAK_MEAT_RAW, ItemID.RAW_BOAR_MEAT,
-		ItemID.RAW_IMPALER_MEAT, ItemID.COOKED_MEAT, ItemID.BURNT_MEAT);
+		ItemID.RAW_IMPALER_MEAT, ItemID.COOKED_MEAT, ItemID.BURNT_MEAT, ItemID.RAW_BEEF_UNDEAD, ItemID.COOKED_MEAT_UNDEAD);
 
 	private static final int RESULT_DISPLAY_TICKS = 2;
 	private static final int GAP_TICKS = 1;
@@ -125,6 +125,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.TBWT_RAW_KARAMBWAN, ItemID.TBWT_COOKED_KARAMBWAN),
 		Map.entry(ItemID.HUNTING_RAW_FISH_SPECIAL, ItemID.HUNTING_FISH_SPECIAL),
 		Map.entry(ItemID.TEMPOROSS_RAW_HARPOONFISH, ItemID.TEMPOROSS_HARPOONFISH),
+		Map.entry(ItemID.TBWT_RAW_KARAMBWANJI, ItemID.TBWT_QUEST_COOKED_KARAMBWANJI),
 		// Meats.
 		Map.entry(ItemID.RAW_BEEF, ItemID.COOKED_MEAT), Map.entry(ItemID.RAW_RAT_MEAT, ItemID.COOKED_MEAT),
 		Map.entry(ItemID.RAW_BEAR_MEAT, ItemID.COOKED_MEAT), Map.entry(ItemID.RAW_CHICKEN, ItemID.COOKED_CHICKEN),
@@ -136,6 +137,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.MORT_SLIMEY_EEL, ItemID.MORT_SLIMEY_EEL_COOKED), Map.entry(ItemID.BREAM_FISH_RAW, ItemID.BREAM_FISH_COOKED),
 		Map.entry(ItemID.RAW_RED_CRAB_MEAT, ItemID.RED_CRAB_MEAT), Map.entry(ItemID.RAW_BLUE_CRAB_MEAT, ItemID.BLUE_CRAB_MEAT),
 		Map.entry(ItemID.RAW_RAINBOW_CRAB_MEAT, ItemID.RAINBOW_CRAB_MEAT),
+		Map.entry(ItemID.RAW_BEEF_UNDEAD, ItemID.COOKED_MEAT_UNDEAD), Map.entry(ItemID.RAW_CHICKEN_UNDEAD, ItemID.COOKED_CHICKEN_UNDEAD),
 		// Varlamore hunter meats.
 		Map.entry(ItemID.HUNTINGBEAST_WILD_MEAT, ItemID.WILDKEBBIT_COOKED), Map.entry(ItemID.HUNTINGBEAST_BARBED_MEAT, ItemID.BARBKEBBIT_COOKED),
 		Map.entry(ItemID.HUNTINGBEAST_SPEEDY2_MEAT, ItemID.DASHINGKEBBIT_COOKED), Map.entry(ItemID.HUNTING_FENNECFOX_MEAT, ItemID.FENNECFOX_COOKED),
@@ -149,13 +151,14 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.UNCOOKED_BOTANICAL_PIE, ItemID.BOTANICAL_PIE), Map.entry(ItemID.UNCOOKED_MUSHROOM_PIE, ItemID.MUSHROOM_PIE),
 		Map.entry(ItemID.UNCOOKED_ADMIRAL_PIE, ItemID.ADMIRAL_PIE), Map.entry(ItemID.UNCOOKED_DRAGONFRUIT_PIE, ItemID.DRAGONFRUIT_PIE),
 		Map.entry(ItemID.UNCOOKED_WILD_PIE, ItemID.WILD_PIE), Map.entry(ItemID.UNCOOKED_SUMMER_PIE, ItemID.SUMMER_PIE),
+		Map.entry(ItemID.SWEETCORN, ItemID.SWEETCORN_COOKED),
 		// Other baking.
 		Map.entry(ItemID.BREAD_DOUGH, ItemID.BREAD), Map.entry(ItemID.UNCOOKED_PITTA_BREAD, ItemID.PITTA_BREAD),
 		Map.entry(ItemID.UNCOOKED_CAKE, ItemID.CAKE), Map.entry(ItemID.UNCOOKED_PIZZA, ItemID.PLAIN_PIZZA),
 		Map.entry(ItemID.POTATO, ItemID.POTATO_BAKED)
 	);
 
-	// Burnt models. Foods missing here (e.g. moss lizard, bream, pitta bread, harpoonfish) can't burn.
+	// Burnt models. Foods missing here (e.g. moss lizard, bream, pitta bread, harpoonfish) can't burn, or burn to ashes (karambwanji).
 	static final Map<Integer, Integer> BURNT_BY_RAW = Map.ofEntries(
 		Map.entry(ItemID.RAW_SWORDFISH, ItemID.BURNT_SWORDFISH), Map.entry(ItemID.RAW_LOBSTER, ItemID.BURNT_LOBSTER),
 		Map.entry(ItemID.RAW_SHARK, ItemID.BURNT_SHARK), Map.entry(ItemID.RAW_MANTARAY, ItemID.BURNT_MANTARAY),
@@ -171,6 +174,8 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.RAW_BEEF, ItemID.BURNT_MEAT), Map.entry(ItemID.RAW_RAT_MEAT, ItemID.BURNT_MEAT),
 		Map.entry(ItemID.RAW_BEAR_MEAT, ItemID.BURNT_MEAT), Map.entry(ItemID.RAW_CHICKEN, ItemID.BURNT_CHICKEN),
 		Map.entry(ItemID.RAW_TBONE_STEAK, ItemID.TBONE_STEAK_BURNED),
+		Map.entry(ItemID.RAW_BEEF_UNDEAD, ItemID.BURNT_MEAT), Map.entry(ItemID.RAW_CHICKEN_UNDEAD, ItemID.BURNT_CHICKEN),
+		Map.entry(ItemID.SWEETCORN, ItemID.SWEETCORN_BURNT),
 		// Officially the burnt skewered rabbit, but it's the right look.
 		Map.entry(ItemID.RAW_RABBIT, ItemID.SPIT_BURNED_RABBIT_MEAT),
 		Map.entry(ItemID.RAW_UGTHANKI_MEAT, ItemID.BURNT_MEAT), Map.entry(ItemID.YAK_MEAT_RAW, ItemID.BURNT_MEAT),
@@ -211,7 +216,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		ItemID.POTATO);
 
 	// These also go in an open oven, but cook on anything.
-	private static final Set<Integer> ROAST_ITEM_IDS = Set.of(ItemID.RAW_CHICKEN, ItemID.RAW_RABBIT,
+	private static final Set<Integer> ROAST_ITEM_IDS = Set.of(ItemID.RAW_CHICKEN, ItemID.RAW_CHICKEN_UNDEAD, ItemID.RAW_RABBIT,
 		ItemID.HUNTINGBEAST_WILD_MEAT, ItemID.HUNTINGBEAST_BARBED_MEAT, ItemID.HUNTINGBEAST_SPEEDY2_MEAT);
 
 	// Whether an item is one of these raw foods, or what it cooks or burns into.
@@ -935,12 +940,12 @@ public class ImmersiveCookingPlugin extends Plugin
 
 		// A click in the dialog. Read the click's own text; the hover poll may lag a fast click.
 		// Quantity buttons carry no food name, so fall back to the hovered one.
-		int clickedItemId = parseFoodFromMenuText(event.getMenuOption(), event.getMenuTarget());
+		int clickedItemId = parseFoodFromMenuText(event.getMenuOption(), event.getMenuTarget(), event.getWidget());
 		int confirmedItemId = clickedItemId != -1 ? clickedItemId : hoverPreviewItemId;
 		if (confirmedItemId != -1)
 		{
 			pendingCookItemId = confirmedItemId;
-			log.debug("Confirmed via dialog click, itemId={}", pendingCookItemId);
+			log.debug("Confirmed via dialog click, itemId={}, pictured={}", pendingCookItemId, picturedItem(event.getWidget()));
 			showModel(pendingCookItemId);
 		}
 	}
@@ -1118,7 +1123,7 @@ public class ImmersiveCookingPlugin extends Plugin
 			{
 				continue;
 			}
-			slotItemIds.add(slot.getName() != null ? foodForLabel(slot.getName()) : -1);
+			slotItemIds.add(slot.getName() != null ? foodForLabel(slot.getName(), slot) : -1);
 		}
 		return slotItemIds;
 	}
@@ -1129,7 +1134,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		return universe == null || universe.isHidden();
 	}
 
-	// The dialog's food widgets have no item id, but the hovered "Cook <food>" menu entry names it.
+	// The hovered "Cook <food>" menu entry names the food.
 	private int findHoveredFood()
 	{
 		MenuEntry[] entries = client.getMenu().getMenuEntries();
@@ -1138,26 +1143,71 @@ public class ImmersiveCookingPlugin extends Plugin
 			return -1;
 		}
 		MenuEntry top = entries[entries.length - 1];
-		return parseFoodFromMenuText(top.getOption(), top.getTarget());
+		return parseFoodFromMenuText(top.getOption(), top.getTarget(), top.getWidget());
 	}
 
-	private int parseFoodFromMenuText(String option, String target)
+	private int parseFoodFromMenuText(String option, String target, Widget button)
 	{
-		return "Cook".equalsIgnoreCase(option) ? foodForLabel(target) : -1;
+		return "Cook".equalsIgnoreCase(option) ? foodForLabel(target, button) : -1;
 	}
 
-	private int foodForLabel(String label)
+	// Foods sharing the button's name are told apart by its picture, of the raw or cooked item.
+	private int foodForLabel(String label, Widget button)
 	{
-		return pickRawFood(rawFoodByName().get(Text.removeTags(label).toLowerCase()));
+		List<Integer> named = rawFoodByName().get(Text.removeTags(label).toLowerCase());
+		int pictured = named != null && named.size() > 1 ? picturedItem(button) : -1;
+		if (pictured != -1)
+		{
+			List<Integer> matching = foodsPictured(named, pictured);
+			if (!matching.isEmpty())
+			{
+				return pickRawFood(matching);
+			}
+		}
+		return pickRawFood(named);
 	}
 
-	// Several raw foods can share a name (beef, rat and bear meat are all "Cooked meat"); the one being
-	// cooked is the one in the inventory.
+	static List<Integer> foodsPictured(List<Integer> rawItemIds, int pictured)
+	{
+		List<Integer> matching = new ArrayList<>();
+		for (int rawItemId : rawItemIds)
+		{
+			if (rawItemId == pictured || COOKED_BY_RAW.get(rawItemId) == pictured)
+			{
+				matching.add(rawItemId);
+			}
+		}
+		return matching;
+	}
+
+	// The item drawn on a dialog button, or -1.
+	private static int picturedItem(Widget button)
+	{
+		Widget[] children = button != null ? button.getDynamicChildren() : null;
+		if (children != null)
+		{
+			for (Widget child : children)
+			{
+				if (child != null && child.getItemId() > 0)
+				{
+					return child.getItemId();
+				}
+			}
+		}
+		return -1;
+	}
+
+	// Several raw foods can share a name (beef, rat and bear meat are all "Cooked meat"): the one already
+	// cooking, or else the one in the inventory.
 	private int pickRawFood(List<Integer> candidates)
 	{
 		if (candidates == null)
 		{
 			return -1;
+		}
+		if (candidates.contains(pendingCookItemId))
+		{
+			return pendingCookItemId;
 		}
 		ItemContainer inventory = client.getItemContainer(InventoryID.INV);
 		for (int rawItemId : candidates)
@@ -1316,13 +1366,14 @@ public class ImmersiveCookingPlugin extends Plugin
 		lastChatMessage = message;
 		lastChatMessageTick = tick;
 
-		if (message.contains("haven't got anything to cook") || message.contains("don't have any more"))
+		if (message.contains("haven't got anything to cook") || message.contains("don't have any more")
+			|| message.contains("don't feel that would be useful"))
 		{
 			if (pendingCookLocation == null)
 			{
 				return;
 			}
-			log.debug("Clearing: out of food, message={}", message);
+			log.debug("Clearing: can't cook, message={}", message);
 			clearCooking();
 			return;
 		}
@@ -1331,7 +1382,9 @@ public class ImmersiveCookingPlugin extends Plugin
 		// "The fire burns out" would otherwise pass as results.
 		boolean burnt = message.startsWith("you accidentally");
 		boolean cooked = message.startsWith("you successfully cook") || message.startsWith("you successfully bake")
-			|| message.startsWith("you manage to cook") || message.startsWith("you cook ");
+			|| message.startsWith("you manage to cook") || message.startsWith("you cook ")
+			// Undead meat: "The undead beef is now cooked, but it may not be good to eat."
+			|| message.startsWith("the undead") && message.contains("is now cooked");
 		if (!burnt && !cooked)
 		{
 			if (pendingCookItemId != -1)

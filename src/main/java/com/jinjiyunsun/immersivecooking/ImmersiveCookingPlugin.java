@@ -125,6 +125,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.TBWT_RAW_KARAMBWAN, ItemID.TBWT_COOKED_KARAMBWAN),
 		Map.entry(ItemID.HUNTING_RAW_FISH_SPECIAL, ItemID.HUNTING_FISH_SPECIAL),
 		Map.entry(ItemID.TEMPOROSS_RAW_HARPOONFISH, ItemID.TEMPOROSS_HARPOONFISH),
+		Map.entry(ItemID.GAUNTLET_RAW_FOOD, ItemID.GAUNTLET_FOOD),
 		Map.entry(ItemID.TBWT_RAW_KARAMBWANJI, ItemID.TBWT_QUEST_COOKED_KARAMBWANJI),
 		// Meats.
 		Map.entry(ItemID.RAW_BEEF, ItemID.COOKED_MEAT), Map.entry(ItemID.RAW_RAT_MEAT, ItemID.COOKED_MEAT),
@@ -190,6 +191,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.UNCOOKED_STEW, ItemID.BURNT_STEW), Map.entry(ItemID.UNCOOKED_CURRY, ItemID.BURNT_CURRY),
 		Map.entry(ItemID.BOWL_EGG_RAW, ItemID.BOWL_EGG_BURNT), Map.entry(ItemID.BOWL_ONION, ItemID.BOWL_ONION_BURNT),
 		Map.entry(ItemID.BOWL_MUSHROOM_RAW, ItemID.BOWL_MUSHROOM_BURNT),
+		Map.entry(ItemID.GAUNTLET_RAW_FOOD, ItemID.GAUNTLET_BURNT_FOOD),
 		Map.entry(ItemID.HUNDRED_PIRATE_GIANT_CRAB_MEAT, ItemID.HUNDRED_PIRATE_BURNED_GIANT_CRAB_MEAT),
 		Map.entry(ItemID.HUNDRED_PIRATE_RAW_FISHCAKE, ItemID.HUNDRED_PIRATE_BURNED_FISHCAKE),
 		Map.entry(ItemID.SNAIL_CORPSE1, ItemID.BURNT_SNAIL), Map.entry(ItemID.SNAIL_CORPSE2, ItemID.BURNT_SNAIL),
@@ -266,6 +268,10 @@ public class ImmersiveCookingPlugin extends Plugin
 	// The Tempoross shrine only cooks harpoonfish, on the fire in its front: the flat stone this high up.
 	private static final int SHRINE = ObjectID.TEMPOROSS_SHRINE_FIRE;
 	private static final int SHRINE_FIRE_HEIGHT = 72;
+
+	// The Gauntlet's ranges: a cauldron with a grill across the middle, this high up.
+	private static final Set<Integer> GAUNTLET_RANGES = Set.of(ObjectID.GAUNTLET_RANGE, ObjectID.GAUNTLET_RANGE_HM);
+	private static final int GAUNTLET_GRILL_HEIGHT = 131;
 
 	private static final Set<MenuAction> GAME_OBJECT_OPTIONS = EnumSet.of(
 		MenuAction.GAME_OBJECT_FIRST_OPTION, MenuAction.GAME_OBJECT_SECOND_OPTION, MenuAction.GAME_OBJECT_THIRD_OPTION,
@@ -432,11 +438,16 @@ public class ImmersiveCookingPlugin extends Plugin
 		}
 		Model model = object != null ? modelOf(object) : null;
 		boolean shrine = objectId == SHRINE;
-		float[] spot = model != null && !shrine ? findHob(model, KETTLE_RANGES.contains(objectId)) : null;
+		boolean gauntlet = GAUNTLET_RANGES.contains(objectId);
+		float[] spot = model != null && !shrine && !gauntlet ? findHob(model, KETTLE_RANGES.contains(objectId)) : null;
 		boolean hob = spot != null;
 		if (model != null && shrine)
 		{
 			spot = surfaceMiddle(model, -SHRINE_FIRE_HEIGHT);
+		}
+		else if (model != null && gauntlet)
+		{
+			spot = new float[]{0, 0, GAUNTLET_GRILL_HEIGHT};
 		}
 		// Diagonal objects are drawn turned further than their model is.
 		int drawnTurn = object instanceof GameObject ? ((GameObject) object).getModelOrientation() : 0;
@@ -464,7 +475,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		ovenLocation = oven != null ? object.getLocalLocation().dx(Math.round(oven[0])).dy(Math.round(oven[1])) : null;
 		ovenHeight = oven != null ? Math.round(oven[2]) : 0;
 		log.debug("Cook spot: object={}, found={}, offset={}, location={}, height={}, drawnTurn={}, oven={}", objectId,
-			spot == null ? "nothing" : shrine ? "shrine" : hob ? "hob" : "surface",
+			spot == null ? "nothing" : shrine ? "shrine" : gauntlet ? "gauntlet" : hob ? "hob" : "surface",
 			spot == null ? "-" : Math.round(spot[0]) + "," + Math.round(spot[1]), pendingCookLocation, cookHoverHeight, drawnTurn,
 			oven == null ? "none" : Math.round(oven[0]) + "," + Math.round(oven[1]) + " height " + ovenHeight);
 		lastCookLocation = pendingCookLocation;
@@ -925,11 +936,14 @@ public class ImmersiveCookingPlugin extends Plugin
 		// "Cook-at" on the shrine cooks harpoonfish straight away, with no dialog.
 		if (event.getId() == SHRINE && GAME_OBJECT_OPTIONS.contains(action) && "Cook-at".equalsIgnoreCase(event.getMenuOption()))
 		{
-			ItemContainer inventory = client.getItemContainer(InventoryID.INV);
-			if (inventory != null && inventory.count(ItemID.TEMPOROSS_RAW_HARPOONFISH) > 0)
-			{
-				startCooking(ItemID.TEMPOROSS_RAW_HARPOONFISH, event);
-			}
+			startCookingIfCarried(ItemID.TEMPOROSS_RAW_HARPOONFISH, event);
+			return;
+		}
+
+		// "Cook" on the Gauntlet's ranges does the same with paddlefish.
+		if (GAUNTLET_RANGES.contains(event.getId()) && GAME_OBJECT_OPTIONS.contains(action) && "Cook".equalsIgnoreCase(event.getMenuOption()))
+		{
+			startCookingIfCarried(ItemID.GAUNTLET_RAW_FOOD, event);
 			return;
 		}
 
@@ -968,6 +982,15 @@ public class ImmersiveCookingPlugin extends Plugin
 			pendingCookItemId = confirmedItemId;
 			log.debug("Confirmed via dialog click, itemId={}, pictured={}", pendingCookItemId, picturedItem(event.getWidget()));
 			showModel(pendingCookItemId);
+		}
+	}
+
+	private void startCookingIfCarried(int itemId, MenuOptionClicked event)
+	{
+		ItemContainer inventory = client.getItemContainer(InventoryID.INV);
+		if (inventory != null && inventory.count(itemId) > 0)
+		{
+			startCooking(itemId, event);
 		}
 	}
 

@@ -57,7 +57,7 @@ public interface BarberShopConfig extends Config
 	@ConfigItem(
 		keyName = "elfEars",
 		name = "Elf ears",
-		description = "Gives any head pointed ears.<br>The elven heads always have them.",
+		description = "Gives any head pointed ears. The elven heads<br>always have them, and the Hood covers them.",
 		position = 4
 	)
 	default boolean elfEars()

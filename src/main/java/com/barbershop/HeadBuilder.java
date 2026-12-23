@@ -77,10 +77,11 @@ class HeadBuilder
 	private static final int EARS_OUT_A = 2;
 	private static final int EARS_DOWN_A = -3;
 	private static final int EARS_BACK_A = -5;
-	// Heads that have elf ears of their own.
-	private static final Set<Integer> ELVES = new HashSet<>(Arrays.asList(
+	// Heads that elf ears aren't added to: two elves with their own, and a hood they'd stick out through.
+	private static final Set<Integer> NO_ELF_EARS = new HashSet<>(Arrays.asList(
 		NpcID.PORT_TASK_MASTER_PRIFDDINAS,
-		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP
+		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP,
+		NpcID._100_PIRATE
 	));
 
 	// Chathead models of the glasses and hats the heads are worn without, left out in dialogue too.
@@ -304,10 +305,9 @@ class HeadBuilder
 		return new Unlit(data, hidden, earringStart);
 	}
 
-	/** Whether elf ears go on a head, which is so if they're wanted and it doesn't have them already. */
 	private static boolean addsElfEars(Look look)
 	{
-		return look.isElfEars() && !ELVES.contains(look.getHead().getNpcId());
+		return look.isElfEars() && !NO_ELF_EARS.contains(look.getHead().getNpcId());
 	}
 
 	/**

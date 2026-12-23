@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntUnaryOperator;
 import java.util.regex.Pattern;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +26,8 @@ import net.runelite.api.MenuEntry;
 import net.runelite.api.Model;
 import net.runelite.api.ModelData;
 import net.runelite.api.ObjectComposition;
+import net.runelite.api.Perspective;
+import net.runelite.api.Point;
 import net.runelite.api.Renderable;
 import net.runelite.api.RuneLiteObject;
 import net.runelite.api.Tile;
@@ -52,7 +55,7 @@ import net.runelite.client.util.Text;
 
 @Slf4j
 @PluginDescriptor(
-	name = "Immersive Cooking",
+	name = "Animated Cooking",
 	description = "Shows the food you are cooking on the range or fire."
 )
 public class ImmersiveCookingPlugin extends Plugin
@@ -91,7 +94,7 @@ public class ImmersiveCookingPlugin extends Plugin
 	// Shrinks to nearly nothing rather than a zero-size mesh.
 	private static final int MIN_SCALE_PERCENT = 4;
 
-	private static final Map<Integer, Integer> COOKED_BY_RAW = Map.ofEntries(
+	static final Map<Integer, Integer> COOKED_BY_RAW = Map.ofEntries(
 		Map.entry(ItemID.RAW_SHRIMP, ItemID.SHRIMP), Map.entry(ItemID.RAW_ANCHOVIES, ItemID.ANCHOVIES),
 		Map.entry(ItemID.RAW_SARDINE, ItemID.SARDINE), Map.entry(ItemID.RAW_SALMON, ItemID.SALMON),
 		Map.entry(ItemID.RAW_TROUT, ItemID.TROUT), Map.entry(ItemID.RAW_GIANT_CARP, ItemID.GIANT_CARP),
@@ -131,7 +134,7 @@ public class ImmersiveCookingPlugin extends Plugin
 	);
 
 	// Burnt models. Foods missing here (e.g. moss lizard, bream) can't burn.
-	private static final Map<Integer, Integer> BURNT_BY_RAW = Map.ofEntries(
+	static final Map<Integer, Integer> BURNT_BY_RAW = Map.ofEntries(
 		Map.entry(ItemID.RAW_SWORDFISH, ItemID.BURNT_SWORDFISH), Map.entry(ItemID.RAW_LOBSTER, ItemID.BURNT_LOBSTER),
 		Map.entry(ItemID.RAW_SHARK, ItemID.BURNT_SHARK), Map.entry(ItemID.RAW_MANTARAY, ItemID.BURNT_MANTARAY),
 		Map.entry(ItemID.RAW_SEATURTLE, ItemID.BURNT_SEATURTLE), Map.entry(ItemID.RAW_CAVE_EEL, ItemID.BURNT_CAVE_EEL),
@@ -208,6 +211,11 @@ public class ImmersiveCookingPlugin extends Plugin
 	@Inject
 	private KeyManager keyManager;
 
+	// Which item is drawn for a food; only the dev-only debug plugin changes it.
+	IntUnaryOperator shownItem = IntUnaryOperator.identity();
+	// How each item lies, by id; the debug plugin changes these while tuning.
+	Map<Integer, FoodPose> poses = FoodPose.POSES;
+
 	private RuneLiteObject foodObject;
 
 	// The raw food being cooked, and the range it's on. Location can be set before the food is known.
@@ -217,6 +225,12 @@ public class ImmersiveCookingPlugin extends Plugin
 	private LocalPoint lastCookLocation;
 	// How high the food floats at the cook location; kept with lastCookLocation.
 	private int cookHoverHeight = HOVER_HEIGHT;
+	// The middle of the range or fire, and half its size to the east and north.
+	private LocalPoint cookObjectMiddle;
+	private int cookObjectHalfEast;
+	private int cookObjectHalfNorth;
+	// Degrees the food is turned to look the same from whichever side the player cooks.
+	private int sideTurn;
 	// Food was used on the range from a distance; it shows once the player gets there.
 	private boolean waitingForArrival = false;
 
@@ -313,6 +327,16 @@ public class ImmersiveCookingPlugin extends Plugin
 	private void setCookLocation(int sceneX, int sceneY, int objectId)
 	{
 		TileObject object = findTileObject(sceneX, sceneY, objectId);
+		cookObjectMiddle = object != null ? object.getLocalLocation() : LocalPoint.fromScene(sceneX, sceneY, client.getTopLevelWorldView());
+		cookObjectHalfEast = Perspective.LOCAL_HALF_TILE_SIZE;
+		cookObjectHalfNorth = Perspective.LOCAL_HALF_TILE_SIZE;
+		if (object instanceof GameObject)
+		{
+			Point min = ((GameObject) object).getSceneMinLocation();
+			Point max = ((GameObject) object).getSceneMaxLocation();
+			cookObjectHalfEast *= max.getX() - min.getX() + 1;
+			cookObjectHalfNorth *= max.getY() - min.getY() + 1;
+		}
 		Model model = object != null ? modelOf(object) : null;
 		float[] spot = model != null ? findHob(model, KETTLE_RANGES.contains(objectId)) : null;
 		boolean hob = spot != null;
@@ -960,6 +984,11 @@ public class ImmersiveCookingPlugin extends Plugin
 		{
 			cookingAnimationSeen = true;
 			clearCheckTick = -1;
+			// Food used from a distance can show before the player is at their final side.
+			if (updateSideTurn())
+			{
+				refreshFood();
+			}
 		}
 		else if (cookingAnimationSeen)
 		{
@@ -972,6 +1001,33 @@ public class ImmersiveCookingPlugin extends Plugin
 		Actor localPlayer = client.getLocalPlayer();
 		return location != null && localPlayer != null
 			&& localPlayer.getLocalLocation().distanceTo(location) <= NEAR_RANGE_DISTANCE;
+	}
+
+	// Matches the food to the side the player is on now. Returns whether that changed it.
+	private boolean updateSideTurn()
+	{
+		Actor localPlayer = client.getLocalPlayer();
+		if (localPlayer == null || cookObjectMiddle == null)
+		{
+			return false;
+		}
+		LocalPoint player = localPlayer.getLocalLocation();
+		int turn = sideTurn(player.getX() - cookObjectMiddle.getX(), player.getY() - cookObjectMiddle.getY(),
+			cookObjectHalfEast, cookObjectHalfNorth);
+		boolean changed = turn != sideTurn;
+		sideTurn = turn;
+		return changed;
+	}
+
+	// Foods are posed for a player south of the range, facing north. From another side, they turn clockwise
+	// by as much as the player has. Takes how far east and north of the range's middle the player is.
+	static int sideTurn(int east, int north, int halfEast, int halfNorth)
+	{
+		if (Math.abs(east) - halfEast > Math.abs(north) - halfNorth)
+		{
+			return east < 0 ? 90 : 270;
+		}
+		return north > 0 ? 180 : 0;
 	}
 
 	// Local coordinates shift when a new region loads, so the stored range location goes stale.
@@ -1213,7 +1269,8 @@ public class ImmersiveCookingPlugin extends Plugin
 
 	private void showModel(int itemId)
 	{
-		log.debug("showModel: itemId={}", itemId);
+		updateSideTurn();
+		log.debug("showModel: itemId={}, sideTurn={}", itemId, sideTurn);
 		waitingForArrival = false;
 		hideAtTick = -1;
 		showAtTick = -1;
@@ -1288,8 +1345,18 @@ public class ImmersiveCookingPlugin extends Plugin
 		}
 	}
 
-	private Model buildItemModel(int itemId, int scalePercent)
+	// Redraws the food on show, after shownItem or poses change. A fade redraws it anyway.
+	void refreshFood()
 	{
+		if (displayedItemId != -1 && fadeState == FadeState.NONE)
+		{
+			foodObject.setModel(buildItemModel(displayedItemId, MODEL_SCALE));
+		}
+	}
+
+	private Model buildItemModel(int foodItemId, int scalePercent)
+	{
+		int itemId = shownItem.applyAsInt(foodItemId);
 		ItemComposition itemComposition = client.getItemDefinition(itemId);
 		// loadModelData returns a shared instance, so clone before mutating. Colours/textures are only
 		// cloned when replaced, since cloning a null array throws.
@@ -1324,6 +1391,11 @@ public class ImmersiveCookingPlugin extends Plugin
 		}
 
 		int scale = MEAT_MODEL_ITEMS.contains(itemId) ? scalePercent * MEAT_SCALE_PERCENT / 100 : scalePercent;
-		return modelData.scale(scale, scale, scale).light();
+		FoodPose pose = poses.getOrDefault(itemId, FoodPose.PLAIN);
+		int posedScale = Math.max(1, Math.round(scale * pose.sizePercent / 100));
+		modelData = modelData.scale(posedScale, posedScale, posedScale);
+		pose.apply(modelData.getVerticesX(), modelData.getVerticesY(), modelData.getVerticesZ(), modelData.getVerticesCount(),
+			scalePercent / (float) MODEL_SCALE, sideTurn);
+		return modelData.light();
 	}
 }

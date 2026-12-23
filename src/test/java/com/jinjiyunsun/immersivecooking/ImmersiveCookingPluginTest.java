@@ -7,7 +7,7 @@ public class ImmersiveCookingPluginTest
 {
 	public static void main(String[] args) throws Exception
 	{
-		ExternalPluginManager.loadBuiltin(ImmersiveCookingPlugin.class);
+		ExternalPluginManager.loadBuiltin(ImmersiveCookingPlugin.class, ImmersiveCookingDebugPlugin.class);
 		RuneLite.main(args);
 	}
 }

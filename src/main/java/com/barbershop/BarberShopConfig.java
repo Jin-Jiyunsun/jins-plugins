@@ -57,7 +57,7 @@ public interface BarberShopConfig extends Config
 	@ConfigItem(
 		keyName = "elfEars",
 		name = "Elf ears",
-		description = "Gives any head pointed ears. The elven heads<br>always have them, and the Hood covers them.",
+		description = "Gives the head you've chosen pointed ears. The elven<br>heads always have them, and the Hood covers them.",
 		position = 4
 	)
 	default boolean elfEars()
@@ -68,7 +68,7 @@ public interface BarberShopConfig extends Config
 	@ConfigItem(
 		keyName = "glasses",
 		name = "Glasses",
-		description = "Adds a pair of glasses to any head.",
+		description = "Adds glasses to the head you've chosen, or to your own.<br>On your own, headgear that hides your hair hides them.",
 		position = 5
 	)
 	default Glasses glasses()
@@ -101,7 +101,7 @@ public interface BarberShopConfig extends Config
 	@ConfigItem(
 		keyName = "earring",
 		name = "Earring",
-		description = "Adds an earring to any head.",
+		description = "Adds an earring to the head you've chosen, or to your own.<br>On your own, headgear that hides your hair hides it.",
 		position = 8
 	)
 	default Earring earring()

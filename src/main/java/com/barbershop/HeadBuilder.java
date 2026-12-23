@@ -136,14 +136,18 @@ class HeadBuilder
 		this.client = client;
 	}
 
-	/** The head as worn in the world, or null if one of its models isn't available (yet). */
+	/**
+	 * The head as worn in the world, or if it's the player's own only what's put on it, which has to be something.
+	 *
+	 * @return null if one of its models isn't available (yet)
+	 */
 	@Nullable
 	WornHead build(Look look)
 	{
 		Head head = look.getHead();
 		Glasses glasses = look.getGlasses();
 		Earring earring = look.getEarring();
-		int[] models = pieceModels(head);
+		int[] models = head.isNone() ? new int[0] : pieceModels(head);
 		ModelData[] parts = load(models);
 		ModelData[] worn = load(
 			pieceModel(glasses.getNpcId(), glasses.getPiece()),
@@ -162,11 +166,11 @@ class HeadBuilder
 		{
 			builtIn.put(pieceModel(other.getNpcId(), other.getPiece()), other.getColours());
 		}
-		boolean bodyB = head instanceof BodyTypeBHead;
+		boolean bodyB = head.isBodyTypeB();
 		ModelData fitted = moved(worn[0],
 			(bodyB ? glasses.getDownB() : glasses.getDownA()) + glassesNudgeDown,
 			(bodyB ? glasses.getBackB() : glasses.getBackA()) + glassesNudgeBack);
-		ModelData joined = client.mergeModels(parts);
+		ModelData joined = parts.length == 0 ? null : client.mergeModels(parts);
 		boolean[] hidden = earringFaces(models, parts, builtIn);
 		if (worn[2] != null)
 		{
@@ -252,17 +256,22 @@ class HeadBuilder
 	/**
 	 * Joins a head and what it wears, in the colours of its look.
 	 *
+	 * @param head the head, or null for only what it wears
 	 * @param hideFaces which faces of the head to hide
 	 * @param glasses the glasses, or null for none
 	 * @param earring the piece the earring comes with, or null for none
 	 */
-	private Unlit join(Look look, ModelData head, boolean[] hideFaces, @Nullable ModelData glasses, @Nullable ModelData earring)
+	private Unlit join(Look look, @Nullable ModelData head, boolean[] hideFaces, @Nullable ModelData glasses, @Nullable ModelData earring)
 	{
-		ModelData coloured = head.cloneColors();
-		boolean[] skin = recolour(coloured, client.getNpcDefinition(look.getHead().getNpcId()), look);
 		List<ModelData> parts = new ArrayList<>();
-		parts.add(coloured);
+		boolean[] skin = new boolean[0];
 		boolean[] hidden = hideFaces;
+		if (head != null)
+		{
+			ModelData coloured = head.cloneColors();
+			skin = recolour(coloured, client.getNpcDefinition(look.getHead().getNpcId()), look);
+			parts.add(coloured);
+		}
 		// Added after the head's colour swaps so they can't change the glasses.
 		if (glasses != null)
 		{
@@ -439,7 +448,7 @@ class HeadBuilder
 	@Nullable
 	private ModelData[] load(@Nullable int... models)
 	{
-		if (models == null || models.length == 0)
+		if (models == null)
 		{
 			return null;
 		}

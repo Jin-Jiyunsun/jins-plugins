@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.IntPredicate;
+import javax.annotation.Nullable;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.Constants;
@@ -40,7 +41,8 @@ import net.runelite.client.ui.overlay.OverlayManager;
 /**
  * Hides the player's own head and draws an NPC's head that copies its every move: the game
  * still animates the real head with the real body and gear, and each frame the NPC head is
- * moved the way the hidden head moved.
+ * moved the way the hidden head moved. Glasses and an earring can also go on the player's own
+ * head, which then stays, and they follow it the same way.
  */
 @PluginDescriptor(
 	name = "Barber Shop",
@@ -131,7 +133,7 @@ public class BarberShopPlugin extends Plugin
 		}
 	};
 
-	// What the head was last built to look like, or null if it isn't worn.
+	// What the head was last built to look like, or null if nothing is worn.
 	private Look built;
 	// Raises (negative) or lowers the head in its own frame; set by the debug plugin while measuring.
 	static int heightNudge;
@@ -144,7 +146,7 @@ public class BarberShopPlugin extends Plugin
 	private boolean skinMatched;
 	// Which of the head's faces are skin.
 	private boolean[] headSkin;
-	// The NPC head: a still copy moved every frame, its unmoved positions kept apart.
+	// The NPC head, or what the player's own wears: a still copy moved every frame, its unmoved positions kept apart.
 	private RuneLiteObject headObject;
 	private Model headModel;
 	// For the debug plugin: the NPC head as last built, and the player's own head faces.
@@ -157,13 +159,19 @@ public class BarberShopPlugin extends Plugin
 	private byte[] headAlpha;
 	private int headFade;
 
-	// The player's own head, hidden, and how it is followed.
+	// How far from the player it stands, see Occlusion.
+	private int offsetX;
+	private int offsetY;
+
+	// The player's own head, hidden unless it's worn, and how it is followed.
 	private int appearance;
 	// The game tick a search for the player's own head last failed on, to try again on the next one.
 	private int failedTick = -1;
 	private HeadFaces.Ranges ranges;
 	private HeadFit fit;
-	private int[] hiddenColours;
+	// The colours of the model the head was last found in, which are others once the game has rebuilt it, and
+	// what they were before the head was hidden, or null if it isn't.
+	private int[] ownColours;
 	private int[] savedColours;
 	// Standing heights of the player's own head, by vertex of their animated model, and the lowest of them, for the
 	// neck line.
@@ -234,7 +242,7 @@ public class BarberShopPlugin extends Plugin
 	public void onBeforeRender(BeforeRender event)
 	{
 		wearHead();
-		dialogueHead.show(config.dialogueHead() && !transformed() ? built : null);
+		dialogueHead.show(config.dialogueHead() && !transformed() && built != null && !built.getHead().isNone() ? built : null);
 	}
 
 	/** Whether the player has been turned into something else, such as a monkey, whose head dialogue shows then. */
@@ -245,7 +253,7 @@ public class BarberShopPlugin extends Plugin
 		return composition != null && composition.getTransformedNpcId() != -1;
 	}
 
-	/** Shows the chosen head on the player for this frame. */
+	/** Shows the chosen head on the player for this frame, or what their own head wears. */
 	private void wearHead()
 	{
 		tracking = false;
@@ -258,49 +266,41 @@ public class BarberShopPlugin extends Plugin
 			preload();
 			return;
 		}
-		// Each body type has its own list, as heads made for the other one don't fit.
-		Head head = composition.getGender() == 0 ? config.headBodyTypeA() : config.headBodyTypeB();
-		if (head.isNone())
+		Look look = wantedLook(composition);
+		if (look == null || built != null && built.getHead().isNone() != look.getHead().isNone())
 		{
+			// Between a chosen head and their own, such as by changing body type, it starts over.
 			clear();
-			return;
 		}
-
-		if (config.keepHelmets() && hidesHair(composition))
+		if (look == null)
 		{
-			clear();
 			return;
 		}
 		int drop = HEAD_DROP + heightNudge;
-		int ownSkin = playerSkin(composition);
-		int ownSkinHueSat = ownSkin < 0 ? -1 : ownSkin >> 7;
-		// The head always takes the player's skin colour, or the NPC's own if the player's isn't a known tone.
-		int skin = ownSkin;
-		int hair = hairColours(composition);
-		Glasses glasses = HeadBuilder.OWN_GLASSES.containsKey(head.getNpcId()) ? Glasses.NONE : config.glasses();
-		int glassesColour = customColour(config.customGlassesColour(), config.glassesColour());
-		Earring earring = config.earring();
-		EarringSide side = config.earringSide();
-		int earringColour = customColour(config.customEarringColour(), config.earringColour());
-		Look look = new Look(head, skin, hair, glasses, glassesColour, earring, side, earringColour, config.elfEars());
 		int glassesNudge = HeadBuilder.glassesNudgeDown * 1000 + HeadBuilder.glassesNudgeBack;
 		if ((!look.equals(built) || builtDrop != drop || builtGlassesNudge != glassesNudge) && !build(look, drop))
 		{
 			return;
 		}
 
-		dressHead(composition);
+		boolean own = look.getHead().isNone();
+		if (!own)
+		{
+			dressHead(composition);
+		}
 		int now = Arrays.hashCode(composition.getEquipmentIds()) * 31 + Arrays.hashCode(composition.getColors());
 		Model model = player.getModel();
 		if (model == null)
 		{
+			hideObject();
 			return;
 		}
 		boolean retry = fit == null && failedTick != client.getTickCount();
-		if (now != appearance || retry || hiddenColours != null && model.getFaceColors3() != hiddenColours)
+		if (now != appearance || retry || ownColours != null && model.getFaceColors3() != ownColours)
 		{
-			// New look, the game rebuilt the model, or the last try failed: find and hide the head again.
+			// New look, the game rebuilt the model, or the last try failed: find the head again.
 			showOwnHead();
+			ownColours = null;
 			appearance = now;
 			fit = null;
 			if (!standingLoaded(model))
@@ -323,7 +323,12 @@ public class BarberShopPlugin extends Plugin
 				hideObject();
 				return;
 			}
-			hideOwnHead(model, ownSkinHueSat);
+			// These are shared with the game's stored model, so they last until it's rebuilt.
+			ownColours = model.getFaceColors3();
+			if (!own)
+			{
+				hideOwnHead(model);
+			}
 			skinMatched = false;
 		}
 		if (fit == null)
@@ -332,18 +337,9 @@ public class BarberShopPlugin extends Plugin
 			return;
 		}
 
-		int cut = NO_NECK_CUT.contains(head.getNpcId()) ? 0 : neckCut;
-		if (!skinMatched || cutAt != cut)
+		if (!own)
 		{
-			if (cutAt != cut)
-			{
-				cutAt = cut;
-				showOwnHead();
-				hideOwnHead(model, ownSkinHueSat);
-			}
-			matchSkinBrightness(model);
-			hideNeckStub();
-			skinMatched = true;
+			joinNeck(model);
 		}
 		if (player.getWorldView() == null || player.getLocalLocation() == null)
 		{
@@ -359,7 +355,39 @@ public class BarberShopPlugin extends Plugin
 	}
 
 	/**
-	 * Moves the head to match the player's hidden head and puts it where the player stands. Done at the
+	 * What the player's head is to look like: a chosen one, or their own if it's to wear something. Null leaves
+	 * their own as it is.
+	 */
+	@Nullable
+	private Look wantedLook(PlayerComposition composition)
+	{
+		// Each body type has its own list, as heads made for the other one don't fit.
+		Head head = composition.getGender() == 0 ? config.headBodyTypeA() : config.headBodyTypeB();
+		Glasses glasses = HeadBuilder.OWN_GLASSES.containsKey(head.getNpcId()) ? Glasses.NONE : config.glasses();
+		Earring earring = config.earring();
+		boolean own = head.isNone();
+		if (own)
+		{
+			// Headgear that hides the hair covers the ears and much of the face too.
+			if (glasses == Glasses.NONE && earring == Earring.NONE || hidesHair(composition) || composition.getTransformedNpcId() != -1)
+			{
+				return null;
+			}
+			head = new OwnHead(composition.getGender() == 1);
+		}
+		else if (config.keepHelmets() && hidesHair(composition))
+		{
+			return null;
+		}
+		// A chosen head always takes the player's skin colour, or the NPC's own if the player's isn't a known tone.
+		return new Look(head, playerSkin(composition), hairColours(composition, own ? HairColour.OWN : config.hairColour()),
+			glasses, customColour(config.customGlassesColour(), config.glassesColour()),
+			earring, config.earringSide(), customColour(config.customEarringColour(), config.earringColour()),
+			!own && config.elfEars());
+	}
+
+	/**
+	 * Moves the head to match the player's own and puts it where the player stands. Done at the
 	 * start of the frame. The draw hook then only places it again, as the player's position can still
 	 * move in between (smoothed movement while walking) but their pose can't.
 	 */
@@ -368,11 +396,46 @@ public class BarberShopPlugin extends Plugin
 		fit.fit(model.getVerticesX(), model.getVerticesY(), model.getVerticesZ());
 		fit.apply(headRestX, headRestY, headRestZ,
 			headModel.getVerticesX(), headModel.getVerticesY(), headModel.getVerticesZ(), headRestX.length);
+		copyFade(model);
+		offsetX = 0;
+		offsetY = 0;
+		place(player);
+		if (built.getHead().isNone())
+		{
+			// Shows what was hidden on the last frame.
+			System.arraycopy(headBase3, 0, headModel.getFaceColors3(), 0, headBase3.length);
+			if (!client.isGpu())
+			{
+				Occlusion occlusion = new Occlusion(client, player.getWorldView(), headObject);
+				occlusion.hide(headModel, model);
+				int[] offset = occlusion.bringNearer(headModel);
+				offsetX = offset[0];
+				offsetY = offset[1];
+				place(player);
+			}
+		}
 		// A measured model keeps its bounds until it's moved this way, so they'd stay as on the first frame.
 		headModel.translate(0, 0, 0);
 		headModel.calculateBoundsCylinder();
-		copyFade(model);
-		place(player);
+	}
+
+	/** Makes the worn head and the player's own neck pass for one. */
+	private void joinNeck(Model model)
+	{
+		int cut = NO_NECK_CUT.contains(built.getHead().getNpcId()) ? 0 : neckCut;
+		if (skinMatched && cutAt == cut)
+		{
+			return;
+		}
+		if (cutAt != cut)
+		{
+			cutAt = cut;
+			showOwnHead();
+			hideOwnHead(model);
+		}
+		matchSkinBrightness(model);
+		hideNeckStub();
+		skinMatched = true;
 	}
 
 	/**
@@ -528,40 +591,37 @@ public class BarberShopPlugin extends Plugin
 		boolean ready = true;
 		for (Head head : new Head[]{config.headBodyTypeA(), config.headBodyTypeB()})
 		{
-			for (int piece : head.isNone() ? new int[0] : head.getPieces())
+			for (int piece : head.getPieces())
 			{
-				ModelData part = headBuilder.loadPiece(head.getNpcId(), piece);
-				Model lit = part == null ? null : part.light();
-				ready &= lit != null && standingLoaded(lit);
+				ready &= loaded(head.getNpcId(), piece);
 			}
 		}
 		Glasses glasses = config.glasses();
-		if (glasses != Glasses.NONE)
-		{
-			ready &= headBuilder.loadPiece(glasses.getNpcId(), glasses.getPiece()) != null;
-		}
+		ready &= glasses == Glasses.NONE || loaded(glasses.getNpcId(), glasses.getPiece());
 		Earring earring = config.earring();
-		if (earring != Earring.NONE)
-		{
-			ready &= headBuilder.loadPiece(earring.getNpcId(), earring.getPiece()) != null;
-		}
-		if (config.elfEars())
-		{
-			ready &= headBuilder.loadPiece(HeadBuilder.ELF, 0) != null;
-		}
+		ready &= earring == Earring.NONE || loaded(earring.getNpcId(), earring.getPiece());
+		ready &= !config.elfEars() || loaded(HeadBuilder.ELF, 0);
 		if (ready)
 		{
 			preloaded = wanted;
 		}
 	}
 
+	/** Whether an NPC's model piece is there, and the standing pose to put it in; asking makes them load. */
+	private boolean loaded(int npcId, int piece)
+	{
+		ModelData part = headBuilder.loadPiece(npcId, piece);
+		Model lit = part == null ? null : part.light();
+		return lit != null && standingLoaded(lit);
+	}
+
 	/**
 	 * The hair colours to give the head, main colour and shade packed into one int, or -1 to keep the
 	 * NPC's own.
 	 */
-	private int hairColours(PlayerComposition composition)
+	private int hairColours(PlayerComposition composition, HairColour from)
 	{
-		switch (config.hairColour())
+		switch (from)
 		{
 			case NPC:
 				return -1;
@@ -799,18 +859,17 @@ public class BarberShopPlugin extends Plugin
 	 * Hides the player's own head, except their neck: skin faces wholly below the neck line stay, as the
 	 * game shades them and keeps them on the body; the new head's skin is hidden there instead.
 	 */
-	private void hideOwnHead(Model model, int skinHueSat)
+	private void hideOwnHead(Model model)
 	{
 		debugRanges = ranges;
+		int skinHueSat = built.getSkin() == -1 ? -1 : built.getSkin() >> 7;
 		float line = neckLine();
 		int[] a = model.getFaceIndices1();
 		int[] b = model.getFaceIndices2();
 		int[] c = model.getFaceIndices3();
 		int[] c1 = model.getFaceColors1();
-		// The face colours are shared with the game's stored model, so this holds until it's rebuilt.
 		int[] colours = model.getFaceColors3();
 		savedColours = colours.clone();
-		hiddenColours = colours;
 		for (int face = 0; face < ranges.getFaceCount(); face++)
 		{
 			if (!ranges.contains(face))
@@ -835,12 +894,11 @@ public class BarberShopPlugin extends Plugin
 
 	private void showOwnHead()
 	{
-		if (hiddenColours != null && savedColours != null && hiddenColours.length == savedColours.length)
+		if (savedColours != null)
 		{
-			System.arraycopy(savedColours, 0, hiddenColours, 0, savedColours.length);
+			System.arraycopy(savedColours, 0, ownColours, 0, savedColours.length);
+			savedColours = null;
 		}
-		hiddenColours = null;
-		savedColours = null;
 	}
 
 	private void place(Player player)
@@ -852,7 +910,7 @@ public class BarberShopPlugin extends Plugin
 			// Taken out of the scene at the start of the next frame; not here, as this may run while it's drawn.
 			return;
 		}
-		headObject.setLocation(location, view.getPlane());
+		headObject.setLocation(location.plus(offsetX, offsetY), view.getPlane());
 		// setLocation leaves the height alone. Actors stand at their footprint's height, lifted by any
 		// animation height offset, as RuneLite's own model outlines place them.
 		headObject.setZ(footprintHeight(view, location, player.getFootprintSize()) - player.getAnimationHeightOffset());
@@ -918,7 +976,7 @@ public class BarberShopPlugin extends Plugin
 
 	private void clear()
 	{
-		if (headObject == null && hiddenColours == null && removedHeadgear == 0 && addedHair == 0)
+		if (headObject == null && savedColours == null && removedHeadgear == 0 && addedHair == 0)
 		{
 			return;
 		}
@@ -931,6 +989,7 @@ public class BarberShopPlugin extends Plugin
 		built = null;
 		fit = null;
 		ranges = null;
+		ownColours = null;
 		appearance = 0;
 		failedTick = -1;
 	}

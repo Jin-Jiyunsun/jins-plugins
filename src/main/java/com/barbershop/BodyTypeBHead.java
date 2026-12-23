@@ -73,6 +73,12 @@ public enum BodyTypeBHead implements Head
 	private final int[] pieces;
 
 	@Override
+	public boolean isBodyTypeB()
+	{
+		return true;
+	}
+
+	@Override
 	public String toString()
 	{
 		return name;

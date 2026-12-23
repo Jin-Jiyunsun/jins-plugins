@@ -15,8 +15,6 @@ public enum BodyTypeAHead implements Head
 	NONE("None", -1, new int[0]),
 	// Father Aereck
 	FATHER_AERECK("Balding", NpcID.FATHER_AERECK, new int[]{0, 1}),
-	// Sailor (Red Rock, man)
-	RED_ROCK_SAILOR_M("Bandana", NpcID.RED_ROCK_SAILOR_M_2, new int[]{0, 1}),
 	// Ribs
 	RIBS("Beanie", NpcID.SAILING_INTRO_RIBS_VIS, new int[]{0}),
 	// Ned

@@ -31,8 +31,6 @@ public enum BodyTypeBHead implements Head
 	AUBURN_CITIZEN_F_3("Leaf buns", NpcID.AUBURN_CITIZEN_NORMAL_F_3, new int[]{4}),
 	// Aub
 	AUB("Leaf hat", NpcID.FARMING_GARDENER_TREE_7, new int[]{0, 1}),
-	// Sailor (Red Rock, woman 2)
-	RED_ROCK_SAILOR_F_2("Long bandana", NpcID.RED_ROCK_SAILOR_F_2, new int[]{0, 1}),
 	// Auburn citizen (rich woman)
 	AUBURN_CITIZEN_RICH_F("Long feathered", NpcID.AUBURN_CITIZEN_RICH_F_1, new int[]{0, 1}),
 	// Bosun Zarah
@@ -68,9 +66,7 @@ public enum BodyTypeBHead implements Head
 	// Sailor (Red Rock, woman 1)
 	RED_ROCK_SAILOR_F_1("Top knot", NpcID.RED_ROCK_SAILOR_F_1, new int[]{0, 1}),
 	// Rebecca
-	REBECCA("Twin buns bangs", NpcID.BAS_REBECCA, new int[]{0}),
-	// Oarswoman Olga
-	OARSWOMAN_OLGA("Wavy bandana", NpcID.SAILING_CREW_WEREWOLF_WORLD, new int[]{0});
+	REBECCA("Twin buns bangs", NpcID.BAS_REBECCA, new int[]{0});
 
 	private final String name;
 	private final int npcId;

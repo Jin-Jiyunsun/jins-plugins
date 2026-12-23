@@ -35,14 +35,12 @@ class HeadBuilder
 	static final short BASE_HAIR = 6798;
 	static final short BASE_HAIR_SHADE = -10304;
 
-	// Hair and beards that are in the base hair colour in dialogue but not in the world, or the other way round:
-	// NPC id to the colour they're in there.
+	// Hair and beards that are in the base hair colour in the world but not in dialogue: NPC id to the colour they're
+	// in there.
 	private static final Map<Integer, Short> OTHER_HAIR = new HashMap<>();
 	static
 	{
-		// The sailor's hair in the world.
-		OTHER_HAIR.put(NpcID.RED_ROCK_SAILOR_F_2, (short) 3604);
-		// Angus's moustache in dialogue.
+		// Angus's moustache.
 		OTHER_HAIR.put(NpcID.WYRMSCRAIG_VILLAGER_2, (short) 6674);
 	}
 

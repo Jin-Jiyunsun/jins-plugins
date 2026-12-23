@@ -77,10 +77,32 @@ public interface BarberShopConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "customGlassesColour",
+		name = "Custom glasses colour",
+		description = "Gives the frame of the glasses the colour below,<br>also on Flower curls, which has its own pair.",
+		position = 6
+	)
+	default boolean customGlassesColour()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "glassesColour",
+		name = "Glasses colour",
+		description = "The frame's colour when Custom glasses colour is on.",
+		position = 7
+	)
+	default Color glassesColour()
+	{
+		return new Color(210, 170, 60);
+	}
+
+	@ConfigItem(
 		keyName = "earring",
 		name = "Earring",
 		description = "Adds an earring to any head.",
-		position = 6
+		position = 8
 	)
 	default Earring earring()
 	{
@@ -91,7 +113,7 @@ public interface BarberShopConfig extends Config
 		keyName = "earringSide",
 		name = "Earring side",
 		description = "Which ear the earring goes on.",
-		position = 7
+		position = 9
 	)
 	default EarringSide earringSide()
 	{
@@ -102,7 +124,7 @@ public interface BarberShopConfig extends Config
 		keyName = "customEarringColour",
 		name = "Custom earring colour",
 		description = "Recolours the earring with the colour below,<br>keeping its own light and dark shades.",
-		position = 8
+		position = 10
 	)
 	default boolean customEarringColour()
 	{
@@ -113,7 +135,7 @@ public interface BarberShopConfig extends Config
 		keyName = "earringColour",
 		name = "Earring colour",
 		description = "The earring's colour when Custom earring colour is on.",
-		position = 9
+		position = 11
 	)
 	default Color earringColour()
 	{
@@ -124,7 +146,7 @@ public interface BarberShopConfig extends Config
 		keyName = "dialogueHead",
 		name = "Dialogue head",
 		description = "Shows the head in place of your own when you<br>speak in dialogue, with all the settings above.",
-		position = 10
+		position = 12
 	)
 	default boolean dialogueHead()
 	{
@@ -135,7 +157,7 @@ public interface BarberShopConfig extends Config
 		keyName = "keepHelmets",
 		name = "Keep helmets",
 		description = "Leaves headgear that hides your hair on,<br>such as full helmets and hoods,<br>and shows your own head while it's worn.<br>Hats and headbands still come off.",
-		position = 11
+		position = 13
 	)
 	default boolean keepHelmets()
 	{

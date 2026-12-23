@@ -59,11 +59,13 @@ class HeadBuilder
 		{NpcID.TAL_TEKLAN_RUNE_TRADER, 0, new short[]{2733}},
 	};
 
-	// Heads that always keep their own glasses, in the world and in dialogue; the Glasses setting doesn't
-	// change them, as their chathead has the glasses built in.
-	static final Set<Integer> OWN_GLASSES = new HashSet<>(Arrays.asList(
-		NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP
-	));
+	// Heads that always keep their own glasses, in the world and in dialogue: NPC id to which they are. The Glasses
+	// setting doesn't change them, as their chathead has the glasses built in.
+	static final Map<Integer, Glasses> OWN_GLASSES = new HashMap<>();
+	static
+	{
+		OWN_GLASSES.put(NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP, Glasses.ROUND);
+	}
 
 	// Elf ears come from Gwyna's head, in the world and in dialogue: they're all of her skin that reaches further out
 	// to the side than this, in the world's units.
@@ -195,7 +197,7 @@ class HeadBuilder
 		Head head = look.getHead();
 		NPCComposition npc = client.getNpcDefinition(head.getNpcId());
 		int[] models = npc == null ? null : npc.getChatheadModels();
-		if (models != null && !OWN_GLASSES.contains(head.getNpcId()))
+		if (models != null && !OWN_GLASSES.containsKey(head.getNpcId()))
 		{
 			models = Arrays.stream(models).filter(model -> !CHATHEAD_EXTRAS.contains(model)).toArray();
 		}
@@ -264,7 +266,7 @@ class HeadBuilder
 		// Added after the head's colour swaps so they can't change the glasses.
 		if (glasses != null)
 		{
-			data = client.mergeModels(data, glasses).cloneTransparencies(true);
+			data = client.mergeModels(data, inColour(glasses, look)).cloneTransparencies(true);
 		}
 		int earringStart = data.getFaceCount();
 		boolean[] hidden = Arrays.copyOf(hideFaces, earringStart);
@@ -422,7 +424,7 @@ class HeadBuilder
 		Set<Integer> leftOut = new HashSet<>();
 		for (Glasses glasses : Glasses.values())
 		{
-			if (!OWN_GLASSES.contains(head.getNpcId()))
+			if (!OWN_GLASSES.containsKey(head.getNpcId()))
 			{
 				leftOut.add(pieceModel(glasses.getNpcId(), glasses.getPiece()));
 			}
@@ -463,7 +465,7 @@ class HeadBuilder
 	}
 
 	/**
-	 * Gives a head's pieces their NPC's colours, and its skin and hair those of the look.
+	 * Gives a head's pieces their NPC's colours, and its skin, hair and own glasses those of the look.
 	 *
 	 * @return which faces are skin
 	 */
@@ -489,6 +491,8 @@ class HeadBuilder
 		boolean[] skin = facesIn(data, BASE_SKIN);
 		boolean[] hair = facesIn(data, BASE_HAIR, OTHER_HAIR.getOrDefault(look.getHead().getNpcId(), BASE_HAIR));
 		boolean[] hairShade = facesIn(data, BASE_HAIR_SHADE);
+		Glasses glasses = OWN_GLASSES.get(look.getHead().getNpcId());
+		boolean[] frame = glasses == null ? new boolean[0] : facesIn(data, (short) glasses.getFrameColour());
 		for (int i = 0; i < swaps; i++)
 		{
 			data.recolor(find[i], replace[i]);
@@ -501,6 +505,10 @@ class HeadBuilder
 		if (look.getSkin() != -1)
 		{
 			paint(data, skin, look.getSkin());
+		}
+		if (look.getGlassesColour() != -1)
+		{
+			paint(data, frame, look.getGlassesColour());
 		}
 		return skin;
 	}
@@ -562,6 +570,13 @@ class HeadBuilder
 			kept[face] &= (x[a[face]] + x[b[face]] + x[c[face]] > 0) == right;
 		}
 		return kept;
+	}
+
+	/** The glasses, or a copy of them with the frame in the custom colour. */
+	private static ModelData inColour(ModelData source, Look look)
+	{
+		return look.getGlassesColour() == -1 ? source
+			: source.shallowCopy().cloneColors().recolor((short) look.getGlasses().getFrameColour(), (short) look.getGlassesColour());
 	}
 
 	/**

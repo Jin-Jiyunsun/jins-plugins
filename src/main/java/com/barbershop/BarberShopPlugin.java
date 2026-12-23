@@ -1,6 +1,7 @@
 package com.barbershop;
 
 import com.google.inject.Provides;
+import java.awt.Color;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
@@ -271,11 +272,12 @@ public class BarberShopPlugin extends Plugin
 		// The head always takes the player's skin colour, or the NPC's own if the player's isn't a known tone.
 		int skin = ownSkin;
 		int hair = hairColours(composition);
-		Glasses glasses = HeadBuilder.OWN_GLASSES.contains(head.getNpcId()) ? Glasses.NONE : config.glasses();
+		Glasses glasses = HeadBuilder.OWN_GLASSES.containsKey(head.getNpcId()) ? Glasses.NONE : config.glasses();
+		int glassesColour = customColour(config.customGlassesColour(), config.glassesColour());
 		Earring earring = config.earring();
 		EarringSide side = config.earringSide();
-		int earringColour = config.customEarringColour() ? JagexColor.rgbToHSL(config.earringColour().getRGB(), 1.0) & 0xFFFF : -1;
-		Look look = new Look(head, skin, hair, glasses, earring, side, earringColour, config.elfEars());
+		int earringColour = customColour(config.customEarringColour(), config.earringColour());
+		Look look = new Look(head, skin, hair, glasses, glassesColour, earring, side, earringColour, config.elfEars());
 		int glassesNudge = HeadBuilder.glassesNudgeDown * 1000 + HeadBuilder.glassesNudgeBack;
 		if ((!look.equals(built) || builtDrop != drop || builtGlassesNudge != glassesNudge) && !build(look, drop))
 		{
@@ -568,6 +570,12 @@ public class BarberShopPlugin extends Plugin
 				int setting = playerHair(composition);
 				return setting == -1 ? -1 : packHair(HAIR_TONES[setting], HAIR_SHADES[setting]);
 		}
+	}
+
+	/** The game's version of a colour setting, or -1 if it isn't switched on. */
+	private static int customColour(boolean on, Color colour)
+	{
+		return on ? JagexColor.rgbToHSL(colour.getRGB(), 1.0) & 0xFFFF : -1;
 	}
 
 	private static int packHair(short main, short shade)

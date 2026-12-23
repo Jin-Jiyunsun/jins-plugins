@@ -109,6 +109,9 @@ class HeadBuilder
 		BUILT_INTO_CHATHEADS.put(56374, new short[]{-26073, -26063, -25049, -25039, 3870, 4527, 4535, 4787, 5648, 5815});
 	}
 
+	// The draw order most faces of heads in the world have; hats and glasses come after.
+	private static final byte HEAD_PRIORITY = 6;
+
 	// Chatheads are modelled this many times larger than heads in the world, round a point further down and back.
 	private static final int CHATHEAD_SIZE = 5;
 	private static final int CHATHEAD_DOWN = 877;
@@ -176,7 +179,15 @@ class HeadBuilder
 		}
 		Unlit unlit = join(look, joined, hidden, fitted, worn[1]);
 		// Lit as the game lights characters, not as items on the ground or icons.
-		return hide(unlit.data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), unlit.hidden);
+		Model model = hide(unlit.data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), unlit.hidden);
+		// Some NPCs have hair that's drawn before the rest, so it falls behind their body. On just a head, that would
+		// only make its far side and what it wears show through the hair.
+		byte[] priorities = model.getFaceRenderPriorities();
+		for (int face = 0; priorities != null && face < model.getFaceCount(); face++)
+		{
+			priorities[face] = (byte) Math.max(HEAD_PRIORITY, priorities[face]);
+		}
+		return model;
 	}
 
 	/** The head as shown in dialogue, or null if one of its models isn't available (yet). */

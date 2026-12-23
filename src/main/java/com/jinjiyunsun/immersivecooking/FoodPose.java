@@ -9,11 +9,14 @@ class FoodPose
 {
 	static final FoodPose PLAIN = new FoodPose(0, 0, 0, 0, 0, 0, 100);
 	private static final FoodPose ANGLERFISH = new FoodPose(80, 0, 0, 0, 11, 0, 100);
+	// Standing in the Tempoross shrine's alcove, leaning on its back wall.
+	private static final FoodPose HARPOONFISH = new FoodPose(31, 54, -54, -2, 10, 2, 80);
 
 	// By item id: raw, cooked and burnt each have their own. Foods not listed lie as their model does.
 	static final Map<Integer, FoodPose> POSES = Map.ofEntries(
 		Map.entry(ItemID.RAW_ANGLERFISH, ANGLERFISH), Map.entry(ItemID.ANGLERFISH, ANGLERFISH),
-		Map.entry(ItemID.BURNT_ANGLERFISH, ANGLERFISH)
+		Map.entry(ItemID.BURNT_ANGLERFISH, ANGLERFISH),
+		Map.entry(ItemID.TEMPOROSS_RAW_HARPOONFISH, HARPOONFISH), Map.entry(ItemID.TEMPOROSS_HARPOONFISH, HARPOONFISH)
 	);
 
 	// Clockwise, seen from above. Applied after tilt and roll.

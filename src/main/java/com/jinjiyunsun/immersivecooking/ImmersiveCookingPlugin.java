@@ -124,6 +124,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.RAW_BLUEFIN, ItemID.BLUEFIN), Map.entry(ItemID.RAW_MARLIN, ItemID.MARLIN),
 		Map.entry(ItemID.TBWT_RAW_KARAMBWAN, ItemID.TBWT_COOKED_KARAMBWAN),
 		Map.entry(ItemID.HUNTING_RAW_FISH_SPECIAL, ItemID.HUNTING_FISH_SPECIAL),
+		Map.entry(ItemID.TEMPOROSS_RAW_HARPOONFISH, ItemID.TEMPOROSS_HARPOONFISH),
 		// Meats.
 		Map.entry(ItemID.RAW_BEEF, ItemID.COOKED_MEAT), Map.entry(ItemID.RAW_RAT_MEAT, ItemID.COOKED_MEAT),
 		Map.entry(ItemID.RAW_BEAR_MEAT, ItemID.COOKED_MEAT), Map.entry(ItemID.RAW_CHICKEN, ItemID.COOKED_CHICKEN),
@@ -154,7 +155,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.POTATO, ItemID.POTATO_BAKED)
 	);
 
-	// Burnt models. Foods missing here (e.g. moss lizard, bream, pitta bread) can't burn.
+	// Burnt models. Foods missing here (e.g. moss lizard, bream, pitta bread, harpoonfish) can't burn.
 	static final Map<Integer, Integer> BURNT_BY_RAW = Map.ofEntries(
 		Map.entry(ItemID.RAW_SWORDFISH, ItemID.BURNT_SWORDFISH), Map.entry(ItemID.RAW_LOBSTER, ItemID.BURNT_LOBSTER),
 		Map.entry(ItemID.RAW_SHARK, ItemID.BURNT_SHARK), Map.entry(ItemID.RAW_MANTARAY, ItemID.BURNT_MANTARAY),
@@ -236,6 +237,10 @@ public class ImmersiveCookingPlugin extends Plugin
 	// How far past the hob's edge the food may hang.
 	private static final int FREE_HOB_EDGE_SLACK = 8;
 
+	// The Tempoross shrine only cooks harpoonfish, on the fire in its front: the flat stone this high up.
+	private static final int SHRINE = ObjectID.TEMPOROSS_SHRINE_FIRE;
+	private static final int SHRINE_FIRE_HEIGHT = 72;
+
 	private static final Set<MenuAction> GAME_OBJECT_OPTIONS = EnumSet.of(
 		MenuAction.GAME_OBJECT_FIRST_OPTION, MenuAction.GAME_OBJECT_SECOND_OPTION, MenuAction.GAME_OBJECT_THIRD_OPTION,
 		MenuAction.GAME_OBJECT_FOURTH_OPTION, MenuAction.GAME_OBJECT_FIFTH_OPTION
@@ -283,6 +288,8 @@ public class ImmersiveCookingPlugin extends Plugin
 	private LocalPoint cookObjectMiddle;
 	private int cookObjectHalfEast;
 	private int cookObjectHalfNorth;
+	// The turn for something food only sits at the front of, like the shrine; otherwise null.
+	private Integer cookFrontTurn;
 	// Degrees the food is turned to look the same from whichever side the player cooks.
 	private int sideTurn;
 	// Food was used on the range from a distance; it shows once the player gets there.
@@ -398,14 +405,22 @@ public class ImmersiveCookingPlugin extends Plugin
 			cookObjectHalfNorth *= max.getY() - min.getY() + 1;
 		}
 		Model model = object != null ? modelOf(object) : null;
-		float[] spot = model != null ? findHob(model, KETTLE_RANGES.contains(objectId)) : null;
+		boolean shrine = objectId == SHRINE;
+		float[] spot = model != null && !shrine ? findHob(model, KETTLE_RANGES.contains(objectId)) : null;
 		boolean hob = spot != null;
+		if (model != null && shrine)
+		{
+			spot = surfaceMiddle(model, -SHRINE_FIRE_HEIGHT);
+		}
+		// Diagonal objects are drawn turned further than their model is.
+		int drawnTurn = object instanceof GameObject ? ((GameObject) object).getModelOrientation() : 0;
 		if (model != null && spot == null)
 		{
 			spot = findTopSurface(model);
 		}
 		if (spot != null)
 		{
+			spot = turnSpot(spot, drawnTurn);
 			pendingCookLocation = object.getLocalLocation().dx(Math.round(spot[0])).dy(Math.round(spot[1]));
 			cookHoverHeight = Math.round(spot[2]);
 		}
@@ -414,12 +429,17 @@ public class ImmersiveCookingPlugin extends Plugin
 			pendingCookLocation = LocalPoint.fromScene(sceneX, sceneY, client.getTopLevelWorldView()).dx(EAST_OFFSET);
 			cookHoverHeight = HOVER_HEIGHT;
 		}
+		cookFrontTurn = shrine && spot != null ? frontTurn(spot[0], spot[1]) : null;
 		float[] oven = model != null ? findOven(model) : null;
+		if (oven != null)
+		{
+			oven = turnSpot(oven, drawnTurn);
+		}
 		ovenLocation = oven != null ? object.getLocalLocation().dx(Math.round(oven[0])).dy(Math.round(oven[1])) : null;
 		ovenHeight = oven != null ? Math.round(oven[2]) : 0;
-		log.debug("Cook spot: object={}, found={}, offset={}, location={}, height={}, oven={}", objectId,
-			spot == null ? "nothing" : hob ? "hob" : "surface",
-			spot == null ? "-" : Math.round(spot[0]) + "," + Math.round(spot[1]), pendingCookLocation, cookHoverHeight,
+		log.debug("Cook spot: object={}, found={}, offset={}, location={}, height={}, drawnTurn={}, oven={}", objectId,
+			spot == null ? "nothing" : shrine ? "shrine" : hob ? "hob" : "surface",
+			spot == null ? "-" : Math.round(spot[0]) + "," + Math.round(spot[1]), pendingCookLocation, cookHoverHeight, drawnTurn,
 			oven == null ? "none" : Math.round(oven[0]) + "," + Math.round(oven[1]) + " height " + ovenHeight);
 		lastCookLocation = pendingCookLocation;
 	}
@@ -451,6 +471,20 @@ public class ImmersiveCookingPlugin extends Plugin
 
 	// The model as drawn in the scene, already turned the way the object faces. Animated objects (fires)
 	// give their current frame.
+	// Turns an {east, north, height} spot clockwise about the object's middle; 2048 is a full turn.
+	static float[] turnSpot(float[] spot, int turn)
+	{
+		double angle = turn * Math.PI / 1024;
+		float sin = (float) Math.sin(angle), cos = (float) Math.cos(angle);
+		return new float[]{spot[0] * cos + spot[1] * sin, spot[1] * cos - spot[0] * sin, spot[2]};
+	}
+
+	// Degrees clockwise from south to a spot east and north of an object's middle.
+	static int frontTurn(float east, float north)
+	{
+		return Math.floorMod((int) Math.round(Math.toDegrees(Math.atan2(-east, -north))), 360);
+	}
+
 	private static Model modelOf(TileObject object)
 	{
 		Renderable renderable = object instanceof GameObject ? ((GameObject) object).getRenderable()
@@ -699,22 +733,29 @@ public class ImmersiveCookingPlugin extends Plugin
 			}
 		}
 
+		return surfaceMiddle(model, top);
+	}
+
+	// The middle of the upward faces at a height (a heightBucket), as {east, north, height}, or null if there are none.
+	private static float[] surfaceMiddle(Model model, int height)
+	{
 		float[] x = model.getVerticesX();
 		float[] z = model.getVerticesZ();
 		int[] a = model.getFaceIndices1();
 		int[] b = model.getFaceIndices2();
 		int[] c = model.getFaceIndices3();
 		float total = 0, sumX = 0, sumZ = 0;
-		for (int f = 0; f < faces; f++)
+		for (int f = 0; f < model.getFaceCount(); f++)
 		{
-			if (area[f] > 0 && heightBucket(model, f) == top)
+			float area = upArea(model, f);
+			if (area > 0 && heightBucket(model, f) == height)
 			{
-				total += area[f];
-				sumX += area[f] * (x[a[f]] + x[b[f]] + x[c[f]]) / 3;
-				sumZ += area[f] * (z[a[f]] + z[b[f]] + z[c[f]]) / 3;
+				total += area;
+				sumX += area * (x[a[f]] + x[b[f]] + x[c[f]]) / 3;
+				sumZ += area * (z[a[f]] + z[b[f]] + z[c[f]]) / 3;
 			}
 		}
-		return new float[]{sumX / total, sumZ / total, -top + SURFACE_CLEARANCE};
+		return total > 0 ? new float[]{sumX / total, sumZ / total, -height + SURFACE_CLEARANCE} : null;
 	}
 
 	// An open oven: a flat floor with room above it, walls on three sides and one side open. What's above counts
@@ -851,20 +892,17 @@ public class ImmersiveCookingPlugin extends Plugin
 			{
 				return;
 			}
-			// Mid-batch the game keeps cooking the first food; chat messages resync if not.
-			if (pendingCookItemId != -1 && pendingCookItemId != itemId)
+			startCooking(itemId, event);
+			return;
+		}
+
+		// "Cook-at" on the shrine cooks harpoonfish straight away, with no dialog.
+		if (event.getId() == SHRINE && GAME_OBJECT_OPTIONS.contains(action) && "Cook-at".equalsIgnoreCase(event.getMenuOption()))
+		{
+			ItemContainer inventory = client.getItemContainer(InventoryID.INV);
+			if (inventory != null && inventory.count(ItemID.TEMPOROSS_RAW_HARPOONFISH) > 0)
 			{
-				return;
-			}
-			pendingCookItemId = itemId;
-			setCookLocation(event.getParam0(), event.getParam1(), event.getId());
-			if (isPlayerNear(pendingCookLocation))
-			{
-				showModel(itemId);
-			}
-			else
-			{
-				waitingForArrival = true;
+				startCooking(ItemID.TEMPOROSS_RAW_HARPOONFISH, event);
 			}
 			return;
 		}
@@ -907,9 +945,33 @@ public class ImmersiveCookingPlugin extends Plugin
 		}
 	}
 
+	// Cooking a known food on the clicked object, shown once the player gets there.
+	private void startCooking(int itemId, MenuOptionClicked event)
+	{
+		// Mid-batch the game keeps cooking the first food; chat messages resync if not.
+		if (pendingCookItemId != -1 && pendingCookItemId != itemId)
+		{
+			return;
+		}
+		pendingCookItemId = itemId;
+		setCookLocation(event.getParam0(), event.getParam1(), event.getId());
+		if (isPlayerNear(pendingCookLocation))
+		{
+			showModel(itemId);
+		}
+		else
+		{
+			waitingForArrival = true;
+		}
+	}
+
 	// Ranges have a "Cook" option; fires have none, so they're matched by name. A few others are listed.
 	private boolean isCookingObject(int objectId, int itemId)
 	{
+		if (objectId == SHRINE)
+		{
+			return itemId == ItemID.TEMPOROSS_RAW_HARPOONFISH;
+		}
 		if (OTHER_COOKING_OBJECTS.contains(objectId))
 		{
 			return true;
@@ -1178,6 +1240,10 @@ public class ImmersiveCookingPlugin extends Plugin
 		{
 			clearCheckTick = client.getTickCount() + 1;
 		}
+		else if (pendingCookItemId != -1)
+		{
+			log.debug("Not a cooking animation: {}", actor.getAnimation());
+		}
 	}
 
 	private boolean isPlayerNear(LocalPoint location)
@@ -1196,7 +1262,7 @@ public class ImmersiveCookingPlugin extends Plugin
 			return false;
 		}
 		LocalPoint player = localPlayer.getLocalLocation();
-		int turn = sideTurn(player.getX() - cookObjectMiddle.getX(), player.getY() - cookObjectMiddle.getY(),
+		int turn = cookFrontTurn != null ? cookFrontTurn : sideTurn(player.getX() - cookObjectMiddle.getX(), player.getY() - cookObjectMiddle.getY(),
 			cookObjectHalfEast, cookObjectHalfNorth);
 		boolean changed = turn != sideTurn;
 		sideTurn = turn;

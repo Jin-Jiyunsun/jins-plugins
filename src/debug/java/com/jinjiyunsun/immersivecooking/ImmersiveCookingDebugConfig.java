@@ -86,7 +86,8 @@ public interface ImmersiveCookingDebugConfig extends Config
 		BREAD(ItemID.BREAD_DOUGH),
 		PITTA_BREAD(ItemID.UNCOOKED_PITTA_BREAD),
 		CAKE(ItemID.UNCOOKED_CAKE),
-		PIZZA(ItemID.UNCOOKED_PIZZA);
+		PIZZA(ItemID.UNCOOKED_PIZZA),
+		POTATO(ItemID.POTATO);
 
 		final int rawItemId;
 

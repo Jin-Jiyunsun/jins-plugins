@@ -1,5 +1,6 @@
 package com.jinjiyunsun.immersivecooking;
 
+import com.google.inject.Provides;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -46,6 +47,7 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.ObjectID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.input.KeyListener;
 import net.runelite.client.input.KeyManager;
@@ -148,7 +150,8 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.UNCOOKED_WILD_PIE, ItemID.WILD_PIE), Map.entry(ItemID.UNCOOKED_SUMMER_PIE, ItemID.SUMMER_PIE),
 		// Other baking.
 		Map.entry(ItemID.BREAD_DOUGH, ItemID.BREAD), Map.entry(ItemID.UNCOOKED_PITTA_BREAD, ItemID.PITTA_BREAD),
-		Map.entry(ItemID.UNCOOKED_CAKE, ItemID.CAKE), Map.entry(ItemID.UNCOOKED_PIZZA, ItemID.PLAIN_PIZZA)
+		Map.entry(ItemID.UNCOOKED_CAKE, ItemID.CAKE), Map.entry(ItemID.UNCOOKED_PIZZA, ItemID.PLAIN_PIZZA),
+		Map.entry(ItemID.POTATO, ItemID.POTATO_BAKED)
 	);
 
 	// Burnt models. Foods missing here (e.g. moss lizard, bream, pitta bread) can't burn.
@@ -193,7 +196,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.UNCOOKED_ADMIRAL_PIE, ItemID.BURNT_PIE), Map.entry(ItemID.UNCOOKED_DRAGONFRUIT_PIE, ItemID.BURNT_PIE),
 		Map.entry(ItemID.UNCOOKED_WILD_PIE, ItemID.BURNT_PIE), Map.entry(ItemID.UNCOOKED_SUMMER_PIE, ItemID.BURNT_PIE),
 		Map.entry(ItemID.BREAD_DOUGH, ItemID.BURNT_BREAD), Map.entry(ItemID.UNCOOKED_CAKE, ItemID.BURNT_CAKE),
-		Map.entry(ItemID.UNCOOKED_PIZZA, ItemID.BURNT_PIZZA)
+		Map.entry(ItemID.UNCOOKED_PIZZA, ItemID.BURNT_PIZZA), Map.entry(ItemID.POTATO, ItemID.POTATO_BURNT)
 	);
 
 	private static final Set<Integer> RAW_FOOD_ITEM_IDS = COOKED_BY_RAW.keySet();
@@ -203,12 +206,17 @@ public class ImmersiveCookingPlugin extends Plugin
 		ItemID.UNCOOKED_REDBERRY_PIE, ItemID.UNCOOKED_MEAT_PIE, ItemID.UNCOOKED_MUD_PIE, ItemID.UNCOOKED_APPLE_PIE,
 		ItemID.UNCOOKED_GARDEN_PIE, ItemID.UNCOOKED_FISH_PIE, ItemID.UNCOOKED_BOTANICAL_PIE, ItemID.UNCOOKED_MUSHROOM_PIE,
 		ItemID.UNCOOKED_ADMIRAL_PIE, ItemID.UNCOOKED_DRAGONFRUIT_PIE, ItemID.UNCOOKED_WILD_PIE, ItemID.UNCOOKED_SUMMER_PIE,
-		ItemID.BREAD_DOUGH, ItemID.UNCOOKED_PITTA_BREAD, ItemID.UNCOOKED_CAKE, ItemID.UNCOOKED_PIZZA);
+		ItemID.BREAD_DOUGH, ItemID.UNCOOKED_PITTA_BREAD, ItemID.UNCOOKED_CAKE, ItemID.UNCOOKED_PIZZA,
+		ItemID.POTATO);
 
-	// Raw, cooked or burnt.
-	private static boolean isBaked(int itemId)
+	// These also go in an open oven, but cook on anything.
+	private static final Set<Integer> ROAST_ITEM_IDS = Set.of(ItemID.RAW_CHICKEN, ItemID.RAW_RABBIT,
+		ItemID.HUNTINGBEAST_WILD_MEAT, ItemID.HUNTINGBEAST_BARBED_MEAT, ItemID.HUNTINGBEAST_SPEEDY2_MEAT);
+
+	// Whether an item is one of these raw foods, or what it cooks or burns into.
+	private static boolean isAnyStageOf(Set<Integer> rawItemIds, int itemId)
 	{
-		return BAKED_ITEM_IDS.stream().anyMatch(raw -> raw == itemId || COOKED_BY_RAW.get(raw) == itemId
+		return rawItemIds.stream().anyMatch(raw -> raw == itemId || COOKED_BY_RAW.get(raw) == itemId
 			|| BURNT_BY_RAW.getOrDefault(raw, -1) == itemId);
 	}
 
@@ -250,6 +258,9 @@ public class ImmersiveCookingPlugin extends Plugin
 
 	@Inject
 	private KeyManager keyManager;
+
+	@Inject
+	private ImmersiveCookingConfig config;
 
 	// Which item is drawn for a food; only the dev-only debug plugin changes it.
 	IntUnaryOperator shownItem = IntUnaryOperator.identity();
@@ -345,6 +356,12 @@ public class ImmersiveCookingPlugin extends Plugin
 		{
 		}
 	};
+
+	@Provides
+	ImmersiveCookingConfig provideConfig(ConfigManager configManager)
+	{
+		return configManager.getConfig(ImmersiveCookingConfig.class);
+	}
 
 	@Override
 	protected void startUp()
@@ -1424,6 +1441,10 @@ public class ImmersiveCookingPlugin extends Plugin
 
 	private void playSmoke(int itemId)
 	{
+		if (needsOven(shownItem.applyAsInt(itemId)))
+		{
+			return;
+		}
 		ModelData modelData = client.loadModelData(SMOKE_MODEL);
 		if (modelData == null)
 		{
@@ -1438,9 +1459,17 @@ public class ImmersiveCookingPlugin extends Plugin
 		smokeObject.setActive(true);
 	}
 
+	// Baked food on a range without an open oven, when the setting hides it there.
+	private boolean needsOven(int itemId)
+	{
+		return config.hideWithoutOven() && ovenLocation == null && isAnyStageOf(BAKED_ITEM_IDS, itemId);
+	}
+
 	private void placeAtCookSpot(RuneLiteObject object, int itemId)
 	{
-		boolean inOven = ovenLocation != null && isBaked(shownItem.applyAsInt(itemId));
+		int drawnItemId = shownItem.applyAsInt(itemId);
+		boolean inOven = ovenLocation != null
+			&& (isAnyStageOf(BAKED_ITEM_IDS, drawnItemId) || isAnyStageOf(ROAST_ITEM_IDS, drawnItemId));
 		object.setLocation(inOven ? ovenLocation : pendingCookLocation, client.getTopLevelWorldView().getPlane());
 		object.setZ(object.getZ() - (inOven ? ovenHeight : cookHoverHeight));
 	}
@@ -1535,6 +1564,10 @@ public class ImmersiveCookingPlugin extends Plugin
 	private Model buildItemModel(int foodItemId, int scalePercent)
 	{
 		int itemId = shownItem.applyAsInt(foodItemId);
+		if (needsOven(itemId))
+		{
+			return null;
+		}
 		ItemComposition itemComposition = client.getItemDefinition(itemId);
 		// loadModelData returns a shared instance, so clone before mutating. Colours/textures are only
 		// cloned when replaced, since cloning a null array throws.

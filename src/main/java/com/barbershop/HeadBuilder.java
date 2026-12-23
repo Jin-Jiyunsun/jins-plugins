@@ -73,7 +73,8 @@ class HeadBuilder
 	private static final int ELF_EAR_REACH = 10;
 	// How far out the side of her head is, where the ears start.
 	private static final int EAR_ROOT = 8;
-	// The ears of body type A's heads in the world are this much further out, down and back than hers.
+	// The ears of body type A's heads in the world are this much further out, down and back than those of type B's,
+	// which hers and all earrings are made for.
 	private static final int EARS_OUT_A = 2;
 	private static final int EARS_DOWN_A = -3;
 	private static final int EARS_BACK_A = -5;
@@ -168,16 +169,11 @@ class HeadBuilder
 		if (worn[2] != null)
 		{
 			boolean[] ears = elfEars(worn[2], ELF_EAR_REACH);
-			ModelData elf = worn[2].shallowCopy().cloneVertices();
-			if (!bodyB)
-			{
-				spread(elf, EARS_OUT_A);
-				elf.translate(0, EARS_DOWN_A, EARS_BACK_A);
-			}
+			ModelData elf = bodyB ? worn[2].shallowCopy().cloneVertices() : toEarsA(worn[2]);
 			joined = swapEars(joined, elf, ears, bodyB ? EAR_ROOT : EAR_ROOT + EARS_OUT_A);
 			hidden = join(hidden, ears);
 		}
-		Unlit unlit = join(look, joined, hidden, fitted, worn[1]);
+		Unlit unlit = join(look, joined, hidden, fitted, bodyB || worn[1] == null ? worn[1] : toEarsA(worn[1]));
 		// Lit as the game lights characters, not as items on the ground or icons.
 		Model model = hide(unlit.data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), unlit.hidden);
 		// Some NPCs have hair that's drawn before the rest, so it falls behind their body. On just a head, that would
@@ -375,14 +371,16 @@ class HeadBuilder
 		return ears;
 	}
 
-	/** Moves each half of a model out to its own side. */
-	private static void spread(ModelData data, int out)
+	/** A copy of a piece for the ears, moved from body type B's to where type A's are in the world. */
+	private static ModelData toEarsA(ModelData piece)
 	{
-		float[] x = data.getVerticesX();
-		for (int point = 0; point < data.getVerticesCount(); point++)
+		ModelData copy = piece.shallowCopy().cloneVertices();
+		float[] x = copy.getVerticesX();
+		for (int point = 0; point < copy.getVerticesCount(); point++)
 		{
-			x[point] += Math.signum(x[point]) * out;
+			x[point] += Math.signum(x[point]) * EARS_OUT_A;
 		}
+		return copy.translate(0, EARS_DOWN_A, EARS_BACK_A);
 	}
 
 	/** Adds a piece's faces to those to hide: all that aren't kept. */

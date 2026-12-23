@@ -133,7 +133,7 @@ class HeadBuilder
 
 	/** The head as worn in the world, or null if one of its models isn't available (yet). */
 	@Nullable
-	Model build(Look look)
+	WornHead build(Look look)
 	{
 		Head head = look.getHead();
 		Glasses glasses = look.getGlasses();
@@ -185,7 +185,7 @@ class HeadBuilder
 		{
 			priorities[face] = (byte) Math.max(HEAD_PRIORITY, priorities[face]);
 		}
-		return model;
+		return new WornHead(model, unlit.skin);
 	}
 
 	/** The head as shown in dialogue, or null if one of its models isn't available (yet). */
@@ -260,7 +260,7 @@ class HeadBuilder
 	{
 		// With a see-through value per face, made if the pieces have none, so animations can fade it.
 		ModelData data = head.cloneColors().cloneTransparencies(true);
-		recolour(data, client.getNpcDefinition(look.getHead().getNpcId()), look);
+		boolean[] skin = recolour(data, client.getNpcDefinition(look.getHead().getNpcId()), look);
 		// Added after the head's colour swaps so they can't change the glasses.
 		if (glasses != null)
 		{
@@ -311,7 +311,7 @@ class HeadBuilder
 		// Faces to be hidden are first shrunk to a point: a hidden face still counts towards the shading of
 		// the vertices it shares, which darkened or flattened the visible faces around it.
 		shrinkFaces(data, hidden);
-		return new Unlit(data, hidden, earringStart);
+		return new Unlit(data, hidden, Arrays.copyOf(skin, hidden.length), earringStart);
 	}
 
 	private static boolean addsElfEars(Look look)
@@ -462,66 +462,60 @@ class HeadBuilder
 		return data == null || down == 0 && back == 0 ? data : data.shallowCopy().cloneVertices().translate(0, down, back);
 	}
 
-	/** Gives the NPC's pieces its own colours, except where the look puts others on instead. */
-	private static void recolour(ModelData data, NPCComposition npc, Look look)
+	/**
+	 * Gives a head's pieces their NPC's colours, and its skin and hair those of the look.
+	 *
+	 * @return which faces are skin
+	 */
+	private static boolean[] recolour(ModelData data, NPCComposition npc, Look look)
 	{
-		int skin = look.getSkin();
-		int hair = look.getHair();
 		short[] find = npc.getColorToReplace();
 		short[] replace = npc.getColorToReplaceWith();
-		if (find != null && replace != null)
+		int swaps = find == null || replace == null ? 0 : Math.min(find.length, replace.length);
+		// Some NPCs have other parts in their skin or hair colour as well, such as a collar that passes for a neck.
+		// Those get the base colours first, so they go along with the rest.
+		for (short base : new short[]{BASE_SKIN, BASE_HAIR, BASE_HAIR_SHADE})
 		{
-			// Some NPCs have other parts in their skin or hair colour as well, such as a collar that passes for a
-			// neck. Those get the base colours first, so they go along with the rest.
-			for (short base : new short[]{BASE_SKIN, BASE_HAIR, BASE_HAIR_SHADE})
+			int own = npcColour(find, replace, base);
+			for (int i = 0; i < swaps; i++)
 			{
-				int own = npcColour(find, replace, base);
-				for (int i = 0; i < find.length && i < replace.length; i++)
+				if ((replace[i] & 0xFFFF) == own && find[i] != BASE_SKIN && find[i] != BASE_HAIR && find[i] != BASE_HAIR_SHADE)
 				{
-					if ((replace[i] & 0xFFFF) == own && find[i] != BASE_SKIN && find[i] != BASE_HAIR && find[i] != BASE_HAIR_SHADE)
-					{
-						data.recolor(find[i], base);
-					}
-				}
-			}
-			for (int i = 0; i < find.length && i < replace.length; i++)
-			{
-				// The NPC's own skin and hair colours are left out when others go on instead.
-				boolean playerSkin = skin != -1 && find[i] == BASE_SKIN;
-				boolean playerHair = hair != -1 && (find[i] == BASE_HAIR || find[i] == BASE_HAIR_SHADE);
-				if (!playerSkin && !playerHair)
-				{
-					data.recolor(find[i], replace[i]);
+					data.recolor(find[i], base);
 				}
 			}
 		}
-		if (hair != -1)
+		// Told apart before the swaps, as hats and the like may end up in the same colours.
+		boolean[] skin = facesIn(data, BASE_SKIN);
+		boolean[] hair = facesIn(data, BASE_HAIR, OTHER_HAIR.getOrDefault(look.getHead().getNpcId(), BASE_HAIR));
+		boolean[] hairShade = facesIn(data, BASE_HAIR_SHADE);
+		for (int i = 0; i < swaps; i++)
 		{
-			Short other = OTHER_HAIR.get(look.getHead().getNpcId());
-			if (other != null)
-			{
-				data.recolor(other, BASE_HAIR);
-			}
-			// Faces still on the base hair colours are hair or beard.
-			data.recolor(BASE_HAIR, (short) (hair >>> 16));
-			data.recolor(BASE_HAIR_SHADE, (short) hair);
+			data.recolor(find[i], replace[i]);
 		}
-		if (skin != -1)
+		if (look.getHair() != -1)
 		{
-			// Faces still on the base skin colour are skin, including any an NPC swaps onto it.
-			data.recolor(BASE_SKIN, (short) skin);
+			paint(data, hair, look.getHair() >>> 16);
+			paint(data, hairShade, look.getHair());
 		}
-	}
-
-	/** The colour the head's skin is in. */
-	int skinColour(Look look)
-	{
 		if (look.getSkin() != -1)
 		{
-			return look.getSkin();
+			paint(data, skin, look.getSkin());
 		}
-		NPCComposition npc = client.getNpcDefinition(look.getHead().getNpcId());
-		return npc == null ? BASE_SKIN : npcColour(npc.getColorToReplace(), npc.getColorToReplaceWith(), BASE_SKIN);
+		return skin;
+	}
+
+	/** Gives some faces of a model with its own copy of the colours another one. */
+	private static void paint(ModelData data, boolean[] faces, int colour)
+	{
+		short[] colours = data.getFaceColors();
+		for (int face = 0; face < faces.length; face++)
+		{
+			if (faces[face])
+			{
+				colours[face] = (short) colour;
+			}
+		}
 	}
 
 	/** The colour an NPC gives one of the base colours, or the base colour if it keeps it. */
@@ -728,12 +722,13 @@ class HeadBuilder
 		return model == -1 ? null : client.loadModelData(model);
 	}
 
-	/** A head's unlit model, which of its faces aren't shown, and the first of the faces that came with its earring. */
+	/** A head's unlit model, which of its faces aren't shown or are skin, and the first that came with its earring. */
 	@RequiredArgsConstructor
 	private static class Unlit
 	{
 		private final ModelData data;
 		private final boolean[] hidden;
+		private final boolean[] skin;
 		private final int earringStart;
 	}
 }

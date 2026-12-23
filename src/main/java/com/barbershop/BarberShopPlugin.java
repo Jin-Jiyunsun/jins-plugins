@@ -138,8 +138,8 @@ public class BarberShopPlugin extends Plugin
 	private int[] headBase2;
 	private int[] headBase3;
 	private boolean skinMatched;
-	// The head's skin colour (hue and saturation part), to tell its skin faces apart.
-	private int headSkinHueSat;
+	// Which of the head's faces are skin.
+	private boolean[] headSkin;
 	// The NPC head: a still copy moved every frame, its unmoved positions kept apart.
 	private RuneLiteObject headObject;
 	private Model headModel;
@@ -384,9 +384,11 @@ public class BarberShopPlugin extends Plugin
 		{
 			return;
 		}
+		// Only by its colour can the skin on the player's own model be told apart.
 		int hueSat = built.getSkin() >> 7;
-		int own = averageLightness(player.getFaceColors1(), player.getFaceColors2(), null, hueSat, ranges, false);
-		int head = averageLightness(c1, c2, c3, hueSat, null, true);
+		int[] playerColours = player.getFaceColors1();
+		int own = averageLightness(player, face -> !ranges.contains(face) && playerColours[face] >> 7 == hueSat);
+		int head = averageLightness(headModel, face -> headSkin[face]);
 		if (own < 0 || head < 0 || own == head)
 		{
 			return;
@@ -394,7 +396,7 @@ public class BarberShopPlugin extends Plugin
 		int shift = own - head;
 		for (int face = 0; face < c1.length; face++)
 		{
-			if (c3[face] == -2 || (c1[face] >> 7) != hueSat)
+			if (c3[face] == -2 || !headSkin[face])
 			{
 				continue;
 			}
@@ -421,11 +423,10 @@ public class BarberShopPlugin extends Plugin
 		int[] a = headModel.getFaceIndices1();
 		int[] b = headModel.getFaceIndices2();
 		int[] c = headModel.getFaceIndices3();
-		int[] c1 = headModel.getFaceColors1();
 		int[] c3 = headModel.getFaceColors3();
-		for (int face = 0; face < c1.length; face++)
+		for (int face = 0; face < c3.length; face++)
 		{
-			if (c3[face] != -2 && (c1[face] >> 7) == headSkinHueSat
+			if (c3[face] != -2 && headSkin[face]
 				&& headRestY[a[face]] > chin && headRestY[b[face]] > chin && headRestY[c[face]] > chin)
 			{
 				c3[face] = -2;
@@ -433,28 +434,27 @@ public class BarberShopPlugin extends Plugin
 		}
 	}
 
-	/**
-	 * Average lightness of faces in the given hue and saturation, from their first two corners; -1 if none.
-	 * With ranges, only faces inside them (inside true) or outside them (inside false); with c3, only
-	 * faces that are drawn.
-	 */
-	private static int averageLightness(int[] c1, int[] c2, int[] c3, int hueSat, HeadFaces.Ranges ranges, boolean inside)
+	/** Average lightness of those of a model's drawn faces that are wanted, from their first two corners; -1 if none. */
+	private static int averageLightness(Model model, IntPredicate wanted)
 	{
+		int[] c1 = model.getFaceColors1();
+		int[] c2 = model.getFaceColors2();
+		int[] c3 = model.getFaceColors3();
 		long total = 0;
 		int count = 0;
-		for (int face = 0; face < c1.length; face++)
+		for (int face = 0; face < model.getFaceCount(); face++)
 		{
-			if (ranges != null && ranges.contains(face) != inside || c3 != null && c3[face] == -2)
+			if (c3[face] == -2 || !wanted.test(face))
 			{
 				continue;
 			}
-			for (int c : new int[]{c1[face], c2[face]})
+			total += c1[face] & 127;
+			count++;
+			// A face in a single flat colour only has the first.
+			if (c3[face] != -1)
 			{
-				if (c >= 0 && (c >> 7) == hueSat)
-				{
-					total += c & 127;
-					count++;
-				}
+				total += c2[face] & 127;
+				count++;
 			}
 		}
 		return count == 0 ? -1 : (int) Math.round((double) total / count);
@@ -594,12 +594,13 @@ public class BarberShopPlugin extends Plugin
 	/** Builds the head and takes its unmoved positions and colours. Returns false if it isn't available (yet). */
 	private boolean build(Look look, int drop)
 	{
-		Model model = headBuilder.build(look);
-		if (model == null)
+		WornHead worn = headBuilder.build(look);
+		if (worn == null)
 		{
 			return false;
 		}
-		headSkinHueSat = headBuilder.skinColour(look) >> 7;
+		Model model = worn.getModel();
+		headSkin = worn.getSkin();
 		int count = model.getVerticesCount();
 		headRestX = Arrays.copyOf(model.getVerticesX(), count);
 		headRestY = Arrays.copyOf(model.getVerticesY(), count);

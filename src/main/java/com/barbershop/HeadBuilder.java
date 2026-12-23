@@ -101,34 +101,34 @@ class HeadBuilder
 		this.client = client;
 	}
 
-	/** The head as worn in the world, or null if one of its pieces isn't available (yet). */
+	/** The head as worn in the world, or null if one of its models isn't available (yet). */
 	@Nullable
 	Model build(Look look)
 	{
 		Head head = look.getHead();
+		Glasses glasses = look.getGlasses();
+		Earring earring = look.getEarring();
 		int[] models = pieceModels(head);
 		ModelData[] parts = load(models);
-		if (parts == null)
+		ModelData[] worn = load(pieceModel(glasses.getNpcId(), glasses.getPiece()), pieceModel(earring.getNpcId(), earring.getPiece()));
+		if (parts == null || worn == null)
 		{
 			return null;
 		}
 		Map<Integer, short[]> builtIn = new HashMap<>();
-		for (Object[] earring : OTHER_EARRINGS)
+		for (Object[] other : OTHER_EARRINGS)
 		{
-			builtIn.put(pieceModel((int) earring[0], (int) earring[1]), (short[]) earring[2]);
+			builtIn.put(pieceModel((int) other[0], (int) other[1]), (short[]) other[2]);
 		}
-		for (Earring earring : Earring.values())
+		for (Earring other : Earring.values())
 		{
-			builtIn.put(pieceModel(earring.getNpcId(), earring.getPiece()), earring.getColours());
+			builtIn.put(pieceModel(other.getNpcId(), other.getPiece()), other.getColours());
 		}
-		Glasses glasses = look.getGlasses();
 		boolean bodyB = head instanceof BodyTypeBHead;
-		ModelData worn = moved(loadPiece(glasses.getNpcId(), glasses.getPiece()),
+		ModelData fitted = moved(worn[0],
 			(bodyB ? glasses.getDownB() : glasses.getDownA()) + glassesNudgeDown,
 			(bodyB ? glasses.getBackB() : glasses.getBackA()) + glassesNudgeBack);
-		Earring earring = look.getEarring();
-		Unlit unlit = join(look, parts, earringFaces(models, parts, builtIn), worn,
-			loadPiece(earring.getNpcId(), earring.getPiece()));
+		Unlit unlit = join(look, parts, earringFaces(models, parts, builtIn), fitted, worn[1]);
 		// Lit as the game lights characters, not as items on the ground or icons.
 		return hide(unlit.data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), unlit.hidden);
 	}
@@ -144,24 +144,24 @@ class HeadBuilder
 		{
 			models = Arrays.stream(models).filter(model -> !CHATHEAD_EXTRAS.contains(model)).toArray();
 		}
+		Glasses glasses = look.getGlasses();
+		Earring earring = look.getEarring();
+		boolean fromWorld = earring.getChatPiece() == -1;
 		ModelData[] parts = load(models);
-		if (parts == null)
+		ModelData[] worn = load(chatheadModel(glasses.getNpcId(), glasses.getChatPiece()), fromWorld
+			? pieceModel(earring.getNpcId(), earring.getPiece())
+			: chatheadModel(earring.getNpcId(), earring.getChatPiece()));
+		if (parts == null || worn == null)
 		{
 			return null;
 		}
 		Map<Integer, short[]> builtIn = new HashMap<>(BUILT_INTO_CHATHEADS);
-		for (Earring earring : Earring.values())
+		for (Earring other : Earring.values())
 		{
-			builtIn.put(chatheadModel(earring.getNpcId(), earring.getChatPiece()), earring.getColours());
+			builtIn.put(chatheadModel(other.getNpcId(), other.getChatPiece()), other.getColours());
 		}
 		// Chathead faces are all shaped alike, so glasses fit any of them where they are.
-		Glasses glasses = look.getGlasses();
-		ModelData worn = loadChatheadPiece(glasses.getNpcId(), glasses.getChatPiece());
-		Earring earring = look.getEarring();
-		boolean fromWorld = earring.getChatPiece() == -1;
-		Unlit unlit = join(look, parts, earringFaces(models, parts, builtIn), worn, fromWorld
-			? enlarged(loadPiece(earring.getNpcId(), earring.getPiece()))
-			: loadChatheadPiece(earring.getNpcId(), earring.getChatPiece()));
+		Unlit unlit = join(look, parts, earringFaces(models, parts, builtIn), worn[0], fromWorld ? enlarged(worn[1]) : worn[1]);
 		Mouth mouth = Mouth.find(client, models, parts, unlit.data, unlit.hidden);
 		// Lit as the game lights chatheads, which is the default.
 		Model model = hide(unlit.data.light(), unlit.hidden);
@@ -298,9 +298,9 @@ class HeadBuilder
 		return Arrays.stream(head.getPieces()).map(piece -> models[piece]).filter(model -> !leftOut.contains(model)).toArray();
 	}
 
-	/** Loads models, or gives null if one isn't available (yet). */
+	/** Loads models, or gives null if one isn't available (yet). An id of -1 is for no model and stays null. */
 	@Nullable
-	private ModelData[] load(@Nullable int[] models)
+	private ModelData[] load(@Nullable int... models)
 	{
 		if (models == null || models.length == 0)
 		{
@@ -309,8 +309,8 @@ class HeadBuilder
 		ModelData[] loaded = new ModelData[models.length];
 		for (int i = 0; i < models.length; i++)
 		{
-			loaded[i] = client.loadModelData(models[i]);
-			if (loaded[i] == null)
+			loaded[i] = models[i] == -1 ? null : client.loadModelData(models[i]);
+			if (loaded[i] == null && models[i] != -1)
 			{
 				log.debug("Barber Shop: model {} not loaded", models[i]);
 				return null;
@@ -571,14 +571,6 @@ class HeadBuilder
 	ModelData loadPiece(int npcId, int piece)
 	{
 		int model = pieceModel(npcId, piece);
-		return model == -1 ? null : client.loadModelData(model);
-	}
-
-	/** One piece of an NPC's chathead, or null if it isn't available. */
-	@Nullable
-	private ModelData loadChatheadPiece(int npcId, int piece)
-	{
-		int model = chatheadModel(npcId, piece);
 		return model == -1 ? null : client.loadModelData(model);
 	}
 

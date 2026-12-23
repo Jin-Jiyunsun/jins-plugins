@@ -34,6 +34,17 @@ class HeadBuilder
 	static final short BASE_HAIR = 6798;
 	static final short BASE_HAIR_SHADE = -10304;
 
+	// Hair and beards that are in the base hair colour in dialogue but not in the world, or the other way round:
+	// NPC id to the colour they're in there.
+	private static final Map<Integer, Short> OTHER_HAIR = new HashMap<>();
+	static
+	{
+		// The sailor's hair in the world.
+		OTHER_HAIR.put(NpcID.RED_ROCK_SAILOR_F_2, (short) 3604);
+		// Angus's moustache in dialogue.
+		OTHER_HAIR.put(NpcID.WYRMSCRAIG_VILLAGER_2, (short) 6674);
+	}
+
 	// Heads with hair modelled under a hat that is its own piece: NPC id to the hat's piece, always left out,
 	// as hats don't belong in a hairstyle.
 	private static final Map<Integer, Integer> HAT_PIECES = new HashMap<>();
@@ -361,6 +372,11 @@ class HeadBuilder
 		}
 		if (hair != -1)
 		{
+			Short other = OTHER_HAIR.get(look.getHead().getNpcId());
+			if (other != null)
+			{
+				data.recolor(other, BASE_HAIR);
+			}
 			// Faces still on the base hair colours are hair or beard.
 			data.recolor(BASE_HAIR, (short) (hair >>> 16));
 			data.recolor(BASE_HAIR_SHADE, (short) hair);

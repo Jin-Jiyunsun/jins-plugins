@@ -74,6 +74,14 @@ public class ImmersiveCookingPlugin extends Plugin
 	// A face counts as facing up if its normal is within about 25 degrees of straight up.
 	private static final float UP_FACING = 0.9f;
 
+	// An oven's floor is at least this big, with at least this much room above it (a pie is about 30 high).
+	private static final float MIN_OVEN_AREA = 1500;
+	private static final int MIN_OVEN_ROOM = 36;
+	// How far above the floor to look for the oven's walls.
+	private static final int OVEN_WALL_HEIGHT = 12;
+	// Just above the floor, so the two don't flicker.
+	private static final int OVEN_CLEARANCE = 1;
+
 	// 128 is 100%.
 	private static final int MODEL_SCALE = 96;
 	// The shared raw/cooked/burnt meat model is small next to the others, so it's drawn this much bigger.
@@ -130,10 +138,20 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.HUNTINGBEAST_SPEEDY2_MEAT, ItemID.DASHINGKEBBIT_COOKED), Map.entry(ItemID.HUNTING_FENNECFOX_MEAT, ItemID.FENNECFOX_COOKED),
 		Map.entry(ItemID.HUNTING_ANTELOPESUN_MEAT, ItemID.ANTELOPESUN_COOKED), Map.entry(ItemID.HUNTING_ANTELOPEMOON_MEAT, ItemID.ANTELOPEMOON_COOKED),
 		Map.entry(ItemID.HUNTING_GRAAHK_MEAT, ItemID.GRAAHK_COOKED), Map.entry(ItemID.HUNTING_LARUPIA_MEAT, ItemID.LARUPIA_COOKED),
-		Map.entry(ItemID.HUNTING_KYATT_MEAT, ItemID.KYATT_COOKED)
+		Map.entry(ItemID.HUNTING_KYATT_MEAT, ItemID.KYATT_COOKED),
+		// Pies.
+		Map.entry(ItemID.UNCOOKED_REDBERRY_PIE, ItemID.REDBERRY_PIE), Map.entry(ItemID.UNCOOKED_MEAT_PIE, ItemID.MEAT_PIE),
+		Map.entry(ItemID.UNCOOKED_MUD_PIE, ItemID.MUD_PIE), Map.entry(ItemID.UNCOOKED_APPLE_PIE, ItemID.APPLE_PIE),
+		Map.entry(ItemID.UNCOOKED_GARDEN_PIE, ItemID.GARDEN_PIE), Map.entry(ItemID.UNCOOKED_FISH_PIE, ItemID.FISH_PIE),
+		Map.entry(ItemID.UNCOOKED_BOTANICAL_PIE, ItemID.BOTANICAL_PIE), Map.entry(ItemID.UNCOOKED_MUSHROOM_PIE, ItemID.MUSHROOM_PIE),
+		Map.entry(ItemID.UNCOOKED_ADMIRAL_PIE, ItemID.ADMIRAL_PIE), Map.entry(ItemID.UNCOOKED_DRAGONFRUIT_PIE, ItemID.DRAGONFRUIT_PIE),
+		Map.entry(ItemID.UNCOOKED_WILD_PIE, ItemID.WILD_PIE), Map.entry(ItemID.UNCOOKED_SUMMER_PIE, ItemID.SUMMER_PIE),
+		// Other baking.
+		Map.entry(ItemID.BREAD_DOUGH, ItemID.BREAD), Map.entry(ItemID.UNCOOKED_PITTA_BREAD, ItemID.PITTA_BREAD),
+		Map.entry(ItemID.UNCOOKED_CAKE, ItemID.CAKE), Map.entry(ItemID.UNCOOKED_PIZZA, ItemID.PLAIN_PIZZA)
 	);
 
-	// Burnt models. Foods missing here (e.g. moss lizard, bream) can't burn.
+	// Burnt models. Foods missing here (e.g. moss lizard, bream, pitta bread) can't burn.
 	static final Map<Integer, Integer> BURNT_BY_RAW = Map.ofEntries(
 		Map.entry(ItemID.RAW_SWORDFISH, ItemID.BURNT_SWORDFISH), Map.entry(ItemID.RAW_LOBSTER, ItemID.BURNT_LOBSTER),
 		Map.entry(ItemID.RAW_SHARK, ItemID.BURNT_SHARK), Map.entry(ItemID.RAW_MANTARAY, ItemID.BURNT_MANTARAY),
@@ -167,10 +185,32 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.HUNTINGBEAST_SPEEDY2_MEAT, ItemID.BURNT_KEBBIT), Map.entry(ItemID.HUNTING_FENNECFOX_MEAT, ItemID.BURNT_FOXMEAT),
 		Map.entry(ItemID.HUNTING_ANTELOPESUN_MEAT, ItemID.BURNT_ANTELOPE), Map.entry(ItemID.HUNTING_ANTELOPEMOON_MEAT, ItemID.BURNT_ANTELOPE),
 		Map.entry(ItemID.HUNTING_GRAAHK_MEAT, ItemID.BURNT_LARGEBEAST), Map.entry(ItemID.HUNTING_LARUPIA_MEAT, ItemID.BURNT_LARGEBEAST),
-		Map.entry(ItemID.HUNTING_KYATT_MEAT, ItemID.BURNT_LARGEBEAST)
+		Map.entry(ItemID.HUNTING_KYATT_MEAT, ItemID.BURNT_LARGEBEAST),
+		Map.entry(ItemID.UNCOOKED_REDBERRY_PIE, ItemID.BURNT_PIE), Map.entry(ItemID.UNCOOKED_MEAT_PIE, ItemID.BURNT_PIE),
+		Map.entry(ItemID.UNCOOKED_MUD_PIE, ItemID.BURNT_PIE), Map.entry(ItemID.UNCOOKED_APPLE_PIE, ItemID.BURNT_PIE),
+		Map.entry(ItemID.UNCOOKED_GARDEN_PIE, ItemID.BURNT_PIE), Map.entry(ItemID.UNCOOKED_FISH_PIE, ItemID.BURNT_PIE),
+		Map.entry(ItemID.UNCOOKED_BOTANICAL_PIE, ItemID.BURNT_PIE), Map.entry(ItemID.UNCOOKED_MUSHROOM_PIE, ItemID.BURNT_PIE),
+		Map.entry(ItemID.UNCOOKED_ADMIRAL_PIE, ItemID.BURNT_PIE), Map.entry(ItemID.UNCOOKED_DRAGONFRUIT_PIE, ItemID.BURNT_PIE),
+		Map.entry(ItemID.UNCOOKED_WILD_PIE, ItemID.BURNT_PIE), Map.entry(ItemID.UNCOOKED_SUMMER_PIE, ItemID.BURNT_PIE),
+		Map.entry(ItemID.BREAD_DOUGH, ItemID.BURNT_BREAD), Map.entry(ItemID.UNCOOKED_CAKE, ItemID.BURNT_CAKE),
+		Map.entry(ItemID.UNCOOKED_PIZZA, ItemID.BURNT_PIZZA)
 	);
 
 	private static final Set<Integer> RAW_FOOD_ITEM_IDS = COOKED_BY_RAW.keySet();
+
+	// These only bake on a range, not on a fire, and go in its oven if it has an open one.
+	private static final Set<Integer> BAKED_ITEM_IDS = Set.of(
+		ItemID.UNCOOKED_REDBERRY_PIE, ItemID.UNCOOKED_MEAT_PIE, ItemID.UNCOOKED_MUD_PIE, ItemID.UNCOOKED_APPLE_PIE,
+		ItemID.UNCOOKED_GARDEN_PIE, ItemID.UNCOOKED_FISH_PIE, ItemID.UNCOOKED_BOTANICAL_PIE, ItemID.UNCOOKED_MUSHROOM_PIE,
+		ItemID.UNCOOKED_ADMIRAL_PIE, ItemID.UNCOOKED_DRAGONFRUIT_PIE, ItemID.UNCOOKED_WILD_PIE, ItemID.UNCOOKED_SUMMER_PIE,
+		ItemID.BREAD_DOUGH, ItemID.UNCOOKED_PITTA_BREAD, ItemID.UNCOOKED_CAKE, ItemID.UNCOOKED_PIZZA);
+
+	// Raw, cooked or burnt.
+	private static boolean isBaked(int itemId)
+	{
+		return BAKED_ITEM_IDS.stream().anyMatch(raw -> raw == itemId || COOKED_BY_RAW.get(raw) == itemId
+			|| BURNT_BY_RAW.getOrDefault(raw, -1) == itemId);
+	}
 
 	// Things food can be used on that have neither a "Cook" option nor "fire" in their name.
 	// POH_STOVE_6 is the POH steel range. The fancy range has a "Cook" option; the ovens aren't supported.
@@ -225,6 +265,9 @@ public class ImmersiveCookingPlugin extends Plugin
 	private LocalPoint lastCookLocation;
 	// How high the food floats at the cook location; kept with lastCookLocation.
 	private int cookHoverHeight = HOVER_HEIGHT;
+	// Where baked food goes instead, on a range with an open oven; otherwise null.
+	private LocalPoint ovenLocation;
+	private int ovenHeight;
 	// The middle of the range or fire, and half its size to the east and north.
 	private LocalPoint cookObjectMiddle;
 	private int cookObjectHalfEast;
@@ -354,9 +397,13 @@ public class ImmersiveCookingPlugin extends Plugin
 			pendingCookLocation = LocalPoint.fromScene(sceneX, sceneY, client.getTopLevelWorldView()).dx(EAST_OFFSET);
 			cookHoverHeight = HOVER_HEIGHT;
 		}
-		log.debug("Cook spot: object={}, found={}, offset={}, location={}, height={}", objectId,
+		float[] oven = model != null ? findOven(model) : null;
+		ovenLocation = oven != null ? object.getLocalLocation().dx(Math.round(oven[0])).dy(Math.round(oven[1])) : null;
+		ovenHeight = oven != null ? Math.round(oven[2]) : 0;
+		log.debug("Cook spot: object={}, found={}, offset={}, location={}, height={}, oven={}", objectId,
 			spot == null ? "nothing" : hob ? "hob" : "surface",
-			spot == null ? "-" : Math.round(spot[0]) + "," + Math.round(spot[1]), pendingCookLocation, cookHoverHeight);
+			spot == null ? "-" : Math.round(spot[0]) + "," + Math.round(spot[1]), pendingCookLocation, cookHoverHeight,
+			oven == null ? "none" : Math.round(oven[0]) + "," + Math.round(oven[1]) + " height " + ovenHeight);
 		lastCookLocation = pendingCookLocation;
 	}
 
@@ -653,6 +700,126 @@ public class ImmersiveCookingPlugin extends Plugin
 		return new float[]{sumX / total, sumZ / total, -top + SURFACE_CLEARANCE};
 	}
 
+	// An open oven: a flat floor with room above it, walls on three sides and one side open. What's above counts
+	// whichever way it faces, as some ovens have no ceiling, only the range's top. Returns the middle of the floor,
+	// {east, north, height}, or null.
+	private static float[] findOven(Model model)
+	{
+		float[] x = model.getVerticesX();
+		float[] y = model.getVerticesY();
+		float[] z = model.getVerticesZ();
+		int[] a = model.getFaceIndices1();
+		int[] b = model.getFaceIndices2();
+		int[] c = model.getFaceIndices3();
+
+		// By height: area, area times middle x and z, then the lowest and highest x and z.
+		Map<Integer, float[]> floors = new HashMap<>();
+		for (int f = 0; f < model.getFaceCount(); f++)
+		{
+			float area = upArea(model, f);
+			float middleX = (x[a[f]] + x[b[f]] + x[c[f]]) / 3;
+			float middleY = (y[a[f]] + y[b[f]] + y[c[f]]) / 3;
+			float middleZ = (z[a[f]] + z[b[f]] + z[c[f]]) / 3;
+			if (area == 0)
+			{
+				continue;
+			}
+			float room = distanceToFace(model, middleX, middleY, middleZ, 0, -1, 0);
+			if (room < MIN_OVEN_ROOM || room == Float.MAX_VALUE)
+			{
+				continue;
+			}
+			float[] floor = floors.computeIfAbsent(heightBucket(model, f), height -> new float[]{0, 0, 0,
+				Float.MAX_VALUE, -Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE});
+			floor[0] += area;
+			floor[1] += area * middleX;
+			floor[2] += area * middleZ;
+			for (int v : new int[]{a[f], b[f], c[f]})
+			{
+				floor[3] = Math.min(floor[3], x[v]);
+				floor[4] = Math.max(floor[4], x[v]);
+				floor[5] = Math.min(floor[5], z[v]);
+				floor[6] = Math.max(floor[6], z[v]);
+			}
+		}
+
+		float[] best = null;
+		float bestArea = MIN_OVEN_AREA;
+		for (Map.Entry<Integer, float[]> entry : floors.entrySet())
+		{
+			float[] floor = entry.getValue();
+			if (floor[0] < bestArea)
+			{
+				continue;
+			}
+			float middleX = floor[1] / floor[0], middleZ = floor[2] / floor[0];
+			if (openSides(model, middleX, entry.getKey() - OVEN_WALL_HEIGHT, middleZ, (floor[4] - floor[3]) / 4, (floor[6] - floor[5]) / 4) == 1)
+			{
+				bestArea = floor[0];
+				best = new float[]{middleX, middleZ, -entry.getKey() + OVEN_CLEARANCE};
+			}
+		}
+		return best;
+	}
+
+	// How many of the four sides have nothing in the way, by most of five points around the given one (so a stray
+	// spark doesn't count as a wall).
+	private static int openSides(Model model, float x, float y, float z, float spreadX, float spreadZ)
+	{
+		float[][] points = {{0, 0}, {spreadX, 0}, {-spreadX, 0}, {0, spreadZ}, {0, -spreadZ}};
+		int open = 0;
+		for (int[] side : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
+		{
+			int clear = 0;
+			for (float[] point : points)
+			{
+				if (distanceToFace(model, x + point[0], y, z + point[1], side[0], 0, side[1]) == Float.MAX_VALUE)
+				{
+					clear++;
+				}
+			}
+			if (clear > points.length / 2)
+			{
+				open++;
+			}
+		}
+		return open;
+	}
+
+	// How far it is from a point to the nearest face in a direction, whichever way the face points, or MAX_VALUE.
+	private static float distanceToFace(Model model, float fromX, float fromY, float fromZ, int dirX, int dirY, int dirZ)
+	{
+		float[] x = model.getVerticesX();
+		float[] y = model.getVerticesY();
+		float[] z = model.getVerticesZ();
+		int[] a = model.getFaceIndices1();
+		int[] b = model.getFaceIndices2();
+		int[] c = model.getFaceIndices3();
+		float nearest = Float.MAX_VALUE;
+		for (int f = 0; f < model.getFaceCount(); f++)
+		{
+			float ux = x[b[f]] - x[a[f]], uy = y[b[f]] - y[a[f]], uz = z[b[f]] - z[a[f]];
+			float vx = x[c[f]] - x[a[f]], vy = y[c[f]] - y[a[f]], vz = z[c[f]] - z[a[f]];
+			float px = dirY * vz - dirZ * vy, py = dirZ * vx - dirX * vz, pz = dirX * vy - dirY * vx;
+			float det = ux * px + uy * py + uz * pz;
+			if (Math.abs(det) < 0.001f)
+			{
+				continue;
+			}
+			float sx = fromX - x[a[f]], sy = fromY - y[a[f]], sz = fromZ - z[a[f]];
+			float u = (sx * px + sy * py + sz * pz) / det;
+			float qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux;
+			float v = (dirX * qx + dirY * qy + dirZ * qz) / det;
+			float distance = (vx * qx + vy * qy + vz * qz) / det;
+			// Past 1, to skip the face the point is on.
+			if (u >= 0 && v >= 0 && u + v <= 1 && distance > 1)
+			{
+				nearest = Math.min(nearest, distance);
+			}
+		}
+		return nearest;
+	}
+
 	@Subscribe
 	public void onMenuOptionClicked(MenuOptionClicked event)
 	{
@@ -663,7 +830,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		{
 			Widget selectedWidget = client.getSelectedWidget();
 			int itemId = selectedWidget != null ? selectedWidget.getItemId() : -1;
-			if (!RAW_FOOD_ITEM_IDS.contains(itemId) || !isCookingObject(event.getId()))
+			if (!RAW_FOOD_ITEM_IDS.contains(itemId) || !isCookingObject(event.getId(), itemId))
 			{
 				return;
 			}
@@ -724,7 +891,7 @@ public class ImmersiveCookingPlugin extends Plugin
 	}
 
 	// Ranges have a "Cook" option; fires have none, so they're matched by name. A few others are listed.
-	private boolean isCookingObject(int objectId)
+	private boolean isCookingObject(int objectId, int itemId)
 	{
 		if (OTHER_COOKING_OBJECTS.contains(objectId))
 		{
@@ -755,7 +922,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		String name = object.getName();
 		boolean isFire = name != null && name.toLowerCase().contains("fire");
 		log.debug("Use-on object: id={}, name={}, isFire={}", objectId, name, isFire);
-		return isFire;
+		return isFire && !BAKED_ITEM_IDS.contains(itemId);
 	}
 
 	@Subscribe
@@ -1080,9 +1247,14 @@ public class ImmersiveCookingPlugin extends Plugin
 		// Matched precisely: "You eat the shark.", "Are you sure you wish to cook..." and
 		// "The fire burns out" would otherwise pass as results.
 		boolean burnt = message.startsWith("you accidentally");
-		boolean cooked = message.startsWith("you successfully cook") || message.startsWith("you cook ");
+		boolean cooked = message.startsWith("you successfully cook") || message.startsWith("you successfully bake")
+			|| message.startsWith("you manage to cook") || message.startsWith("you cook ");
 		if (!burnt && !cooked)
 		{
+			if (pendingCookItemId != -1)
+			{
+				log.debug("Not a cook result: {}", message);
+			}
 			return;
 		}
 		log.debug("Cook result message: {}", message);
@@ -1116,7 +1288,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		if (resultItemId == null)
 		{
 			// No burnt model for this food.
-			playSmoke();
+			playSmoke(pendingCookItemId);
 			hideModel();
 			scheduleNextRaw();
 		}
@@ -1231,7 +1403,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		hideAtTick = client.getTickCount() + RESULT_DISPLAY_TICKS;
 		if (burnt)
 		{
-			playSmoke();
+			playSmoke(resultItemId);
 		}
 	}
 
@@ -1250,7 +1422,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		return result;
 	}
 
-	private void playSmoke()
+	private void playSmoke(int itemId)
 	{
 		ModelData modelData = client.loadModelData(SMOKE_MODEL);
 		if (modelData == null)
@@ -1262,9 +1434,15 @@ public class ImmersiveCookingPlugin extends Plugin
 		RuneLiteObject smoke = smokeObject;
 		smokeObject.setAnimationController(new AnimationController(client, AnimationID.FORESTRY_CAMPFIRE)
 			.setOnFinished(controller -> smoke.setActive(false)));
-		smokeObject.setLocation(pendingCookLocation, client.getTopLevelWorldView().getPlane());
-		smokeObject.setZ(smokeObject.getZ() - cookHoverHeight);
+		placeAtCookSpot(smokeObject, itemId);
 		smokeObject.setActive(true);
+	}
+
+	private void placeAtCookSpot(RuneLiteObject object, int itemId)
+	{
+		boolean inOven = ovenLocation != null && isBaked(shownItem.applyAsInt(itemId));
+		object.setLocation(inOven ? ovenLocation : pendingCookLocation, client.getTopLevelWorldView().getPlane());
+		object.setZ(object.getZ() - (inOven ? ovenHeight : cookHoverHeight));
 	}
 
 	private void showModel(int itemId)
@@ -1278,8 +1456,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		boolean wasAlreadyVisible = foodObject.isActive();
 		displayedItemId = itemId;
 
-		foodObject.setLocation(pendingCookLocation, client.getTopLevelWorldView().getPlane());
-		foodObject.setZ(foodObject.getZ() - cookHoverHeight);
+		placeAtCookSpot(foodObject, itemId);
 
 		// Swapping what's already on screen (raw -> result) is instant; a fresh appearance pops in.
 		if (wasAlreadyVisible)
@@ -1350,6 +1527,7 @@ public class ImmersiveCookingPlugin extends Plugin
 	{
 		if (displayedItemId != -1 && fadeState == FadeState.NONE)
 		{
+			placeAtCookSpot(foodObject, displayedItemId);
 			foodObject.setModel(buildItemModel(displayedItemId, MODEL_SCALE));
 		}
 	}

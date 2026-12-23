@@ -1,23 +1,17 @@
 package com.barbershop;
 
 import com.google.inject.Provides;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.IntPredicate;
 import javax.inject.Inject;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.Constants;
 import net.runelite.api.GameState;
 import net.runelite.api.JagexColor;
 import net.runelite.api.Model;
 import net.runelite.api.ModelData;
-import net.runelite.api.NPCComposition;
 import net.runelite.api.Perspective;
 import net.runelite.api.Player;
 import net.runelite.api.PlayerComposition;
@@ -27,13 +21,9 @@ import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameStateChanged;
-import net.runelite.api.events.GameTick;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.InterfaceID;
-import net.runelite.api.widgets.Widget;
-import net.runelite.api.widgets.WidgetModelType;
-import net.runelite.api.widgets.WidgetType;
 import net.runelite.api.gameval.NpcID;
 import net.runelite.api.kit.KitType;
 import net.runelite.client.callback.ClientThread;
@@ -44,13 +34,13 @@ import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.ui.overlay.OverlayManager;
 
 /**
  * Hides the player's own head and draws an NPC's head that copies its every move: the game
  * still animates the real head with the real body and gear, and each frame the NPC head is
  * moved the way the hidden head moved.
  */
-@Slf4j
 @PluginDescriptor(
 	name = "Barber Shop",
 	description = "Wear the head and hair of a non-player character",
@@ -93,36 +83,6 @@ public class BarberShopPlugin extends Plugin
 		NpcID.PORT_TASK_MASTER_PRIFDDINAS
 	));
 
-	// Chathead models of the glasses and hats the heads are worn without, left out of the dialogue head too.
-	private static final Set<Integer> CHATHEAD_EXTRAS = new HashSet<>(Arrays.asList(
-		78, // Reldo's glasses, also Fortunato's
-		59025, // Crew Registrar's monocle
-		59023, // Eleanor's glasses
-		59990, // Receptionist (Red Rock)'s glasses
-		59009, // Adventurer Ada's hat
-		59984, // Captain Maclean's hat
-		59822 // Mercenary (Port Roberts)'s hat
-	));
-
-	// Earrings built into chathead models, by model id: their colours. A chathead can't hide faces, so the
-	// earring takes the head's hair colour instead, through the NPC's colour swaps.
-	private static final Map<Integer, short[]> CHATHEAD_EARRINGS = new HashMap<>();
-	static
-	{
-		// Gwyna's fish
-		CHATHEAD_EARRINGS.put(59014, new short[]{-29632, -29624, -28476, -28460, -28452, -28018, -28010, -27766});
-		// Eleanor's gems
-		CHATHEAD_EARRINGS.put(56369, new short[]{23853});
-		// Auburn citizen (rich woman)
-		CHATHEAD_EARRINGS.put(56373, new short[]{2993});
-		// Auburn, Kastori and Tal Teklan rich men
-		CHATHEAD_EARRINGS.put(56381, new short[]{2993});
-	}
-
-	// An NPC whose definition lends its long colour swap lists (13) to a chathead whose own are too short;
-	// rarely seen, as its own look changes while the player's dialogue is open.
-	private static final int CHATHEAD_CARRIER = NpcID.BAS_REBECCA;
-
 	// Stand-in hairstyles (kit ids) per body type, used when headgear has emptied the hair slot.
 	private static final int STAND_IN_HAIR_A = 0;
 	private static final int STAND_IN_HAIR_B = 45;
@@ -140,20 +100,13 @@ public class BarberShopPlugin extends Plugin
 	private RenderCallbackManager renderCallbackManager;
 
 	@Inject
+	private OverlayManager overlayManager;
+
+	@Inject
 	private HeadBuilder headBuilder;
 
-	// The worn head's NPC shown in the player's dialogue, and the NPC id it's shown under: its own, or
-	// CHATHEAD_CARRIER's when its own colour swaps are too few.
-	private int chatheadWorn = -1;
-	private int chatheadShown = -1;
-	// Puts back the NPC definition arrays changed for the dialogue head.
-	private final List<Runnable> chatheadRestores = new ArrayList<>();
-	// NPCs' own chathead model lists, by NPC id, while changed.
-	private final Map<Integer, int[]> chatheadModelsOriginal = new HashMap<>();
-	// The colours of the worn heads' chathead models, by model id, once loaded.
-	private final Map<Integer, Set<Short>> chatheadColours = new HashMap<>();
-	// The glasses drawn over the dialogue chathead.
-	private Widget chatGlasses;
+	@Inject
+	private DialogueHead dialogueHead;
 
 	// Whether the head is set up and shown this frame, so the draw hook may move it.
 	private boolean tracking;
@@ -174,7 +127,7 @@ public class BarberShopPlugin extends Plugin
 		}
 	};
 
-	// The NPC head: a still copy moved every frame, its unmoved positions kept apart.
+	// What the head was last built to look like, or null if it isn't worn.
 	private Look built;
 	// Raises (negative) or lowers the head in its own frame; set by the debug plugin while measuring.
 	static int heightNudge;
@@ -187,6 +140,7 @@ public class BarberShopPlugin extends Plugin
 	private boolean skinMatched;
 	// The head's skin colour (hue and saturation part), to tell its skin faces apart.
 	private int headSkinHueSat;
+	// The NPC head: a still copy moved every frame, its unmoved positions kept apart.
 	private RuneLiteObject headObject;
 	private Model headModel;
 	// For the debug plugin: the NPC head as last built, and the player's own head faces.
@@ -221,15 +175,17 @@ public class BarberShopPlugin extends Plugin
 	protected void startUp()
 	{
 		renderCallbackManager.register(drawCallback);
+		overlayManager.add(dialogueHead);
 	}
 
 	@Override
 	protected void shutDown()
 	{
 		renderCallbackManager.unregister(drawCallback);
+		overlayManager.remove(dialogueHead);
 		clientThread.invoke(() ->
 		{
-			restoreChathead();
+			dialogueHead.show(null);
 			clear();
 		});
 	}
@@ -264,333 +220,27 @@ public class BarberShopPlugin extends Plugin
 	{
 		if (event.getGroupId() == InterfaceID.CHAT_RIGHT)
 		{
-			// The dialogue fills in its head after loading.
-			clientThread.invokeLater(this::swapChathead);
+			dialogueHead.restart();
 		}
-	}
-
-	@Subscribe
-	public void onGameTick(GameTick event)
-	{
-		swapChathead();
-	}
-
-	/**
-	 * Shows the worn head's NPC chathead in place of the player's own in their dialogue, with the chosen glasses
-	 * drawn over it.
-	 */
-	private void swapChathead()
-	{
-		if (built != null && config.dialogueHead())
-		{
-			loadChatheadColours(built.getHead().getNpcId());
-		}
-		Widget chathead = client.getWidget(InterfaceID.ChatRight.HEAD);
-		if (chathead == null)
-		{
-			restoreChathead();
-			return;
-		}
-		if (chathead.getModelType() == WidgetModelType.LOCAL_PLAYER_CHATHEAD && config.dialogueHead() && built != null && fit != null)
-		{
-			int shown = dressChathead(built.getHead().getNpcId());
-			chathead.setModelType(WidgetModelType.NPC_CHATHEAD);
-			chathead.setModelId(shown);
-		}
-		boolean swapped = chatheadShown != -1 && chathead.getModelType() == WidgetModelType.NPC_CHATHEAD
-			&& chathead.getModelId() == chatheadShown;
-		showChatheadGlasses(chathead, swapped && !HeadBuilder.OWN_GLASSES.contains(chatheadWorn) ? config.glasses() : Glasses.NONE);
-	}
-
-	/**
-	 * The game draws an NPC chathead from the NPC definition's chathead models and colour swaps, which the API
-	 * hands out as the definition's own arrays, changed while the dialogue is open and put back after. Glasses
-	 * and hats in CHATHEAD_EXTRAS become a copy of the first model; the base skin and hair colours take the
-	 * player's (or the custom hair colour); built-in earrings take the hair colour. Swaps of colours the
-	 * chathead doesn't use are dropped to make room; if there's still too little, the chathead is shown under
-	 * CHATHEAD_CARRIER's definition, whose lists are longer.
-	 *
-	 * @return the NPC id to show the chathead as
-	 */
-	private int dressChathead(int npcId)
-	{
-		if (chatheadWorn == npcId)
-		{
-			return chatheadShown;
-		}
-		restoreChathead();
-		chatheadWorn = npcId;
-		chatheadShown = npcId;
-		NPCComposition npc = client.getNpcDefinition(npcId);
-		int[] own = npc == null ? null : npc.getChatheadModels();
-		if (own == null || own.length == 0)
-		{
-			return npcId;
-		}
-		int[] models = own.clone();
-		for (int i = 1; i < models.length; i++)
-		{
-			if (CHATHEAD_EXTRAS.contains(models[i]))
-			{
-				models[i] = models[0];
-			}
-		}
-
-		Player player = client.getLocalPlayer();
-		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
-		int skin = composition == null ? -1 : playerSkin(composition);
-		int hair = composition == null ? -1 : hairColours(composition);
-		short[] find = npc.getColorToReplace();
-		short[] replace = npc.getColorToReplaceWith();
-		int size = find == null || replace == null ? 0 : Math.min(find.length, replace.length);
-		List<short[]> swaps = new ArrayList<>();
-		for (int i = 0; i < size; i++)
-		{
-			short to = replace[i];
-			if (find[i] == HeadBuilder.BASE_SKIN && skin != -1)
-			{
-				to = (short) skin;
-			}
-			else if (find[i] == HeadBuilder.BASE_HAIR && hair != -1)
-			{
-				to = (short) (hair >>> 16);
-			}
-			else if (find[i] == HeadBuilder.BASE_HAIR_SHADE && hair != -1)
-			{
-				to = (short) hair;
-			}
-			swaps.add(new short[]{find[i], to});
-		}
-		short earringColour = hair != -1 ? (short) (hair >>> 16) : HeadBuilder.BASE_HAIR;
-		for (short[] swap : swaps)
-		{
-			if (swap[0] == HeadBuilder.BASE_HAIR)
-			{
-				earringColour = swap[1];
-			}
-		}
-		int ownSwaps = swaps.size();
-		for (int model : models)
-		{
-			short[] colours = CHATHEAD_EARRINGS.get(model);
-			for (int i = 0; colours != null && i < colours.length; i++)
-			{
-				short[] swap = null;
-				for (short[] existing : swaps)
-				{
-					swap = existing[0] == colours[i] ? existing : swap;
-				}
-				if (swap != null)
-				{
-					swap[1] = earringColour;
-				}
-				else
-				{
-					swaps.add(new short[]{colours[i], earringColour});
-				}
-			}
-		}
-
-		// Swaps of colours the chathead doesn't have (and no earlier swap makes) do nothing.
-		Set<Short> used = new HashSet<>();
-		boolean known = true;
-		for (int model : models)
-		{
-			Set<Short> colours = chatheadColours.get(model);
-			known &= colours != null;
-			if (colours != null)
-			{
-				used.addAll(colours);
-			}
-		}
-		if (known)
-		{
-			Set<Short> made = new HashSet<>(used);
-			List<short[]> kept = new ArrayList<>();
-			for (int i = 0; i < swaps.size(); i++)
-			{
-				short[] swap = swaps.get(i);
-				if (made.contains(swap[0]))
-				{
-					kept.add(swap);
-					made.add(swap[1]);
-				}
-				else if (i < ownSwaps)
-				{
-					ownSwaps--;
-				}
-			}
-			swaps = kept;
-		}
-
-		NPCComposition target = npc;
-		if (swaps.size() > size)
-		{
-			NPCComposition carrier = npcId == CHATHEAD_CARRIER ? null : client.getNpcDefinition(CHATHEAD_CARRIER);
-			short[] carrierFind = carrier == null ? null : carrier.getColorToReplace();
-			short[] carrierReplace = carrier == null ? null : carrier.getColorToReplaceWith();
-			int[] carrierModels = carrier == null ? null : carrier.getChatheadModels();
-			if (carrierFind != null && carrierReplace != null && carrierModels != null
-				&& Math.min(carrierFind.length, carrierReplace.length) >= swaps.size() && carrierModels.length >= models.length)
-			{
-				target = carrier;
-				chatheadShown = CHATHEAD_CARRIER;
-			}
-			else
-			{
-				// Not enough room for the earring: it keeps its own colours.
-				log.debug("Barber Shop: no room to recolour the chathead earring of {}", npcId);
-				swaps = swaps.subList(0, Math.min(ownSwaps, size));
-			}
-		}
-
-		int[] targetModels = target.getChatheadModels();
-		chatheadModelsOriginal.put(chatheadShown, targetModels.clone());
-		save(targetModels);
-		for (int i = 0; i < targetModels.length; i++)
-		{
-			targetModels[i] = i < models.length ? models[i] : models[0];
-		}
-		short[] targetFind = target.getColorToReplace();
-		short[] targetReplace = target.getColorToReplaceWith();
-		if (targetFind != null && targetReplace != null)
-		{
-			save(targetFind);
-			save(targetReplace);
-			for (int i = 0; i < Math.min(targetFind.length, targetReplace.length); i++)
-			{
-				// Unneeded swaps change a colour into itself.
-				short[] swap = i < swaps.size() ? swaps.get(i) : new short[]{0, 0};
-				targetFind[i] = swap[0];
-				targetReplace[i] = swap[1];
-			}
-		}
-		return chatheadShown;
-	}
-
-	private void save(short[] array)
-	{
-		short[] copy = array.clone();
-		chatheadRestores.add(() -> System.arraycopy(copy, 0, array, 0, copy.length));
-	}
-
-	private void save(int[] array)
-	{
-		int[] copy = array.clone();
-		chatheadRestores.add(() -> System.arraycopy(copy, 0, array, 0, copy.length));
-	}
-
-	/** Loads the colours of an NPC's chathead models, if not loaded yet. */
-	private void loadChatheadColours(int npcId)
-	{
-		int[] models = chatheadModelsOriginal.get(npcId);
-		if (models == null)
-		{
-			NPCComposition npc = client.getNpcDefinition(npcId);
-			models = npc == null ? null : npc.getChatheadModels();
-		}
-		for (int i = 0; models != null && i < models.length; i++)
-		{
-			if (!chatheadColours.containsKey(models[i]))
-			{
-				ModelData data = client.loadModelData(models[i]);
-				if (data != null)
-				{
-					Set<Short> colours = new HashSet<>();
-					for (short colour : data.getFaceColors())
-					{
-						colours.add(colour);
-					}
-					chatheadColours.put(models[i], colours);
-				}
-			}
-		}
-	}
-
-	/**
-	 * Draws the glasses' own chathead model in a widget over the dialogue chathead, placed, turned and animated
-	 * as it is. The widget goes with the dialogue when it closes.
-	 */
-	private void showChatheadGlasses(Widget chathead, Glasses glasses)
-	{
-		Widget parent = chathead.getParent();
-		Widget[] children = parent == null ? null : parent.getDynamicChildren();
-		if (chatGlasses != null && (children == null || !Arrays.asList(children).contains(chatGlasses)))
-		{
-			chatGlasses = null;
-		}
-		int model = glasses == Glasses.NONE ? -1 : chatheadModel(glasses.getNpcId(), glasses.getChatPiece());
-		if (model == -1 || parent == null)
-		{
-			hideChatheadGlasses();
-			return;
-		}
-		boolean created = chatGlasses == null;
-		if (created)
-		{
-			chatGlasses = parent.createChild(WidgetType.MODEL);
-		}
-		chatGlasses.setModelType(WidgetModelType.MODEL);
-		chatGlasses.setModelId(model);
-		chatGlasses.setOriginalX(chathead.getOriginalX());
-		chatGlasses.setOriginalY(chathead.getOriginalY());
-		chatGlasses.setOriginalWidth(chathead.getOriginalWidth());
-		chatGlasses.setOriginalHeight(chathead.getOriginalHeight());
-		chatGlasses.setXPositionMode(chathead.getXPositionMode());
-		chatGlasses.setYPositionMode(chathead.getYPositionMode());
-		chatGlasses.setWidthMode(chathead.getWidthMode());
-		chatGlasses.setHeightMode(chathead.getHeightMode());
-		chatGlasses.setRotationX(chathead.getRotationX());
-		chatGlasses.setRotationY(chathead.getRotationY());
-		chatGlasses.setRotationZ(chathead.getRotationZ());
-		chatGlasses.setModelZoom(chathead.getModelZoom());
-		chatGlasses.setHidden(chathead.isSelfHidden());
-		if (created || chatGlasses.getAnimationId() != chathead.getAnimationId())
-		{
-			// Started together so they stay in step.
-			chathead.setAnimationId(chathead.getAnimationId());
-			chatGlasses.setAnimationId(chathead.getAnimationId());
-		}
-		chatGlasses.revalidate();
-	}
-
-	private void hideChatheadGlasses()
-	{
-		if (chatGlasses != null)
-		{
-			chatGlasses.setHidden(true);
-			chatGlasses = null;
-		}
-	}
-
-	/** An NPC's chathead model, from its definition's own list even while that is changed for the dialogue. */
-	private int chatheadModel(int npcId, int piece)
-	{
-		int[] models = chatheadModelsOriginal.get(npcId);
-		if (models == null)
-		{
-			NPCComposition npc = client.getNpcDefinition(npcId);
-			models = npc == null ? null : npc.getChatheadModels();
-		}
-		return models == null || piece < 0 || piece >= models.length ? -1 : models[piece];
-	}
-
-	/** Puts back the NPC definitions' own chathead models and colours after the player's dialogue. */
-	private void restoreChathead()
-	{
-		hideChatheadGlasses();
-		for (int i = chatheadRestores.size() - 1; i >= 0; i--)
-		{
-			chatheadRestores.get(i).run();
-		}
-		chatheadRestores.clear();
-		chatheadModelsOriginal.clear();
-		chatheadWorn = -1;
-		chatheadShown = -1;
 	}
 
 	@Subscribe
 	public void onBeforeRender(BeforeRender event)
+	{
+		wearHead();
+		dialogueHead.show(config.dialogueHead() && !transformed() ? built : null);
+	}
+
+	/** Whether the player has been turned into something else, such as a monkey, whose head dialogue shows then. */
+	private boolean transformed()
+	{
+		Player player = client.getLocalPlayer();
+		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
+		return composition != null && composition.getTransformedNpcId() != -1;
+	}
+
+	/** Shows the chosen head on the player for this frame. */
+	private void wearHead()
 	{
 		tracking = false;
 

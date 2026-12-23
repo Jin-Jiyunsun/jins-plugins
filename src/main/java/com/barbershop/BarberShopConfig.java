@@ -112,7 +112,7 @@ public interface BarberShopConfig extends Config
 	@ConfigItem(
 		keyName = "dialogueHead",
 		name = "Dialogue head",
-		description = "Shows the head's NPC chathead in place of yours<br>when you speak in dialogue. It keeps the NPC's<br>own colours, hat and jewellery.",
+		description = "Shows the head in place of your own when you<br>speak in dialogue, in the same colours and with<br>the same glasses and earring.",
 		position = 9
 	)
 	default boolean dialogueHead()

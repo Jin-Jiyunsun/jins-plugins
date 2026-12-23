@@ -6,8 +6,8 @@ import net.runelite.api.gameval.NpcID;
 
 /**
  * Glasses that can be added to any head: the NPC who wears them, which of its model pieces and chathead models
- * they are, and how far to move them down and back (model units) on each body type's heads, as they're shaped
- * for their NPC's face.
+ * they are, and how far to move them down and back (model units) on each body type's heads in the world, as
+ * they're shaped for their NPC's face.
  */
 @Getter
 @RequiredArgsConstructor

@@ -1,2 +1,2 @@
 @AGENTS.md
-@IMMERSIVEWEATHER.local.md
+@DYNAMICWEATHER.local.md

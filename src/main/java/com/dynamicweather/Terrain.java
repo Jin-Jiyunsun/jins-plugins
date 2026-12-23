@@ -1,0 +1,205 @@
+package com.dynamicweather;
+
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Constants;
+import net.runelite.api.Perspective;
+import net.runelite.api.Scene;
+import net.runelite.api.Tile;
+import net.runelite.api.WorldView;
+
+// The loaded scene's ground, roofs and higher floors as seen from one floor, read once so they're quick to look up many times a frame.
+// Places are in local coordinates; heights count downwards, as the game's do.
+@Slf4j
+class Terrain
+{
+	// Where no roof model is found over a roofed tile, the roof is taken to be about one storey above its top floor.
+	private static final int ROOF_ABOVE_FLOOR = 300;
+	private static final int TILE = Perspective.LOCAL_TILE_SIZE;
+	// Floor paint in this colour isn't drawn.
+	private static final int HIDDEN_COLOUR = 12345678;
+
+	final int plane;
+	private final int sizeX;
+	private final int sizeY;
+	private final int[][][] heights;
+	// The floor each tile's ground is on: the one above where a bridge crosses it.
+	private final byte[][] level;
+	private final boolean[][] roofed;
+	// The height of the top roofed floor over each roofed tile.
+	private final int[][] roofFloor;
+	private final Roofs roofs;
+	// The heights of the highest floor drawn above each tile's ground, such as a castle's upper levels, or null.
+	private final int[][][][] upper;
+	private final byte[][] upperPlane;
+	// The floor the roof over each roofed tile is on, where it has to be guessed.
+	private final byte[][] roofPlane;
+
+	Terrain(WorldView wv, Roofs roofs)
+	{
+		this.roofs = roofs;
+		long start = System.nanoTime();
+		plane = wv.getPlane();
+		sizeX = wv.getSizeX();
+		sizeY = wv.getSizeY();
+		heights = wv.getTileHeights();
+		byte[][][] settings = wv.getTileSettings();
+		Scene scene = wv.getScene();
+		Tile[][][] tiles = scene == null ? null : scene.getTiles();
+		level = new byte[sizeX][sizeY];
+		roofed = new boolean[sizeX][sizeY];
+		roofFloor = new int[sizeX][sizeY];
+		upper = new int[sizeX][sizeY][][];
+		upperPlane = new byte[sizeX][sizeY];
+		roofPlane = new byte[sizeX][sizeY];
+		for (int x = 0; x < sizeX; x++)
+		{
+			for (int y = 0; y < sizeY; y++)
+			{
+				int floor = groundFloor(tiles, plane, x, y);
+				level[x][y] = (byte) (floor < 3 && (settings[1][x][y] & Constants.TILE_FLAG_BRIDGE) != 0 ? floor + 1 : floor);
+				int top = floor;
+				// Nothing can be over the top floor.
+				while (top < settings.length - 1 && (settings[top][x][y] & Constants.TILE_FLAG_UNDER_ROOF) != 0)
+				{
+					top++;
+				}
+				roofed[x][y] = top > floor;
+				roofPlane[x][y] = (byte) top;
+				// The highest roofed floor is the one below where the flags stop.
+				roofFloor[x][y] = roofed[x][y] ? heights[top - 1][x][y] : 0;
+				for (int above = settings.length - 1; above > floor; above--)
+				{
+					if (hasFloor(tiles, above, x, y))
+					{
+						upperPlane[x][y] = (byte) above;
+						upper[x][y] = heights[above < 3 && (settings[1][x][y] & Constants.TILE_FLAG_BRIDGE) != 0 ? above + 1 : above];
+						break;
+					}
+				}
+			}
+		}
+		log.debug("Terrain read in {} ms", (System.nanoTime() - start) / 100_000 / 10.0);
+	}
+
+	// The floor a tile's ground is on. Upstairs, tiles outside have no floor, so it's one of those below.
+	private static int groundFloor(Tile[][][] tiles, int plane, int x, int y)
+	{
+		int floor = plane;
+		while (floor > 0 && !hasFloor(tiles, floor, x, y))
+		{
+			floor--;
+		}
+		return floor;
+	}
+
+	private static boolean hasFloor(Tile[][][] tiles, int plane, int x, int y)
+	{
+		if (tiles == null)
+		{
+			return true;
+		}
+		Tile tile = tiles[plane][x][y];
+		return tile != null && (tile.getSceneTilePaint() != null && tile.getSceneTilePaint().getNeColor() != HIDDEN_COLOUR
+			|| tile.getSceneTileModel() != null);
+	}
+
+	// The ground's height at each tile corner, from the floor of the tile to its north-east.
+	int[][] corners()
+	{
+		int[][] corners = new int[sizeX + 1][sizeY + 1];
+		for (int x = 0; x <= sizeX; x++)
+		{
+			for (int y = 0; y <= sizeY; y++)
+			{
+				corners[x][y] = heights[level[Math.min(x, sizeX - 1)][Math.min(y, sizeY - 1)]][x][y];
+			}
+		}
+		return corners;
+	}
+
+	// The height of the ground, worked out as the game does, or 0 off the scene.
+	int height(int x, int y)
+	{
+		int sx = x >> Perspective.LOCAL_COORD_BITS;
+		int sy = y >> Perspective.LOCAL_COORD_BITS;
+		if (sx < 0 || sy < 0 || sx >= sizeX || sy >= sizeY)
+		{
+			return 0;
+		}
+		return heightOn(heights[level[sx][sy]], x, y);
+	}
+
+	// The height at a spot on one floor's corner heights, worked out as the game does.
+	private static int heightOn(int[][] h, int x, int y)
+	{
+		int sx = x >> Perspective.LOCAL_COORD_BITS;
+		int sy = y >> Perspective.LOCAL_COORD_BITS;
+		int fx = x & (TILE - 1);
+		int fy = y & (TILE - 1);
+		int south = fx * h[sx + 1][sy] + (TILE - fx) * h[sx][sy] >> Perspective.LOCAL_COORD_BITS;
+		int north = h[sx][sy + 1] * (TILE - fx) + fx * h[sx + 1][sy + 1] >> Perspective.LOCAL_COORD_BITS;
+		return (TILE - fy) * south + fy * north >> Perspective.LOCAL_COORD_BITS;
+	}
+
+	// Whether someone on the scene's current floor is under a roof at a tile, by the mark the game itself goes by. It's
+	// only on the floor they're on, so standing on top of a roof doesn't count.
+	static boolean isRoofed(WorldView wv, int sceneX, int sceneY)
+	{
+		if (sceneX < 0 || sceneY < 0 || sceneX >= wv.getSizeX() || sceneY >= wv.getSizeY())
+		{
+			return false;
+		}
+		return (wv.getTileSettings()[wv.getPlane()][sceneX][sceneY] & Constants.TILE_FLAG_UNDER_ROOF) != 0;
+	}
+
+	private boolean isRoofed(int x, int y)
+	{
+		int sx = x >> Perspective.LOCAL_COORD_BITS;
+		int sy = y >> Perspective.LOCAL_COORD_BITS;
+		return sx >= 0 && sy >= 0 && sx < sizeX && sy < sizeY && roofed[sx][sy];
+	}
+
+	// Height above the given ground of a roof model or a higher floor that something coming down meets, or 0 for
+	// neither. Roof models can reach past the roofed tiles, as eaves do.
+	int surfaceHeight(int x, int y, int ground)
+	{
+		int top = roofs.topAt(x, y);
+		int sx = x >> Perspective.LOCAL_COORD_BITS;
+		int sy = y >> Perspective.LOCAL_COORD_BITS;
+		if (sx >= 0 && sy >= 0 && sx < sizeX && sy < sizeY && upper[sx][sy] != null)
+		{
+			top = Math.min(top, heightOn(upper[sx][sy], x, y));
+		}
+		return Math.max(0, ground - top);
+	}
+
+	// The same for a roofed tile where no roof was found, or 0 if it's open.
+	int guessedRoofHeight(int x, int y, int ground)
+	{
+		return isRoofed(x, y)
+			? ground - roofFloor[x >> Perspective.LOCAL_COORD_BITS][y >> Perspective.LOCAL_COORD_BITS] + ROOF_ABOVE_FLOOR : 0;
+	}
+
+	// The tile that whatever roofHeight finds belongs to, packed as in Roofs.
+	int roofTile(int x, int y)
+	{
+		int sx = x >> Perspective.LOCAL_COORD_BITS;
+		int sy = y >> Perspective.LOCAL_COORD_BITS;
+		if (sx < 0 || sy < 0 || sx >= sizeX || sy >= sizeY)
+		{
+			return 0;
+		}
+		int top = roofs.topAt(x, y);
+		if (upper[sx][sy] != null && heightOn(upper[sx][sy], x, y) < top)
+		{
+			return Roofs.pack(upperPlane[sx][sy], sx, sy);
+		}
+		return top != Roofs.NONE ? roofs.ownerAt(sx, sy) : Roofs.pack(roofPlane[sx][sy], sx, sy);
+	}
+
+	int roofHeight(int x, int y, int ground)
+	{
+		int surface = surfaceHeight(x, y, ground);
+		return surface > 0 ? surface : guessedRoofHeight(x, y, ground);
+	}
+}

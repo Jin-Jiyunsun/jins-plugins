@@ -51,6 +51,9 @@ public class BarberShopPlugin extends Plugin
 {
 	// The standing pose puts the player's head this far below where it's modelled, so NPC heads go down too.
 	private static final int HEAD_DROP = 2;
+	// In that pose, points of the player's own head below this height (y points down) can belong to the neck, which
+	// bends with the body.
+	private static final int NECK_TOP = -174;
 
 	// The game's skin tones, in the order of the player's skin colour setting (from the client).
 	private static final short[] SKIN_TONES = {
@@ -162,8 +165,10 @@ public class BarberShopPlugin extends Plugin
 	private HeadFit fit;
 	private int[] hiddenColours;
 	private int[] savedColours;
-	// Standing heights of the player's own head, by vertex of their animated model, for the neck line.
+	// Standing heights of the player's own head, by vertex of their animated model, and the lowest of them, for the
+	// neck line.
 	private float[] ownRestY;
+	private float ownBottom;
 
 	// The choices for which everything has been loaded ahead of time, see preload.
 	private String preloaded;
@@ -716,7 +721,9 @@ public class BarberShopPlugin extends Plugin
 			restZ[corners[i]] = rest.getVerticesZ()[restCorners[i]];
 		}
 		ownRestY = restY;
-		fit = HeadFit.of(Arrays.stream(corners).distinct().toArray(), restX, restY, restZ);
+		ownBottom = (float) Arrays.stream(corners).mapToDouble(point -> restY[point]).max().orElse(0);
+		// Only what's above the neck tells how the head itself moves.
+		fit = HeadFit.of(Arrays.stream(corners).distinct().filter(point -> restY[point] < NECK_TOP).toArray(), restX, restY, restZ);
 		return fit != null;
 	}
 
@@ -823,7 +830,7 @@ public class BarberShopPlugin extends Plugin
 	/** Below this height (y points down) the player's own neck shows instead of the new head's. */
 	private float neckLine()
 	{
-		return fit.restBottom() - cutAt;
+		return ownBottom - cutAt;
 	}
 
 	private void showOwnHead()

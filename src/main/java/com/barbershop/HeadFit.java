@@ -103,17 +103,6 @@ final class HeadFit
 		}
 	}
 
-	/** The lowest point of the player's own head at rest (largest y, as y points down). */
-	float restBottom()
-	{
-		float bottom = -Float.MAX_VALUE;
-		for (float y : restY)
-		{
-			bottom = Math.max(bottom, y);
-		}
-		return bottom;
-	}
-
 	private static double[][] invert(double[][] m)
 	{
 		int n = m.length;

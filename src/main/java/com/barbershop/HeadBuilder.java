@@ -335,6 +335,19 @@ class HeadBuilder
 		short[] replace = npc.getColorToReplaceWith();
 		if (find != null && replace != null)
 		{
+			// Some NPCs have other parts in their skin or hair colour as well, such as a collar that passes for a
+			// neck. Those get the base colours first, so they go along with the rest.
+			for (short base : new short[]{BASE_SKIN, BASE_HAIR, BASE_HAIR_SHADE})
+			{
+				int own = npcColour(find, replace, base);
+				for (int i = 0; i < find.length && i < replace.length; i++)
+				{
+					if ((replace[i] & 0xFFFF) == own && find[i] != BASE_SKIN && find[i] != BASE_HAIR && find[i] != BASE_HAIR_SHADE)
+					{
+						data.recolor(find[i], base);
+					}
+				}
+			}
 			for (int i = 0; i < find.length && i < replace.length; i++)
 			{
 				// The NPC's own skin and hair colours are left out when others go on instead.
@@ -367,23 +380,23 @@ class HeadBuilder
 			return look.getSkin();
 		}
 		NPCComposition npc = client.getNpcDefinition(look.getHead().getNpcId());
-		return npc == null ? BASE_SKIN : npcSkin(npc.getColorToReplace(), npc.getColorToReplaceWith());
+		return npc == null ? BASE_SKIN : npcColour(npc.getColorToReplace(), npc.getColorToReplaceWith(), BASE_SKIN);
 	}
 
-	/** The colour an NPC gives the base skin colour, or the base colour if it keeps it. */
-	private static int npcSkin(short[] find, short[] replace)
+	/** The colour an NPC gives one of the base colours, or the base colour if it keeps it. */
+	private static int npcColour(short[] find, short[] replace, short base)
 	{
 		if (find != null && replace != null)
 		{
 			for (int i = 0; i < find.length && i < replace.length; i++)
 			{
-				if (find[i] == BASE_SKIN)
+				if (find[i] == base)
 				{
 					return replace[i] & 0xFFFF;
 				}
 			}
 		}
-		return BASE_SKIN;
+		return base & 0xFFFF;
 	}
 
 	/** Which faces of a model piece are in the given colours. */

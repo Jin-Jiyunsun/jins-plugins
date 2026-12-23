@@ -138,6 +138,12 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.RAW_RED_CRAB_MEAT, ItemID.RED_CRAB_MEAT), Map.entry(ItemID.RAW_BLUE_CRAB_MEAT, ItemID.BLUE_CRAB_MEAT),
 		Map.entry(ItemID.RAW_RAINBOW_CRAB_MEAT, ItemID.RAINBOW_CRAB_MEAT),
 		Map.entry(ItemID.RAW_BEEF_UNDEAD, ItemID.COOKED_MEAT_UNDEAD), Map.entry(ItemID.RAW_CHICKEN_UNDEAD, ItemID.COOKED_CHICKEN_UNDEAD),
+		Map.entry(ItemID.HUNDRED_PIRATE_GIANT_CRAB_MEAT, ItemID.HUNDRED_PIRATE_GIANT_CRAB_MEAT_5),
+		Map.entry(ItemID.HUNDRED_PIRATE_RAW_FISHCAKE, ItemID.HUNDRED_PIRATE_FISHCAKE),
+		Map.entry(ItemID.SNAIL_CORPSE1, ItemID.SNAIL_CORPSE_COOKED1), Map.entry(ItemID.SNAIL_CORPSE2, ItemID.SNAIL_CORPSE_COOKED2),
+		Map.entry(ItemID.SNAIL_CORPSE3, ItemID.SNAIL_CORPSE_COOKED3), Map.entry(ItemID.WRAPPED_OOMLIE, ItemID.COOKED_OOMLIE),
+		Map.entry(ItemID.TBW_SPIDER_ON_STICK_RAW, ItemID.TBW_SPIDER_ON_STICK_COOKED),
+		Map.entry(ItemID.TBW_SPIDER_ON_SHAFT_RAW, ItemID.TBW_SPIDER_ON_SHAFT_COOKED),
 		// Varlamore hunter meats.
 		Map.entry(ItemID.HUNTINGBEAST_WILD_MEAT, ItemID.WILDKEBBIT_COOKED), Map.entry(ItemID.HUNTINGBEAST_BARBED_MEAT, ItemID.BARBKEBBIT_COOKED),
 		Map.entry(ItemID.HUNTINGBEAST_SPEEDY2_MEAT, ItemID.DASHINGKEBBIT_COOKED), Map.entry(ItemID.HUNTING_FENNECFOX_MEAT, ItemID.FENNECFOX_COOKED),
@@ -152,13 +158,18 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.UNCOOKED_ADMIRAL_PIE, ItemID.ADMIRAL_PIE), Map.entry(ItemID.UNCOOKED_DRAGONFRUIT_PIE, ItemID.DRAGONFRUIT_PIE),
 		Map.entry(ItemID.UNCOOKED_WILD_PIE, ItemID.WILD_PIE), Map.entry(ItemID.UNCOOKED_SUMMER_PIE, ItemID.SUMMER_PIE),
 		Map.entry(ItemID.SWEETCORN, ItemID.SWEETCORN_COOKED),
+		// In bowls.
+		Map.entry(ItemID.UNCOOKED_STEW, ItemID.STEW), Map.entry(ItemID.UNCOOKED_CURRY, ItemID.CURRY),
+		Map.entry(ItemID.BOWL_EGG_RAW, ItemID.BOWL_EGG_SCRAMBLED), Map.entry(ItemID.BOWL_ONION, ItemID.BOWL_ONION_FRIED),
+		Map.entry(ItemID.BOWL_MUSHROOM_RAW, ItemID.BOWL_MUSHROOM_FRIED),
 		// Other baking.
 		Map.entry(ItemID.BREAD_DOUGH, ItemID.BREAD), Map.entry(ItemID.UNCOOKED_PITTA_BREAD, ItemID.PITTA_BREAD),
 		Map.entry(ItemID.UNCOOKED_CAKE, ItemID.CAKE), Map.entry(ItemID.UNCOOKED_PIZZA, ItemID.PLAIN_PIZZA),
+		Map.entry(ItemID._100GUIDE_GUIDECAKE_UNCOOKED, ItemID._100GUIDE_GUIDECAKE),
 		Map.entry(ItemID.POTATO, ItemID.POTATO_BAKED)
 	);
 
-	// Burnt models. Foods missing here (e.g. moss lizard, bream, pitta bread, harpoonfish) can't burn, or burn to ashes (karambwanji).
+	// Burnt models. Foods missing here (e.g. moss lizard, bream, pitta bread, harpoonfish, guide cake) can't burn, or burn to ashes (karambwanji).
 	static final Map<Integer, Integer> BURNT_BY_RAW = Map.ofEntries(
 		Map.entry(ItemID.RAW_SWORDFISH, ItemID.BURNT_SWORDFISH), Map.entry(ItemID.RAW_LOBSTER, ItemID.BURNT_LOBSTER),
 		Map.entry(ItemID.RAW_SHARK, ItemID.BURNT_SHARK), Map.entry(ItemID.RAW_MANTARAY, ItemID.BURNT_MANTARAY),
@@ -176,6 +187,15 @@ public class ImmersiveCookingPlugin extends Plugin
 		Map.entry(ItemID.RAW_TBONE_STEAK, ItemID.TBONE_STEAK_BURNED),
 		Map.entry(ItemID.RAW_BEEF_UNDEAD, ItemID.BURNT_MEAT), Map.entry(ItemID.RAW_CHICKEN_UNDEAD, ItemID.BURNT_CHICKEN),
 		Map.entry(ItemID.SWEETCORN, ItemID.SWEETCORN_BURNT),
+		Map.entry(ItemID.UNCOOKED_STEW, ItemID.BURNT_STEW), Map.entry(ItemID.UNCOOKED_CURRY, ItemID.BURNT_CURRY),
+		Map.entry(ItemID.BOWL_EGG_RAW, ItemID.BOWL_EGG_BURNT), Map.entry(ItemID.BOWL_ONION, ItemID.BOWL_ONION_BURNT),
+		Map.entry(ItemID.BOWL_MUSHROOM_RAW, ItemID.BOWL_MUSHROOM_BURNT),
+		Map.entry(ItemID.HUNDRED_PIRATE_GIANT_CRAB_MEAT, ItemID.HUNDRED_PIRATE_BURNED_GIANT_CRAB_MEAT),
+		Map.entry(ItemID.HUNDRED_PIRATE_RAW_FISHCAKE, ItemID.HUNDRED_PIRATE_BURNED_FISHCAKE),
+		Map.entry(ItemID.SNAIL_CORPSE1, ItemID.BURNT_SNAIL), Map.entry(ItemID.SNAIL_CORPSE2, ItemID.BURNT_SNAIL),
+		Map.entry(ItemID.SNAIL_CORPSE3, ItemID.BURNT_SNAIL), Map.entry(ItemID.WRAPPED_OOMLIE, ItemID.BURNT_OOMLIE),
+		Map.entry(ItemID.TBW_SPIDER_ON_STICK_RAW, ItemID.TBW_SPIDER_ON_STICK_BURNT),
+		Map.entry(ItemID.TBW_SPIDER_ON_SHAFT_RAW, ItemID.TBW_SPIDER_ON_SHAFT_BURNT),
 		// Officially the burnt skewered rabbit, but it's the right look.
 		Map.entry(ItemID.RAW_RABBIT, ItemID.SPIT_BURNED_RABBIT_MEAT),
 		Map.entry(ItemID.RAW_UGTHANKI_MEAT, ItemID.BURNT_MEAT), Map.entry(ItemID.YAK_MEAT_RAW, ItemID.BURNT_MEAT),
@@ -213,6 +233,7 @@ public class ImmersiveCookingPlugin extends Plugin
 		ItemID.UNCOOKED_GARDEN_PIE, ItemID.UNCOOKED_FISH_PIE, ItemID.UNCOOKED_BOTANICAL_PIE, ItemID.UNCOOKED_MUSHROOM_PIE,
 		ItemID.UNCOOKED_ADMIRAL_PIE, ItemID.UNCOOKED_DRAGONFRUIT_PIE, ItemID.UNCOOKED_WILD_PIE, ItemID.UNCOOKED_SUMMER_PIE,
 		ItemID.BREAD_DOUGH, ItemID.UNCOOKED_PITTA_BREAD, ItemID.UNCOOKED_CAKE, ItemID.UNCOOKED_PIZZA,
+		ItemID._100GUIDE_GUIDECAKE_UNCOOKED,
 		ItemID.POTATO);
 
 	// These also go in an open oven, but cook on anything.
@@ -1230,9 +1251,9 @@ public class ImmersiveCookingPlugin extends Plugin
 				// The dialog says "Shark", not "Raw shark".
 				String name = client.getItemDefinition(rawItemId).getName().toLowerCase();
 				addRawFoodName(name, rawItemId);
-				if (name.startsWith("raw "))
+				if (name.startsWith("raw ") || name.startsWith("uncooked "))
 				{
-					addRawFoodName(name.substring(4), rawItemId);
+					addRawFoodName(name.substring(name.indexOf(' ') + 1), rawItemId);
 				}
 				// Some foods, like karambwan, are labelled by what they cook into.
 				addRawFoodName(client.getItemDefinition(COOKED_BY_RAW.get(rawItemId)).getName().toLowerCase(), rawItemId);
@@ -1380,9 +1401,10 @@ public class ImmersiveCookingPlugin extends Plugin
 
 		// Matched precisely: "You eat the shark.", "Are you sure you wish to cook..." and
 		// "The fire burns out" would otherwise pass as results.
-		boolean burnt = message.startsWith("you accidentally");
+		boolean burnt = message.startsWith("you accidentally") || message.startsWith("you burn the mushroom");
 		boolean cooked = message.startsWith("you successfully cook") || message.startsWith("you successfully bake")
-			|| message.startsWith("you manage to cook") || message.startsWith("you cook ")
+			|| message.startsWith("you successfully scramble") || message.startsWith("you successfully fry")
+			|| message.startsWith("you manage to cook") || message.startsWith("you cook ") || message.startsWith("you roast a")
 			// Undead meat: "The undead beef is now cooked, but it may not be good to eat."
 			|| message.startsWith("the undead") && message.contains("is now cooked");
 		if (!burnt && !cooked)

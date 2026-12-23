@@ -1,8 +1,10 @@
 package com.barbershop;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -256,55 +258,54 @@ class HeadBuilder
 	 */
 	private Unlit join(Look look, ModelData head, boolean[] hideFaces, @Nullable ModelData glasses, @Nullable ModelData earring)
 	{
-		// With a see-through value per face, made if the pieces have none, so animations can fade it.
-		ModelData data = head.cloneColors().cloneTransparencies(true);
-		boolean[] skin = recolour(data, client.getNpcDefinition(look.getHead().getNpcId()), look);
+		ModelData coloured = head.cloneColors();
+		boolean[] skin = recolour(coloured, client.getNpcDefinition(look.getHead().getNpcId()), look);
+		List<ModelData> parts = new ArrayList<>();
+		parts.add(coloured);
+		boolean[] hidden = hideFaces;
 		// Added after the head's colour swaps so they can't change the glasses.
 		if (glasses != null)
 		{
-			data = client.mergeModels(data, inColour(glasses, look)).cloneTransparencies(true);
+			parts.add(inColour(glasses, look));
+			hidden = Arrays.copyOf(hidden, hidden.length + glasses.getFaceCount());
 		}
-		int earringStart = data.getFaceCount();
-		boolean[] hidden = Arrays.copyOf(hideFaces, earringStart);
+		int earringStart = hidden.length;
+		int mirroredStart = Integer.MAX_VALUE;
 		if (earring != null)
 		{
 			// The earring comes with the rest of its NPC's head, so all but its own faces are hidden.
 			boolean[] own = facesIn(earring, look.getEarring().getColours());
 			EarringSide side = look.getSide();
-			if (look.getEarring().isPair())
+			boolean pair = look.getEarring().isPair();
+			if (pair && side != EarringSide.BOTH)
 			{
 				// One of the pair per side, by which side of the face each face is on.
-				if (side != EarringSide.BOTH)
-				{
-					own = onSide(earring, own, side == EarringSide.RIGHT);
-				}
-				data = client.mergeModels(data, earringCopy(earring, own, look, false)).cloneTransparencies(true);
+				own = onSide(earring, own, side == EarringSide.RIGHT);
+			}
+			if (pair || side != EarringSide.LEFT)
+			{
+				parts.add(earringCopy(earring, own, look, false));
 				hidden = join(hidden, own);
 			}
-			else
+			if (!pair && side != EarringSide.RIGHT)
 			{
-				if (side != EarringSide.LEFT)
-				{
-					data = client.mergeModels(data, earringCopy(earring, own, look, false)).cloneTransparencies(true);
-					hidden = join(hidden, own);
-				}
-				if (side != EarringSide.RIGHT)
-				{
-					// A left one is a copy mirrored across the face. Mirroring turns faces inside out, so their
-					// corners are put back in drawing order, in the merged model's own face lists (the copy's are
-					// shared with the game's cached model).
-					data = client.mergeModels(data, earringCopy(earring, own, look, true)).cloneTransparencies(true);
-					int[] b = data.getFaceIndices2();
-					int[] c = data.getFaceIndices3();
-					for (int face = hidden.length; face < data.getFaceCount(); face++)
-					{
-						int corner = b[face];
-						b[face] = c[face];
-						c[face] = corner;
-					}
-					hidden = join(hidden, own);
-				}
+				// A left one is a copy mirrored across the face.
+				mirroredStart = hidden.length;
+				parts.add(earringCopy(earring, own, look, true));
+				hidden = join(hidden, own);
 			}
+		}
+		// With a see-through value per face, made if the pieces have none, so animations can fade it.
+		ModelData data = client.mergeModels(parts.toArray(new ModelData[0])).cloneTransparencies(true);
+		// Mirroring turns faces inside out, so their corners are put back in drawing order, in the merged model's own
+		// face lists (the copy's are shared with the game's cached model).
+		int[] b = data.getFaceIndices2();
+		int[] c = data.getFaceIndices3();
+		for (int face = mirroredStart; face < hidden.length; face++)
+		{
+			int corner = b[face];
+			b[face] = c[face];
+			c[face] = corner;
 		}
 		// Faces to be hidden are first shrunk to a point: a hidden face still counts towards the shading of
 		// the vertices it shares, which darkened or flattened the visible faces around it.

@@ -18,8 +18,9 @@ public enum Glasses
 	ROUND("Round", NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP, 2, 1, 5404, -3, -5, 0, 0),
 	// Reldo's, made for a body type A face; on type B they sat too far forward and up.
 	SQUARE("Square", NpcID.RELDO_WITHBOOK, 7, 2, 5652, 0, 0, 3, 3),
-	// The Crew Registrar's, on the right eye. The only one with a lens, in a colour of its own.
-	MONOCLE("Monocle", NpcID.SAILING_CREW_MANAGER_1OP, 5, 1, 30, 0, 0, 0, 0);
+	// The Crew Registrar's, on the right eye and made for a body type B face too. The only one with a lens, in a
+	// colour of its own.
+	MONOCLE("Monocle", NpcID.SAILING_CREW_MANAGER_1OP, 5, 1, 30, -3, -5, 0, 0);
 
 	private final String name;
 	private final int npcId;

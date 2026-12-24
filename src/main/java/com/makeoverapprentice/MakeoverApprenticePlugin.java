@@ -50,8 +50,8 @@ import net.runelite.client.ui.overlay.OverlayManager;
  */
 @PluginDescriptor(
 	name = "Makeover Apprentice",
-	description = "Wear the head and hair of a non-player character",
-	tags = {"hair", "hairstyle", "head", "cosmetic", "transmog", "npc", "fashion"}
+	description = "Wear NPC hairstyles, beards, glasses, earrings and pipes that only you can see",
+	tags = {"hair", "hairstyle", "head", "beard", "glasses", "earring", "pipe", "elf", "cosmetic", "transmog", "npc", "fashion"}
 )
 public class MakeoverApprenticePlugin extends Plugin
 {

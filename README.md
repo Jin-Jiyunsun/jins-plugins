@@ -1,2 +1,19 @@
 # Makeover Apprentice
-Wear the head and hair of a non-player character. Only you can see it.
+
+<p align="center">
+<img width="1168" height="575" alt="makeover-trio-close" src="https://github.com/user-attachments/assets/de9afc86-796b-4f69-ae82-77e7fe175eaf" />
+</p>
+
+Wear the hairstyles of NPCs from around Gielinor. Only you can see it.
+
+- Pick from over 40 hairstyles, with a separate list for each body type.
+- Add glasses, earrings, a pipe or elf ears, to your own hair as well.
+- Hairstyles for body type A can have another beard.
+- Hair takes your own colour or one you pick. Glasses, earrings and pipes have their own colours, and your eye colour can be changed in dialogue.
+- Your hats go over the hair. Headgear that hides your hair looks as it always does.
+
+## Disclaimer on AI & License
+
+This plugin is developed with heavy AI assistance (Claude). Everything is tested in game by myself before shipping.
+
+BSD-2-Clause. See [LICENSE](LICENSE).

@@ -84,6 +84,10 @@ public class MakeoverApprenticePlugin extends Plugin
 
 	// How far above the player's chin the head's skin starts being hidden.
 	private static final int NECK_CUT = 10;
+	// The neck's faces all reach down to within this of the bottom of the skin. The chin's underside stays above it.
+	private static final float NECK_END = 4.5f;
+	// How large the underside of a head's chin is at least. Some beards have hardly any, and the player's own stays there.
+	private static final int CHIN_SIZE = 20;
 	// Heads whose own neck looks right, so they keep it and the player's stays hidden: by NPC id.
 	private static final Set<Integer> NO_NECK_CUT = new HashSet<>(Arrays.asList(
 		NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP
@@ -335,23 +339,23 @@ public class MakeoverApprenticePlugin extends Plugin
 		Earring earring = config.earring();
 		Pipe pipe = config.pipe();
 		boolean own = head.isNone();
+		if (PlayerBody.hidesHair(composition))
+		{
+			// Such headgear covers most of the head, so it stays as the game shows it.
+			return null;
+		}
 		// On their own head the ears have to be in a known skin colour.
 		boolean elfEars = config.elfEars() && (!own || playerSkin(composition) != -1);
 		if (own)
 		{
-			// Headgear that hides the hair covers the ears and much of the face too.
 			if (glasses == Glasses.NONE && earring == Earring.NONE && pipe == Pipe.NONE && !elfEars
-				|| PlayerBody.hidesHair(composition) || composition.getTransformedNpcId() != -1)
+				|| composition.getTransformedNpcId() != -1)
 			{
 				return null;
 			}
 			head = ownHead(composition);
 		}
-		else if (config.keepHelmets() && PlayerBody.hidesHair(composition))
-		{
-			return null;
-		}
-		Hat hat = own || !config.keepHats() || !HeadBuilder.takesHat(head) ? null : hat(composition);
+		Hat hat = own ? null : hat(composition);
 		// A chosen head always takes the player's skin colour, or the NPC's own if the player's isn't a known tone.
 		return new Look(head, playerSkin(composition), hairColours(composition, own ? HairColour.OWN : config.hairColour()),
 			glasses, gameColour(config.glassesColour()),
@@ -361,14 +365,14 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * The headgear the player has on if it leaves their hair showing, or null. While it's still loading the last one stays
+	 * The headgear the player has on, or null. While it's still loading the last one stays
 	 * on for a moment, as in the game.
 	 */
 	@Nullable
 	private Hat hat(PlayerComposition composition)
 	{
 		int worn = PlayerBody.headgear(composition);
-		if (worn == 0 || PlayerBody.hidesHair(composition))
+		if (worn == 0)
 		{
 			loadingHat = null;
 			return null;
@@ -533,7 +537,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * Hides the head's skin faces that sit wholly below the neck line, where the player's own neck shows
+	 * Hides the skin faces of the head's neck, below the neck line, where the player's own neck shows
 	 * instead. NPC necks face mostly down, away from the light, and come out a flat dark colour.
 	 */
 	private void hideNeckStub()
@@ -542,15 +546,16 @@ public class MakeoverApprenticePlugin extends Plugin
 		{
 			return;
 		}
-		float chin = neckLine();
+		float line = neckLine();
 		int[] a = headModel.getFaceIndices1();
 		int[] b = headModel.getFaceIndices2();
 		int[] c = headModel.getFaceIndices3();
 		int[] c3 = headModel.getFaceColors3();
+		float end = hasChin() ? headBottom() - NECK_END : line;
 		for (int face = 0; face < c3.length; face++)
 		{
 			if (c3[face] != -2 && headSkin[face]
-				&& headRestY[a[face]] > chin && headRestY[b[face]] > chin && headRestY[c[face]] > chin)
+				&& isNeck(headRestY[a[face]], headRestY[b[face]], headRestY[c[face]], line, end))
 			{
 				c3[face] = -2;
 			}
@@ -761,7 +766,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * Hides the player's own head, except their neck: skin faces wholly below the neck line stay, as the
+	 * Hides the player's own head, except their neck: its skin faces below the neck line stay, as the
 	 * game shades them and keeps them on the body; the new head's skin is hidden there instead.
 	 */
 	private void hideOwnHead(Model model)
@@ -770,6 +775,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		float[] restY = followed.getRestY();
 		int skinHueSat = built.getSkin() == -1 ? -1 : built.getSkin() >> 7;
 		float line = neckLine();
+		float end = hasChin() ? followed.getBottom() - NECK_END : line;
 		int[] a = model.getFaceIndices1();
 		int[] b = model.getFaceIndices2();
 		int[] c = model.getFaceIndices3();
@@ -783,7 +789,7 @@ public class MakeoverApprenticePlugin extends Plugin
 				continue;
 			}
 			boolean neck = skinHueSat >= 0 && cutAt > 0 && (c1[face] >> 7) == skinHueSat
-				&& restY[a[face]] > line && restY[b[face]] > line && restY[c[face]] > line;
+				&& isNeck(restY[a[face]], restY[b[face]], restY[c[face]], line, end);
 			if (!neck)
 			{
 				// The game's mark for a face that isn't drawn.
@@ -836,6 +842,50 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 		seam = meeting.keySet().stream().mapToInt(point -> point).toArray();
 		ownSeam = Arrays.stream(seam).map(meeting::get).toArray();
+	}
+
+	/** Whether a skin face with corners at these heights (y points down) is part of the neck, not the chin. */
+	private static boolean isNeck(float a, float b, float c, float line, float end)
+	{
+		return Math.min(a, Math.min(b, c)) > line && Math.max(a, Math.max(b, c)) > end;
+	}
+
+	/** How far down the head's skin goes. */
+	private float headBottom()
+	{
+		float bottom = -Float.MAX_VALUE;
+		for (int face = 0; face < headBase3.length; face++)
+		{
+			if (headBase3[face] != -2 && headSkin[face])
+			{
+				bottom = Math.max(bottom, Math.max(headRestY[headModel.getFaceIndices1()[face]],
+					Math.max(headRestY[headModel.getFaceIndices2()[face]], headRestY[headModel.getFaceIndices3()[face]])));
+			}
+		}
+		return bottom;
+	}
+
+	/** Whether the head's chin has an underside of its own among the skin below the neck line. */
+	private boolean hasChin()
+	{
+		float line = neckLine();
+		float end = headBottom() - NECK_END;
+		double size = 0;
+		for (int face = 0; face < headBase3.length; face++)
+		{
+			int a = headModel.getFaceIndices1()[face];
+			int b = headModel.getFaceIndices2()[face];
+			int c = headModel.getFaceIndices3()[face];
+			if (headBase3[face] == -2 || !headSkin[face] || Math.min(headRestY[a], Math.min(headRestY[b], headRestY[c])) <= line
+				|| isNeck(headRestY[a], headRestY[b], headRestY[c], line, end))
+			{
+				continue;
+			}
+			// Seen from below.
+			size += Math.abs((headRestX[b] - headRestX[a]) * (headRestZ[c] - headRestZ[a])
+				- (headRestX[c] - headRestX[a]) * (headRestZ[b] - headRestZ[a])) / 2;
+		}
+		return size >= CHIN_SIZE;
 	}
 
 	/** Below this height (y points down) the player's own neck shows instead of the new head's. */

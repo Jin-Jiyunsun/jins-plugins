@@ -4,17 +4,47 @@ import java.awt.Color;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
+import net.runelite.client.config.ConfigSection;
 
 @ConfigGroup(MakeoverApprenticeConfig.GROUP)
 public interface MakeoverApprenticeConfig extends Config
 {
 	String GROUP = "makeover-apprentice";
 
+	@ConfigSection(
+		name = "Head and hair",
+		description = "The head and hair to wear, its colour and elf ears.",
+		position = 0
+	)
+	String headSection = "headSection";
+
+	@ConfigSection(
+		name = "Glasses",
+		description = "Glasses for the head you've chosen, or your own.",
+		position = 1
+	)
+	String glassesSection = "glassesSection";
+
+	@ConfigSection(
+		name = "Earrings",
+		description = "Earrings for the head you've chosen, or your own.",
+		position = 2
+	)
+	String earringsSection = "earringsSection";
+
+	@ConfigSection(
+		name = "Pipe",
+		description = "A pipe for the head you've chosen, or your own.",
+		position = 3
+	)
+	String pipeSection = "pipeSection";
+
 	@ConfigItem(
 		keyName = "headBodyTypeA",
 		name = "Head (A)",
-		description = "The head and hair to wear while your character<br>has body type A. Only you can see it.",
-		position = 0
+		description = "The head and hair to wear while your character<br>has body type A. Only you can see it. Your own<br>hats go over it, and headgear that hides your<br>hair hides it.",
+		position = 0,
+		section = headSection
 	)
 	default BodyTypeAHead headBodyTypeA()
 	{
@@ -24,8 +54,9 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "headBodyTypeB",
 		name = "Head (B)",
-		description = "The head and hair to wear while your character<br>has body type B. Only you can see it.",
-		position = 1
+		description = "The head and hair to wear while your character<br>has body type B. Only you can see it. Your own<br>hats go over it, and headgear that hides your<br>hair hides it.",
+		position = 1,
+		section = headSection
 	)
 	default BodyTypeBHead headBodyTypeB()
 	{
@@ -36,7 +67,8 @@ public interface MakeoverApprenticeConfig extends Config
 		keyName = "hairColour",
 		name = "Hair colour",
 		description = "The colour of the head's hair and beard:<br>your own, or the custom colour below.",
-		position = 2
+		position = 2,
+		section = headSection
 	)
 	default HairColour hairColour()
 	{
@@ -47,7 +79,8 @@ public interface MakeoverApprenticeConfig extends Config
 		keyName = "customHairColour",
 		name = "Custom hair colour",
 		description = "The hair colour used when Hair colour is Custom.",
-		position = 3
+		position = 3,
+		section = headSection
 	)
 	default Color customHairColour()
 	{
@@ -57,8 +90,9 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "elfEars",
 		name = "Elf ears",
-		description = "Gives you pointed ears, on a chosen head or your own.<br>The Hood covers them, and so does headgear that hides<br>your hair.",
-		position = 4
+		description = "Gives you pointed ears, on a chosen head or your own.<br>Headgear that hides your hair covers them.",
+		position = 4,
+		section = headSection
 	)
 	default boolean elfEars()
 	{
@@ -68,8 +102,9 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "glasses",
 		name = "Glasses",
-		description = "Adds glasses to the head you've chosen, or to your own.<br>On your own, headgear that hides your hair hides them.",
-		position = 5
+		description = "Adds glasses to the head you've chosen, or to your own.<br>Headgear that hides your hair hides them.",
+		position = 0,
+		section = glassesSection
 	)
 	default Glasses glasses()
 	{
@@ -80,7 +115,8 @@ public interface MakeoverApprenticeConfig extends Config
 		keyName = "glassesColour",
 		name = "Glasses colour",
 		description = "The colour of the glasses' frame.",
-		position = 6
+		position = 1,
+		section = glassesSection
 	)
 	default Color glassesColour()
 	{
@@ -90,8 +126,9 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "earring",
 		name = "Earring",
-		description = "Adds an earring to the head you've chosen, or to your own.<br>On your own, headgear that hides your hair hides it.",
-		position = 7
+		description = "Adds an earring to the head you've chosen, or to your own.<br>Headgear that hides your hair hides it.",
+		position = 0,
+		section = earringsSection
 	)
 	default Earring earring()
 	{
@@ -102,7 +139,8 @@ public interface MakeoverApprenticeConfig extends Config
 		keyName = "earringSide",
 		name = "Earring side",
 		description = "Which ear the earring goes on.",
-		position = 8
+		position = 1,
+		section = earringsSection
 	)
 	default EarringSide earringSide()
 	{
@@ -113,7 +151,8 @@ public interface MakeoverApprenticeConfig extends Config
 		keyName = "earringColour",
 		name = "Earring colour",
 		description = "The colour of the earring, which keeps its own<br>light and dark shades.",
-		position = 9
+		position = 2,
+		section = earringsSection
 	)
 	default Color earringColour()
 	{
@@ -123,8 +162,9 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "pipe",
 		name = "Pipe",
-		description = "Adds a pipe to the head you've chosen, or to your own.<br>On your own, headgear that hides your hair hides it.",
-		position = 10
+		description = "Adds a pipe to the head you've chosen, or to your own.<br>Headgear that hides your hair hides it.",
+		position = 0,
+		section = pipeSection
 	)
 	default Pipe pipe()
 	{
@@ -135,32 +175,11 @@ public interface MakeoverApprenticeConfig extends Config
 		keyName = "pipeColour",
 		name = "Pipe colour",
 		description = "The colour of the pipe.",
-		position = 11
+		position = 1,
+		section = pipeSection
 	)
 	default Color pipeColour()
 	{
 		return new Color(97, 60, 27);
-	}
-
-	@ConfigItem(
-		keyName = "keepHats",
-		name = "Keep hats",
-		description = "Leaves your own hat or headband on, over the<br>hair you've chosen. Heads that come with a<br>hat of their own keep that one instead.",
-		position = 12
-	)
-	default boolean keepHats()
-	{
-		return false;
-	}
-
-	@ConfigItem(
-		keyName = "keepHelmets",
-		name = "Keep helmets",
-		description = "Leaves headgear that hides your hair on,<br>such as full helmets and hoods,<br>and shows your own head while it's worn.<br>For hats and headbands, see Keep hats.",
-		position = 13
-	)
-	default boolean keepHelmets()
-	{
-		return false;
 	}
 }

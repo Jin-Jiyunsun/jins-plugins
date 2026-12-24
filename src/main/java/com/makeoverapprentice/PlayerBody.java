@@ -31,7 +31,7 @@ final class PlayerBody
 	// In the standing pose, points of the player's own head below this height (y points down) can belong to the neck,
 	// which bends with the body.
 	private static final int NECK_TOP = -174;
-	// Stand-in hairstyles (kit ids) per body type, used when headgear has emptied the hair slot.
+	// Stand-in hairstyles (kit ids) per body type, used when the hair slot is empty.
 	private static final int STAND_IN_HAIR_A = 0;
 	private static final int STAND_IN_HAIR_B = 45;
 	private static final int MOST_KNOWN = 4;
@@ -109,7 +109,7 @@ final class PlayerBody
 	/**
 	 * Gets the player ready for the frame that's about to be drawn, and finds their own head in the model for it.
 	 *
-	 * @param takeOff whether to take their headgear off, as it clips through a chosen head
+	 * @param takeOff whether to take their headgear off, as a chosen head comes with it
 	 * @return null if there's no head to follow, or not yet
 	 */
 	@Nullable
@@ -198,8 +198,8 @@ final class PlayerBody
 	}
 
 	/**
-	 * Takes headgear off. If that hides the hair, the hair slot is empty, so a stand-in hairstyle goes on to give the
-	 * chosen head something to follow; it's hidden with the rest of the player's own head.
+	 * Takes headgear off. If a transmog plugin has hidden a helmet, the hair slot can still be empty, so then a stand-in
+	 * hairstyle goes on to give the chosen head something to follow; it's hidden with the rest of the player's own head.
 	 */
 	private void takeOff(PlayerComposition composition)
 	{

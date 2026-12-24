@@ -63,6 +63,13 @@ class HeadBuilder
 	// Aub, without whose hat there's a gap between the hair and the ponytail, and how far that goes in to close it.
 	private static final int LOOSE_TAIL = NpcID.FARMING_GARDENER_TREE_7;
 	private static final int TAIL_IN = 3;
+	// Redbeard Frank, whose eyepatch has a strap that sticks out of the back of his hair in the world, the eyepatch's
+	// place among his pieces, and how far the strap goes in to stay under it.
+	private static final int LOOSE_STRAP = NpcID.REDBEARD_FRANK;
+	private static final int STRAP_PIECE = 1;
+	private static final int STRAP_IN = 3;
+	// How far the patch itself comes forward, as it's level with the skin.
+	private static final int PATCH_OUT = 1;
 
 	// Elf ears come from the port master of Prifddinas in the world and from Gwyna in dialogue, whose left and right
 	// ears are alike there. They're all of the skin that reaches further out to the side than this, in the world's units.
@@ -90,25 +97,6 @@ class HeadBuilder
 	private static final int EARS_OUT_A = 2;
 	private static final int EARS_DOWN_A = -3;
 	private static final int EARS_BACK_A = -5;
-	// Heads that elf ears aren't added to: a hood they'd stick out through.
-	private static final Set<Integer> NO_ELF_EARS = new HashSet<>(Arrays.asList(
-		NpcID._100_PIRATE
-	));
-
-	// Heads with a hat of their own, which they keep on instead of the player's.
-	private static final Set<Integer> OWN_HATS = new HashSet<>(Arrays.asList(
-		NpcID.SAILING_CREW_GENERIC_1_WORLD, // Anchor hat
-		NpcID.SAILING_INTRO_RIBS_VIS, // Beanie
-		NpcID.NED, // Blue cap
-		NpcID.RAG_WINE_MERCHANT, // Bowler
-		NpcID.KING_ROALD_CUTSCENE, // Crowned
-		NpcID.WISE_OLD_MAN, // Goggles
-		NpcID._100_PIRATE, // Hood
-		NpcID.PARTYROOM_PETE, // Party crown
-		NpcID.REDBEARD_FRANK, // Pirate captain
-		NpcID.SAILING_CREW_CAPTAIN_SIAD_WORLD, // Sailor cap
-		NpcID.FEUD_ALI_M // Turban
-	));
 
 	// Chathead models of players, bald and with short hair, that some hats come with in dialogue, such as the Cavalier mask.
 	private static final int[] HAT_HEADS = {63, 53, 120, 114};
@@ -139,7 +127,7 @@ class HeadBuilder
 	// Chathead models of the glasses, hats and pipe the heads are worn without, left out in dialogue too.
 	private static final Set<Integer> CHATHEAD_EXTRAS = new HashSet<>(Arrays.asList(
 		69, // Romeo's Santa hat, at Christmas
-		78, // Reldo's glasses, also Fortunato's
+		78, // Reldo's glasses
 		59025, // Crew Registrar's monocle
 		59023, // Eleanor's glasses
 		59024, // Ros's glasses
@@ -149,7 +137,9 @@ class HeadBuilder
 		59822, // Mercenary (Port Roberts)'s hat
 		58937, // Captain Campbell's hat
 		58969, // Captain Campbell's pipe
-		58929 // Jolly Jim's hat
+		58929, // Jolly Jim's hat
+		14999, // Redbeard Frank's hat
+		58932 // Ex-Captain Siad's hat
 	));
 
 	// Other earrings, headgear and glasses built into chathead models that the heads are worn without, hidden in
@@ -211,7 +201,7 @@ class HeadBuilder
 		Earring earring = look.getEarring();
 		Pipe pipe = look.getPipe();
 		// Elf ears are joined to the player's own head as well, or if its models can't be told just laid over it.
-		OwnHead own = head instanceof OwnHead && addsElfEars(look) ? (OwnHead) head : null;
+		OwnHead own = head instanceof OwnHead && look.isElfEars() ? (OwnHead) head : null;
 		int[] ownHair = own == null ? null : ownChathead.worldModels(own.getWorn()[1]);
 		int[] ownBeard = own == null ? null : ownChathead.worldModels(own.getWorn()[2]);
 		boolean joinsOwn = ownHair != null && ownBeard != null;
@@ -228,7 +218,7 @@ class HeadBuilder
 		ModelData[] worn = load(
 			pieceModel(glasses.getNpcId(), glasses.getPiece()),
 			pieceModel(earring.getNpcId(), earring.getPiece()),
-			addsElfEars(look) ? pieceModel(ELF, 0) : -1,
+			look.isElfEars() ? pieceModel(ELF, 0) : -1,
 			// Never drawn, only for its many points: Occlusion.split needs those.
 			onlyWorn ? pieceModel(ELF, 0) : -1,
 			pieceModel(pipe.getNpcId(), pipe.getPiece()));
@@ -268,6 +258,10 @@ class HeadBuilder
 		if (head.getNpcId() == LOOSE_TAIL)
 		{
 			parts[0] = tailIn(parts[0], hidden, 1);
+		}
+		if (head.getNpcId() == LOOSE_STRAP)
+		{
+			parts[STRAP_PIECE] = strapIn(parts[STRAP_PIECE]);
 		}
 		ModelData joined = parts.length == 0 ? null : client.mergeModels(parts);
 		if (worn[2] != null)
@@ -343,12 +337,6 @@ class HeadBuilder
 		loaded.clear();
 		labels.forget();
 		hatHeadFaces = null;
-	}
-
-	/** Whether a head can have the player's hat on, for having none of its own. */
-	static boolean takesHat(Head head)
-	{
-		return !OWN_HATS.contains(head.getNpcId());
 	}
 
 	/** Whether the models of a hat are there; asking makes them load. */
@@ -488,7 +476,7 @@ class HeadBuilder
 			chatheadModel(glasses.getNpcId(), glasses.getChatPiece()),
 			earring.getChatPiece() == -1 ? pieceModel(earring.getNpcId(), earring.getPiece())
 				: chatheadModel(earring.getNpcId(), earring.getChatPiece()),
-			addsElfEars(look) ? chatheadModel(ELF_CHATHEAD, 0) : -1,
+			look.isElfEars() ? chatheadModel(ELF_CHATHEAD, 0) : -1,
 			chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece()));
 		ItemModels hatModels = hatModels(look);
 		int[] hats = hatModels == null ? new int[0] : hatModels.getChathead();
@@ -626,6 +614,27 @@ class HeadBuilder
 		for (int point = 0; point < z.length; point++)
 		{
 			z[point] -= group[point] == group[end] ? TAIL_IN * size : 0;
+		}
+		return copy;
+	}
+
+	/** A copy of an eyepatch with the back of its strap moved in and the rest off the skin. */
+	private static ModelData strapIn(ModelData eyepatch)
+	{
+		ModelData copy = eyepatch.shallowCopy().cloneVertices();
+		float[] x = copy.getVerticesX();
+		float[] z = copy.getVerticesZ();
+		for (int point = 0; point < copy.getVerticesCount(); point++)
+		{
+			if (z[point] > 0)
+			{
+				x[point] -= Math.signum(x[point]) * STRAP_IN;
+				z[point] -= STRAP_IN;
+			}
+			else
+			{
+				z[point] -= PATCH_OUT;
+			}
 		}
 		return copy;
 	}
@@ -819,11 +828,6 @@ class HeadBuilder
 		// the vertices it shares, which darkened or flattened the visible faces around it.
 		shrinkFaces(data, hidden);
 		return new Unlit(data, hidden, Arrays.copyOf(skin, hidden.length), hatStart, hatEnd, earringStart);
-	}
-
-	private static boolean addsElfEars(Look look)
-	{
-		return look.isElfEars() && !NO_ELF_EARS.contains(look.getHead().getNpcId());
 	}
 
 	/**

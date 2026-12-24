@@ -179,7 +179,7 @@ final class Mouth
 		}
 		float[] y = head.getVerticesY();
 		float[] z = head.getVerticesZ();
-		// A head without hinge points, such as Fortunato's, has the jaw turn about the middle of the model.
+		// Without hinge points the jaw turns about the middle of the model.
 		float middleY = 0;
 		float middleZ = 0;
 		for (int point : hinge)

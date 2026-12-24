@@ -7,7 +7,6 @@ import lombok.RequiredArgsConstructor;
 public enum HairColour
 {
 	OWN("Your own"),
-	NPC("The NPC's"),
 	CUSTOM("Custom");
 
 	private final String name;

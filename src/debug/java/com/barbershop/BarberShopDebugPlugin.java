@@ -46,20 +46,12 @@ public class BarberShopDebugPlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
-		BarberShopPlugin.heightNudge = 0;
-		HeadBuilder.glassesNudgeDown = 0;
-		HeadBuilder.glassesNudgeBack = 0;
-		BarberShopPlugin.neckCut = 10;
 		clientThread.invoke(this::unpaint);
 	}
 
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
-		BarberShopPlugin.heightNudge = config.heightNudge();
-		HeadBuilder.glassesNudgeDown = config.glassesNudgeDown();
-		HeadBuilder.glassesNudgeBack = config.glassesNudgeBack();
-		BarberShopPlugin.neckCut = config.neckCut();
 		showColours();
 
 		Player player = client.getLocalPlayer();

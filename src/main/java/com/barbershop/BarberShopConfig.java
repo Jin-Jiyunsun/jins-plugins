@@ -35,7 +35,7 @@ public interface BarberShopConfig extends Config
 	@ConfigItem(
 		keyName = "hairColour",
 		name = "Hair colour",
-		description = "The colour of the head's hair and beard:<br>your own, the NPC's, or the custom colour below.",
+		description = "The colour of the head's hair and beard:<br>your own, or the custom colour below.",
 		position = 2
 	)
 	default HairColour hairColour()
@@ -51,13 +51,13 @@ public interface BarberShopConfig extends Config
 	)
 	default Color customHairColour()
 	{
-		return new Color(110, 60, 30);
+		return new Color(45, 28, 10);
 	}
 
 	@ConfigItem(
 		keyName = "elfEars",
 		name = "Elf ears",
-		description = "Gives the head you've chosen pointed ears. The elven<br>heads always have them, and the Hood covers them.",
+		description = "Gives you pointed ears, on a chosen head or your own.<br>The Hood covers them, and so does headgear that hides<br>your hair.",
 		position = 4
 	)
 	default boolean elfEars()
@@ -77,32 +77,21 @@ public interface BarberShopConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "customGlassesColour",
-		name = "Custom glasses colour",
-		description = "Gives the frame of the glasses the colour below,<br>also on Flower curls, which has its own pair.",
-		position = 6
-	)
-	default boolean customGlassesColour()
-	{
-		return false;
-	}
-
-	@ConfigItem(
 		keyName = "glassesColour",
 		name = "Glasses colour",
-		description = "The frame's colour when Custom glasses colour is on.",
-		position = 7
+		description = "The colour of the glasses' frame.",
+		position = 6
 	)
 	default Color glassesColour()
 	{
-		return new Color(210, 170, 60);
+		return new Color(68, 53, 43);
 	}
 
 	@ConfigItem(
 		keyName = "earring",
 		name = "Earring",
 		description = "Adds an earring to the head you've chosen, or to your own.<br>On your own, headgear that hides your hair hides it.",
-		position = 8
+		position = 7
 	)
 	default Earring earring()
 	{
@@ -113,7 +102,7 @@ public interface BarberShopConfig extends Config
 		keyName = "earringSide",
 		name = "Earring side",
 		description = "Which ear the earring goes on.",
-		position = 9
+		position = 8
 	)
 	default EarringSide earringSide()
 	{
@@ -121,43 +110,21 @@ public interface BarberShopConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "customEarringColour",
-		name = "Custom earring colour",
-		description = "Recolours the earring with the colour below,<br>keeping its own light and dark shades.",
-		position = 10
-	)
-	default boolean customEarringColour()
-	{
-		return false;
-	}
-
-	@ConfigItem(
 		keyName = "earringColour",
 		name = "Earring colour",
-		description = "The earring's colour when Custom earring colour is on.",
-		position = 11
+		description = "The colour of the earring, which keeps its own<br>light and dark shades.",
+		position = 9
 	)
 	default Color earringColour()
 	{
-		return new Color(210, 170, 60);
-	}
-
-	@ConfigItem(
-		keyName = "dialogueHead",
-		name = "Dialogue head",
-		description = "Shows the head in place of your own when you<br>speak in dialogue, with all the settings above.",
-		position = 12
-	)
-	default boolean dialogueHead()
-	{
-		return true;
+		return new Color(160, 160, 160);
 	}
 
 	@ConfigItem(
 		keyName = "keepHelmets",
 		name = "Keep helmets",
 		description = "Leaves headgear that hides your hair on,<br>such as full helmets and hoods,<br>and shows your own head while it's worn.<br>Hats and headbands still come off.",
-		position = 13
+		position = 10
 	)
 	default boolean keepHelmets()
 	{

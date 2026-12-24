@@ -6,7 +6,7 @@ import net.runelite.api.gameval.NpcID;
 
 /**
  * Heads made for body type A, mostly men. Pieces are indexes into the NPC's model list, picked from
- * the cache by their head bones.
+ * the cache by their head bones. Hats with hair modelled underneath are left out, and so are glasses.
  */
 @Getter
 @RequiredArgsConstructor
@@ -22,7 +22,7 @@ public enum BodyTypeAHead implements Head
 	// Ned
 	NED("Blue cap", NpcID.NED, new int[]{0, 1, 7}),
 	// Fortunato
-	FORTUNATO("Bowler", NpcID.RAG_WINE_MERCHANT, new int[]{0, 1, 2}),
+	FORTUNATO("Bowler", NpcID.RAG_WINE_MERCHANT, new int[]{0, 1}),
 	// Oisin
 	OISIN("Braided beard", NpcID.WYRMSCRAIG_SMITH, new int[]{0, 1}),
 	// King Roald
@@ -66,7 +66,7 @@ public enum BodyTypeAHead implements Head
 	// Captain Campbell
 	CAPTAIN_CAMPBELL("Plumed hat", NpcID.PORT_ROBERTS_CAMPBELL, new int[]{0, 1, 2, 3}),
 	// Reldo
-	RELDO("Ribbon tail", NpcID.RELDO_WITHBOOK, new int[]{0, 2, 7, 8}),
+	RELDO("Ribbon tail", NpcID.RELDO_WITHBOOK, new int[]{0, 2, 8}),
 	// Ex-Captain Siad
 	EX_CAPTAIN_SIAD("Sailor cap", NpcID.SAILING_CREW_CAPTAIN_SIAD_WORLD, new int[]{0, 1, 5}),
 	// Record Keeper

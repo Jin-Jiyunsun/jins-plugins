@@ -6,7 +6,7 @@ import net.runelite.api.gameval.NpcID;
 
 /**
  * Heads made for body type B, mostly women. Pieces are indexes into the NPC's model list, picked from
- * the cache by their head bones.
+ * the cache by their head bones. Hats with hair modelled underneath are left out, and so are glasses.
  */
 @Getter
 @RequiredArgsConstructor
@@ -24,7 +24,7 @@ public enum BodyTypeBHead implements Head
 	// Auburn citizen (woman 1)
 	AUBURN_CITIZEN_F_1("Feather fan", NpcID.AUBURN_CITIZEN_NORMAL_F_1, new int[]{4}),
 	// Ros
-	ROS("Flower curls", NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP, new int[]{0, 2, 6}),
+	ROS("Flower curls", NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP, new int[]{0, 6}),
 	// Leela
 	LEELA("Headband bob", NpcID.LEELA, new int[]{0, 6, 7}),
 	// Auburn citizen (woman 3)
@@ -38,13 +38,13 @@ public enum BodyTypeBHead implements Head
 	// Shipwright Sasha
 	SHIPWRIGHT_SASHA("Long layered", NpcID.SAILING_SHIPWRIGHT_LANDS_END, new int[]{0, 1}),
 	// Eleanor
-	ELEANOR("Long parted", NpcID.PORT_ROBERTS_GEM_TRADER, new int[]{0, 4}),
+	ELEANOR("Long parted", NpcID.PORT_ROBERTS_GEM_TRADER, new int[]{0}),
 	// Banker
 	BANKER("Long parting", NpcID.TFA_LOBBY_BANKER, new int[]{0, 6}),
 	// Adventurer Ada
-	ADVENTURER_ADA("Long swept", NpcID.SAILING_CREW_GENERIC_2_WORLD, new int[]{0, 6}),
+	ADVENTURER_ADA("Long swept", NpcID.SAILING_CREW_GENERIC_2_WORLD, new int[]{0}),
 	// Captain Maclean
-	CAPTAIN_MACLEAN("Long wavy", NpcID.RED_ROCK_CAPTAIN, new int[]{0, 1, 2}),
+	CAPTAIN_MACLEAN("Long wavy", NpcID.RED_ROCK_CAPTAIN, new int[]{0, 2}),
 	// Varlamore citizen (woman 4)
 	VARLAMORE_CITIZEN_NORMAL_F_5("Low buns", NpcID.VARLAMORE_CITIZEN_NORMAL_F_5, new int[]{0}),
 	// Varlamore citizen (rich woman 1)
@@ -62,7 +62,7 @@ public enum BodyTypeBHead implements Head
 	// Litlihui, Teoki of Ralos
 	LITLIHUI("Spiked tail", NpcID.AUBURN_TEOKI_RALOS, new int[]{0, 1}),
 	// Crew Registrar
-	CREW_REGISTRAR("Top bun", NpcID.SAILING_CREW_MANAGER_1OP, new int[]{0, 5}),
+	CREW_REGISTRAR("Top bun", NpcID.SAILING_CREW_MANAGER_1OP, new int[]{0}),
 	// Sailor (Red Rock, woman 1)
 	RED_ROCK_SAILOR_F_1("Top knot", NpcID.RED_ROCK_SAILOR_F_1, new int[]{0, 1}),
 	// Rebecca

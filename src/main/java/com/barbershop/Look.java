@@ -12,11 +12,11 @@ class Look
 	/** The hair colours, main colour and shade packed into one int, or -1 to keep the NPC's own. */
 	int hair;
 	Glasses glasses;
-	/** The custom colour of the glasses' frame, or -1 for its own. */
+	/** The colour of the glasses' frame. */
 	int glassesColour;
 	Earring earring;
 	EarringSide side;
-	/** The earring's custom colour, or -1 for its own. */
+	/** The earring's colour. */
 	int earringColour;
 	boolean elfEars;
 }

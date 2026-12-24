@@ -335,7 +335,7 @@ class HeadBuilder
 		}
 		// Once it's lit, so the hair keeps its shades.
 		int[] hatPoints = hat.length == 0 || own ? new int[0]
-			: HatFit.putOn(model, before == null ? unlit.hatStart : before.getFaceCount(), unlit.hatStart, unlit.hatEnd, false);
+			: HatFit.putOn(model, before == null ? unlit.hatStart : before.getFaceCount(), unlit.hatStart, unlit.hatEnd, false, unlit.skin, unlit.hair);
 		HatLayers layers = hat.length == 0 || !own ? null : HatLayers.find(model, unlit.hatStart, unlit.hatEnd,
 			Arrays.stream(hat).mapToInt(ModelData::getFaceCount).sum());
 		int extras = joined.getFaceCount() - (worn[2] == null ? 0 : worn[2].getFaceCount());
@@ -669,7 +669,7 @@ class HeadBuilder
 		hang(model, unlit.earringStart, look, false, true);
 		if (hat.length > 0)
 		{
-			HatFit.putOn(model, earsStart, unlit.hatStart, unlit.hatEnd, true);
+			HatFit.putOn(model, earsStart, unlit.hatStart, unlit.hatEnd, true, unlit.skin, unlit.hair);
 		}
 		byte[] priorities = model.getFaceRenderPriorities();
 		if (fromWorld && priorities != null)
@@ -951,7 +951,8 @@ class HeadBuilder
 		List<ModelData> parts = new ArrayList<>();
 		boolean[] hidden = hideFaces;
 		ModelData coloured = head.cloneColors();
-		boolean[] skin = recolour(coloured, look.getHead().isNone() ? null : client.getNpcDefinition(look.getHead().getNpcId()), look);
+		boolean[] hair = new boolean[hidden.length];
+		boolean[] skin = recolour(coloured, look.getHead().isNone() ? null : client.getNpcDefinition(look.getHead().getNpcId()), look, hair);
 		parts.add(coloured);
 		// Added after the head's colour swaps so they can't change the hat or the glasses.
 		int hatStart = hidden.length;
@@ -1017,7 +1018,7 @@ class HeadBuilder
 		// Faces to be hidden are first shrunk to a point: a hidden face still counts towards the shading of
 		// the vertices it shares, which darkened or flattened the visible faces around it.
 		shrinkFaces(data, hidden);
-		return new Unlit(data, hidden, Arrays.copyOf(skin, hidden.length), hatStart, hatEnd, earringStart);
+		return new Unlit(data, hidden, Arrays.copyOf(skin, hidden.length), hair, hatStart, hatEnd, earringStart);
 	}
 
 	/**
@@ -1439,9 +1440,10 @@ class HeadBuilder
 	 * Gives a head's pieces their NPC's colours, and its skin and hair those of the look.
 	 *
 	 * @param npc null for the player's own head
+	 * @param isHair gets which faces are hair
 	 * @return which faces are skin
 	 */
-	private static boolean[] recolour(ModelData data, @Nullable NPCComposition npc, Look look)
+	private static boolean[] recolour(ModelData data, @Nullable NPCComposition npc, Look look, boolean[] isHair)
 	{
 		short[] find = npc == null ? null : npc.getColorToReplace();
 		short[] replace = npc == null ? null : npc.getColorToReplaceWith();
@@ -1463,6 +1465,10 @@ class HeadBuilder
 		boolean[] skin = facesIn(data, BASE_SKIN);
 		boolean[] hair = facesIn(data, BASE_HAIR);
 		boolean[] hairShade = facesIn(data, BASE_HAIR_SHADE);
+		for (int face = 0; face < isHair.length; face++)
+		{
+			isHair[face] = hair[face] || hairShade[face];
+		}
 		for (int i = 0; i < swaps; i++)
 		{
 			data.recolor(find[i], replace[i]);
@@ -1839,6 +1845,7 @@ class HeadBuilder
 		private final ModelData data;
 		private final boolean[] hidden;
 		private final boolean[] skin;
+		private final boolean[] hair;
 		private final int hatStart;
 		private final int hatEnd;
 		private final int earringStart;

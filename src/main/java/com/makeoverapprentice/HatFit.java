@@ -22,10 +22,14 @@ final class HatFit
 	// Hair of less than this height that sticks out more than this from under a hat goes under it, in the world's units.
 	private static final double SHORT = 15;
 	private static final double STICKS_OUT = 3;
+	// It stays if what it hangs from is moved in by less than this.
+	private static final double PULLED_IN = 1;
 	// What hair hangs from has to be moved at least this far for it to go along as a whole.
 	private static final double MOVED = 2;
 	// A tail goes in less far if more than one in this many of its points would end up inside the head.
 	private static final int SUNK = 5;
+	// What's nowhere further back than this is part of the face, such as the eyes, in the world's units from the middle.
+	private static final double FACE = -5;
 	// How many times to pass things on from point to point, enough for the length of a tail.
 	private static final int ROUNDS = 60;
 
@@ -161,6 +165,8 @@ final class HatFit
 	private double[][] before;
 	// Which points are under the hat.
 	private final boolean[] under;
+	// Which points stay as they are although the hat reaches there.
+	private final boolean[] kept;
 
 	private HatFit(double[][] places, int[][] corners, int[] points, Faces hat, int size)
 	{
@@ -170,6 +176,7 @@ final class HatFit
 		this.hat = hat;
 		this.size = size;
 		under = new boolean[places[0].length];
+		kept = new boolean[places[0].length];
 	}
 
 	/**
@@ -181,9 +188,11 @@ final class HatFit
 	 * @param start the first of the hat's faces
 	 * @param end the first face after them
 	 * @param chathead whether it's for dialogue rather than the world
+	 * @param skin which of the head's faces are skin
+	 * @param hair which of them are hair
 	 * @return the points of those parts of the hat that the game draws over a head
 	 */
-	static int[] putOn(Model model, int ears, int start, int end, boolean chathead)
+	static int[] putOn(Model model, int ears, int start, int end, boolean chathead, boolean[] skin, boolean[] hair)
 	{
 		float[] x = model.getVerticesX();
 		float[] y = model.getVerticesY();
@@ -218,7 +227,12 @@ final class HatFit
 		int[] headPoints = points(all, ears, count);
 		int[][] corners = {Arrays.copyOf(all[0], ears), Arrays.copyOf(all[1], ears), Arrays.copyOf(all[2], ears)};
 		HatFit fit = new HatFit(places, corners, headPoints, new Faces(places, all, over, overs), size);
-		fit.tuckIn();
+		boolean[] trimmings = new boolean[ears];
+		for (int face = 0; face < ears; face++)
+		{
+			trimmings[face] = shown[face] != -2 && !skin[face] && !hair[face];
+		}
+		fit.tuckIn(trimmings);
 		if (priorities != null)
 		{
 			// In dialogue and without a graphics plugin only the order counts, so the hat comes after what's under it.
@@ -230,7 +244,7 @@ final class HatFit
 			}
 			for (int face = 0; face < start; face++)
 			{
-				if (fit.under[all[0][face]] || fit.under[all[1][face]] || fit.under[all[2][face]])
+				if (fit.isUnder(all[0][face]) || fit.isUnder(all[1][face]) || fit.isUnder(all[2][face]))
 				{
 					priorities[face] = (byte) Math.min(first - 1, priorities[face]);
 				}
@@ -259,6 +273,12 @@ final class HatFit
 		// Forgets how large it was before.
 		model.translate(0, 0, 0);
 		return points(all, over, overs, count);
+	}
+
+	/** Whether the hat is drawn over a point. */
+	private boolean isUnder(int point)
+	{
+		return under[point] || kept[point];
 	}
 
 	/** The points at the corners of the first so many faces, each once. */
@@ -293,8 +313,12 @@ final class HatFit
 		return Arrays.copyOf(points, next);
 	}
 
-	/** Moves what of the head is outside the hat to just inside. */
-	private void tuckIn()
+	/**
+	 * Moves what of the head is outside the hat to just inside.
+	 *
+	 * @param trimmings which faces are neither skin nor hair
+	 */
+	private void tuckIn(boolean[] trimmings)
 	{
 		int count = under.length;
 		// Whether there's nothing of it straight up from the middle.
@@ -306,6 +330,7 @@ final class HatFit
 			outs[point] = out;
 			under[point] = out < Double.MAX_VALUE && (out > HANGS_OVER || !open && places[1][point] <= 0);
 		}
+		keep(trimmings, outs);
 		int[] group = groups(corners, under);
 		boolean[] loose = new boolean[count];
 		for (int point : points)
@@ -353,6 +378,74 @@ final class HatFit
 	}
 
 	/**
+	 * Has trimmings, such as a hair tie or a feather, stay as they are if they're more out past the hat than they stick out
+	 * through it, and so does the hair that only hangs from them. The hat then counts as not reaching there.
+	 *
+	 * @param trimmings which faces are neither skin nor hair
+	 * @param outs how many times as far out as each point the hat is
+	 */
+	private void keep(boolean[] trimmings, double[] outs)
+	{
+		int count = under.length;
+		// The corners of only the trimmings, as the other faces have just one point here.
+		int[][] own = new int[corners.length][trimmings.length];
+		boolean[] trims = new boolean[count];
+		for (int face = 0; face < trimmings.length; face++)
+		{
+			for (int i = 0; i < corners.length && trimmings[face]; i++)
+			{
+				own[i][face] = corners[i][face];
+				trims[corners[i][face]] = true;
+			}
+		}
+		int[] trimming = groups(own, new boolean[count]);
+		int[] past = new int[count];
+		boolean[] back = new boolean[count];
+		for (int point : points)
+		{
+			if (trims[point])
+			{
+				// Ribbons that hang down past every hat don't count.
+				past[trimming[point]] += outs[point] == Double.MAX_VALUE && places[1][point] > 0 ? 0 : past(outs[point]);
+				back[trimming[point]] |= places[2][point] > FACE * size;
+			}
+		}
+		for (int point : points)
+		{
+			kept[point] = trims[point] && past[trimming[point]] > 0 && back[trimming[point]];
+		}
+
+		int[] rest = groups(corners, kept);
+		boolean[] hangs = new boolean[count];
+		for (int face = 0; face < corners[0].length; face++)
+		{
+			for (int[] corner : corners)
+			{
+				hangs[rest[corner[face]]] |= kept[corners[0][face]] || kept[corners[1][face]] || kept[corners[2][face]];
+			}
+		}
+		Arrays.fill(past, 0);
+		for (int point : points)
+		{
+			past[rest[point]] += past(outs[point]);
+			// The rest of the head has some of it inside the hat.
+			hangs[rest[point]] &= outs[point] < 1 || outs[point] == Double.MAX_VALUE;
+		}
+		for (int point : points)
+		{
+			kept[point] |= hangs[rest[point]] && past[rest[point]] > 0;
+			under[point] &= !kept[point];
+			outs[point] = kept[point] ? Double.MAX_VALUE : outs[point];
+		}
+	}
+
+	/** Counts a point as past the hat, inside it or sticking out through it: 1, 0 or -1. */
+	private static int past(double out)
+	{
+		return out == Double.MAX_VALUE ? 1 : out < 1 ? -1 : 0;
+	}
+
+	/**
 	 * Has hair that comes out from under the hat go along with what it hangs from. If there's only a little that sticks
 	 * out, it goes under the hat as well.
 	 *
@@ -381,14 +474,16 @@ final class HatFit
 				}
 			}
 		}
-		// By group: how much further out it is than what it hangs from.
+		// By group: how much further out it is than what it hangs from, and how far that has been moved in.
 		double[] out = new double[count];
+		double[] pulled = new double[count];
 		int[] tied = new int[count];
 		for (int pair = 0; pair < pairs; pair++)
 		{
 			int part = group[hanging[pair]];
-			out[part] += Math.hypot(before[0][hanging[pair]], before[2][hanging[pair]])
-				- Math.hypot(places[0][tops[pair]], places[2][tops[pair]]);
+			double top = Math.hypot(places[0][tops[pair]], places[2][tops[pair]]);
+			pulled[part] += Math.hypot(before[0][tops[pair]], before[2][tops[pair]]) - top;
+			out[part] += Math.hypot(before[0][hanging[pair]], before[2][hanging[pair]]) - top;
 			tied[part]++;
 		}
 		double[] highest = new double[count];
@@ -400,22 +495,28 @@ final class HatFit
 			highest[group[point]] = Math.min(highest[group[point]], places[1][point]);
 			lowest[group[point]] = Math.max(lowest[group[point]], places[1][point]);
 		}
+		boolean[] keeps = new boolean[count];
+		for (int point : points)
+		{
+			keeps[group[point]] |= kept[point];
+		}
 		boolean[] stays = new boolean[count];
 		boolean all = true;
 		for (int point : points)
 		{
 			int part = group[point];
-			stays[point] = under[point] || out[part] <= STICKS_OUT * size * tied[part] || lowest[part] - highest[part] > SHORT * size;
+			stays[point] = under[point] || keeps[part] || pulled[part] < PULLED_IN * size * tied[part]
+				|| out[part] <= STICKS_OUT * size * tied[part] || lowest[part] - highest[part] > SHORT * size;
 			all &= stays[point];
 		}
-		boolean[] gone = moveTails(group, hanging, tops, pairs, stays);
+		boolean[] gone = moveTails(group, hanging, tops, pairs, stays, keeps);
 		if (any)
 		{
 			spread(moved, under);
 		}
 		for (int point : points)
 		{
-			for (int axis = 0; axis < places.length && !under[point] && !gone[point]; axis++)
+			for (int axis = 0; axis < places.length && !isUnder(point) && !gone[point]; axis++)
 			{
 				places[axis][point] += moved[axis][point];
 			}
@@ -435,16 +536,17 @@ final class HatFit
 	 * @param tops for each of those one next to it that's under it
 	 * @param pairs how many there are of both
 	 * @param stays which points don't go under the hat
+	 * @param keeps by group, whether some of it isn't to be moved
 	 * @return which points have gone along
 	 */
-	private boolean[] moveTails(int[] group, int[] hanging, int[] tops, int pairs, boolean[] stays)
+	private boolean[] moveTails(int[] group, int[] hanging, int[] tops, int pairs, boolean[] stays, boolean[] keeps)
 	{
 		int count = under.length;
 		// By group: how far in what it hangs from has to go on average, and whether some of that has stayed.
 		double[] inX = new double[count];
 		double[] inZ = new double[count];
 		int[] tied = new int[count];
-		boolean[] held = new boolean[count];
+		boolean[] held = keeps.clone();
 		for (int pair = 0; pair < pairs; pair++)
 		{
 			int tail = group[hanging[pair]];

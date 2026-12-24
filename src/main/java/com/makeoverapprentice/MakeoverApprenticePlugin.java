@@ -5,6 +5,7 @@ import java.awt.Color;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntPredicate;
@@ -78,6 +79,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	// How the second hair shade differs from the main colour, as in nearly all of the game's own pairs.
 	private static final int SHADE_SATURATION = -1;
 	private static final int SHADE_LUMINANCE = 10;
+	// How light picked colours are taken to be drawn, see gameColour.
+	private static final float HALF_SHADE = 0.75f;
 
 	// How long the last hat stays on while another is loading, in client cycles of 20 ms.
 	private static final int HAT_LOADING = 50;
@@ -187,7 +190,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	// Whether a graphics plugin drew the last frame.
 	private boolean gpu;
 	// The choices for which everything has been loaded ahead of time, see preload.
-	private String preloaded;
+	private List<Object> preloaded;
 
 	// Other plugins only ever see what the player really has on.
 	private final Overlay afterScene = new AfterScene(() -> body.putGearBack());
@@ -348,7 +351,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			return null;
 		}
 		// On their own head the ears have to be in a known skin colour.
-		boolean elfEars = config.elfEars() && (!own || playerSkin(composition) != -1);
+		boolean elfEars = config.ears() == Ears.ELVEN && (!own || playerSkin(composition) != -1);
 		if (own)
 		{
 			if (glasses == Glasses.NONE && earring == Earring.NONE && pipe == Pipe.NONE && !elfEars
@@ -366,9 +369,9 @@ public class MakeoverApprenticePlugin extends Plugin
 		// A chosen head always takes the player's skin colour, or the NPC's own if the player's isn't a known tone.
 		return new Look(head, playerSkin(composition), hairColours(composition, own ? HairColour.OWN : config.hairColour()),
 			beard, beard == Beard.OWN ? ownBeard : 0,
-			glasses, gameColour(config.glassesColour()),
-			earring, config.earringSide(), gameColour(config.earringColour()),
-			pipe, gameColour(config.pipeColour()),
+			glasses, gameColour(config.glassesColour()) & 0xFFFF,
+			earring, config.earringSide(), gameColour(config.earringColour()) & 0xFFFF,
+			pipe, gameColour(config.pipeColour()) & 0xFFFF,
 			elfEars, hat);
 	}
 
@@ -649,8 +652,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	 */
 	private void preload()
 	{
-		String wanted = config.headBodyTypeA() + "/" + config.headBodyTypeB() + "/" + config.glasses() + "/" + config.earring()
-			+ "/" + config.pipe() + "/" + config.beardBodyTypeA();
+		List<Object> wanted = Arrays.asList(config.headBodyTypeA(), config.headBodyTypeB(), config.beardBodyTypeA(), config.glasses(),
+			config.earring(), config.pipe());
 		if (wanted.equals(preloaded))
 		{
 			return;
@@ -696,7 +699,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	{
 		if (from == HairColour.CUSTOM)
 		{
-			short main = JagexColor.rgbToHSL(config.customHairColour().getRGB(), 1.0);
+			short main = gameColour(config.customHairColour());
 			short shade = JagexColor.packHSL(JagexColor.unpackHue(main),
 				Math.max(0, JagexColor.unpackSaturation(main) + SHADE_SATURATION),
 				Math.min(JagexColor.LUMINANCE_MAX, JagexColor.unpackLuminance(main) + SHADE_LUMINANCE));
@@ -706,10 +709,19 @@ public class MakeoverApprenticePlugin extends Plugin
 		return setting == -1 ? -1 : packHair(HAIR_TONES[setting], HAIR_SHADES[setting]);
 	}
 
-	/** The game's version of a colour setting. */
-	private static int gameColour(Color colour)
+	/**
+	 * The game's colour that looks most like a picked one. JagexColor.rgbToHSL rounds up, which turns each hue by a step.
+	 * The game shades by lightness alone, which makes pale colours garish, so the saturation is the one in half shade.
+	 */
+	private static short gameColour(Color colour)
 	{
-		return JagexColor.rgbToHSL(colour.getRGB(), 1.0) & 0xFFFF;
+		float[] hsb = Color.RGBtoHSB(colour.getRed(), colour.getGreen(), colour.getBlue(), null);
+		float lightness = hsb[2] * (1 - hsb[1] / 2);
+		float shaded = lightness * HALF_SHADE;
+		float saturation = shaded == 0 ? 0 : (hsb[2] * HALF_SHADE - shaded) / Math.min(shaded, 1 - shaded);
+		return JagexColor.packHSL(Math.min(JagexColor.HUE_MAX, (int) (hsb[0] * (JagexColor.HUE_MAX + 1))),
+			Math.min(JagexColor.SATURATION_MAX, (int) (saturation * (JagexColor.SATURATION_MAX + 1))),
+			Math.min(JagexColor.LUMINANCE_MAX, Math.round(lightness * (JagexColor.LUMINANCE_MAX + 1))));
 	}
 
 	private static int packHair(short main, short shade)

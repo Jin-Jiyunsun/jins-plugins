@@ -32,9 +32,10 @@ public enum Glasses
 	private final int downB;
 	private final int backB;
 
+	/** How it's shown in the settings. */
 	@Override
 	public String toString()
 	{
-		return name;
+		return IconText.of("glasses", this, name);
 	}
 }

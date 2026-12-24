@@ -77,9 +77,10 @@ public enum BodyTypeBHead implements Head
 		return true;
 	}
 
+	/** How it's shown in the settings. */
 	@Override
 	public String toString()
 	{
-		return name;
+		return IconText.of("hair_b", this, name);
 	}
 }

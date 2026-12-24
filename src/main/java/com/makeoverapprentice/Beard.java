@@ -36,9 +36,10 @@ public enum Beard
 	private final int piece;
 	private final int chatPiece;
 
+	/** How it's shown in the settings. */
 	@Override
 	public String toString()
 	{
-		return name;
+		return IconText.of("beard", this, name);
 	}
 }

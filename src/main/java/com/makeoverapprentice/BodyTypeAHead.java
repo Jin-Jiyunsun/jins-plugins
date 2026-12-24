@@ -46,8 +46,6 @@ public enum BodyTypeAHead implements Head
 	HAIRDRESSER("Short tail", NpcID.HAIRDRESSER, new int[]{0, 7}),
 	// Angus
 	ANGUS("Spiky", NpcID.WYRMSCRAIG_VILLAGER_2, new int[]{0}),
-	// Romeo
-	ROMEO("Swept fringe", NpcID.ROMEO, new int[]{0}),
 	// Captain Campbell
 	CAPTAIN_CAMPBELL("Wild", NpcID.PORT_ROBERTS_CAMPBELL, new int[]{1});
 
@@ -55,9 +53,10 @@ public enum BodyTypeAHead implements Head
 	private final int npcId;
 	private final int[] pieces;
 
+	/** How it's shown in the settings. */
 	@Override
 	public String toString()
 	{
-		return name;
+		return IconText.of("hair_a", this, name);
 	}
 }

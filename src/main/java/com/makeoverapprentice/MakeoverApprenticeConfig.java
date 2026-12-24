@@ -13,7 +13,7 @@ public interface MakeoverApprenticeConfig extends Config
 
 	@ConfigSection(
 		name = "Hair and beard",
-		description = "Your hairstyle and beard, their colour and elf ears.",
+		description = "Your hairstyle and beard, their colour and your ears.",
 		position = 0
 	)
 	String headSection = "headSection";
@@ -41,7 +41,7 @@ public interface MakeoverApprenticeConfig extends Config
 
 	@ConfigItem(
 		keyName = "headBodyTypeA",
-		name = "Hair (type A)",
+		name = "Hair A",
 		description = "Your hairstyle while your character has<br>body type A. Only you can see it. Your own<br>hats go over it, and headgear that hides<br>your hair hides it.",
 		position = 0,
 		section = headSection
@@ -53,7 +53,7 @@ public interface MakeoverApprenticeConfig extends Config
 
 	@ConfigItem(
 		keyName = "beardBodyTypeA",
-		name = "Beard (type A)",
+		name = "Beard A",
 		description = "The beard that goes with the hairstyle chosen above:<br>your own, none, or another one. Headgear that<br>hides your beard hides it.",
 		position = 1,
 		section = headSection
@@ -65,7 +65,7 @@ public interface MakeoverApprenticeConfig extends Config
 
 	@ConfigItem(
 		keyName = "headBodyTypeB",
-		name = "Hair (type B)",
+		name = "Hair B",
 		description = "Your hairstyle while your character has<br>body type B. Only you can see it. Your own<br>hats go over it, and headgear that hides<br>your hair hides it.",
 		position = 2,
 		section = headSection
@@ -96,19 +96,19 @@ public interface MakeoverApprenticeConfig extends Config
 	)
 	default Color customHairColour()
 	{
-		return new Color(45, 28, 10);
+		return new Color(47, 32, 9);
 	}
 
 	@ConfigItem(
-		keyName = "elfEars",
-		name = "Elf ears",
-		description = "Gives you pointed ears, with any hairstyle or your own.<br>Headgear that hides your hair covers them.",
+		keyName = "ears",
+		name = "Ears",
+		description = "Round ears or an elf's pointed ones, with any hairstyle.<br>Headgear that hides your hair covers them.",
 		position = 5,
 		section = headSection
 	)
-	default boolean elfEars()
+	default Ears ears()
 	{
-		return false;
+		return Ears.HUMAN;
 	}
 
 	@ConfigItem(
@@ -132,7 +132,7 @@ public interface MakeoverApprenticeConfig extends Config
 	)
 	default Color glassesColour()
 	{
-		return new Color(68, 53, 43);
+		return new Color(73, 56, 38);
 	}
 
 	@ConfigItem(
@@ -192,6 +192,6 @@ public interface MakeoverApprenticeConfig extends Config
 	)
 	default Color pipeColour()
 	{
-		return new Color(97, 60, 27);
+		return new Color(96, 69, 27);
 	}
 }

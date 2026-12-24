@@ -84,6 +84,16 @@ class HeadBuilder
 	private static final int EARS_OUT_A = 2;
 	private static final int EARS_DOWN_A = -3;
 	private static final int EARS_BACK_A = -5;
+	// Where the bottom of the ears is on body type B's heads, and on all chatheads in their own units. Earrings hang from there.
+	private static final float LOBE_OUT = 9;
+	private static final float LOBE_DOWN = -176.5f;
+	private static final float LOBE_DOWN_A = -178.25f;
+	private static final float LOBE_BACK = -1;
+	// How much further down elf ears reach there.
+	private static final float ELF_LOBE = 1.5f;
+	// How far down hanging earrings are while they're joined to a head, clear of all else, as points in the same place
+	// become one.
+	private static final int EARRINGS_APART = 2000;
 
 	// Chathead models of players, bald and with short hair, that some hats come with in dialogue, such as the Cavalier mask.
 	private static final int[] HAT_HEADS = {63, 53, 120, 114};
@@ -95,6 +105,14 @@ class HeadBuilder
 	));
 	// The colours of their skin, eyes, mouth and collar, which are left out.
 	private static final short[] ELF_FACE = {BASE_SKIN, 0, 127, 2454, 2469, 2489, 30922, -22464};
+	// The same for Aub's chathead, whose hair goes on a player's face too.
+	private static final short[] AUB_FACE = {BASE_SKIN, 0, 127, 1944, 4661, 5648, -22233};
+	// The band of that chathead's hat is also the hair at its temples: its faces that reach this far up. That stands off
+	// the head, so it's brought in to this far out, and under the rest of the hair at the top.
+	private static final short AUB_BAND = 14775;
+	private static final int TEMPLE_TOP = -50;
+	private static final int TEMPLE_OUT = 46;
+	private static final int TEMPLE_TOP_OUT = 39;
 	// The models of the bald hairstyle and the plain jaw of body type B, and the chathead both have.
 	private static final int PLAIN_JAW_A = 246;
 	private static final int PLAIN_JAW_B = 437;
@@ -124,7 +142,6 @@ class HeadBuilder
 
 	// Chathead models of the glasses, hats, pipe and beards the heads are worn without, left out in dialogue too.
 	private static final Set<Integer> CHATHEAD_EXTRAS = new HashSet<>(Arrays.asList(
-		69, // Romeo's Santa hat, at Christmas
 		25637, // Record Keeper's glasses
 		59025, // Crew Registrar's monocle
 		59023, // Eleanor's glasses
@@ -266,7 +283,7 @@ class HeadBuilder
 		boolean[] replaced = null;
 		if (elf)
 		{
-			hideElfFace(parts, 1, beardAt, hidden);
+			hideFace(parts, 1, beardAt, ELF_FACE, hidden);
 			parts[0] = smallerCrown(parts[0], 1, 0, 0);
 		}
 		if (head.getNpcId() == LOOSE_TAIL)
@@ -313,6 +330,7 @@ class HeadBuilder
 		Unlit unlit = join(look, joined, hidden, hat.length == 0 ? null : hat(look, hat, hatModels.getWorldDown()),
 			fittedPipe, fitted, bodyB || worn[1] == null ? worn[1] : toEarsA(worn[1]));
 		Model model = lit(unlit);
+		hang(model, unlit.earringStart, look, !bodyB, false);
 		if (before != null)
 		{
 			Unlit baldHead = join(look, client.mergeModels(bald), new boolean[bald[0].getFaceCount() + bald[1].getFaceCount()], null, null, null, null);
@@ -454,6 +472,84 @@ class HeadBuilder
 		return hide(unlit.data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), unlit.hidden);
 	}
 
+	/**
+	 * Hangs earrings from the ears and gives them their size. Once they're lit, as joining models only keeps whole
+	 * units.
+	 *
+	 * @param start the first of their faces, with nothing else after it
+	 * @param earsA whether the ears are where body type A has them, which chatheads don't
+	 */
+	private static void hang(Model model, int start, Look look, boolean earsA, boolean chathead)
+	{
+		Earring earring = look.getEarring();
+		if (!earring.isHanging())
+		{
+			return;
+		}
+		float out = earsA ? LOBE_OUT + EARS_OUT_A : LOBE_OUT;
+		float down = (earsA ? LOBE_DOWN_A : LOBE_DOWN) + (look.isElfEars() ? ELF_LOBE : 0);
+		float back = earsA ? LOBE_BACK + EARS_BACK_A : LOBE_BACK;
+		float size = earring.getSize();
+		if (chathead)
+		{
+			out *= CHATHEAD_SIZE;
+			down = down * CHATHEAD_SIZE + CHATHEAD_DOWN;
+			back = back * CHATHEAD_SIZE + CHATHEAD_BACK;
+		}
+		float[] x = model.getVerticesX();
+		float[] y = model.getVerticesY();
+		float[] z = model.getVerticesZ();
+		boolean[] theirs = new boolean[model.getVerticesCount()];
+		boolean[] shown = new boolean[theirs.length];
+		for (int[] corner : new int[][]{model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()})
+		{
+			for (int face = start; face < model.getFaceCount(); face++)
+			{
+				theirs[corner[face]] = true;
+				shown[corner[face]] |= model.getFaceColors3()[face] != -2;
+			}
+		}
+		for (int point = 0; point < theirs.length; point++)
+		{
+			y[point] -= theirs[point] ? EARRINGS_APART : 0;
+		}
+		for (int side = -1; side <= 1; side += 2)
+		{
+			int sign = side;
+			int[] points = IntStream.range(0, shown.length).filter(point -> shown[point] && x[point] * sign > 0).toArray();
+			if (points.length == 0)
+			{
+				continue;
+			}
+			// The middle of its top, which can be more than one point.
+			float top = Float.MAX_VALUE;
+			for (int point : points)
+			{
+				top = Math.min(top, y[point]);
+			}
+			float topX = 0;
+			float topZ = 0;
+			int count = 0;
+			for (int point : points)
+			{
+				if (y[point] == top)
+				{
+					topX += x[point];
+					topZ += z[point];
+					count++;
+				}
+			}
+			topX /= count;
+			topZ /= count;
+			for (int point : points)
+			{
+				x[point] = out * side + (x[point] - topX) * size;
+				y[point] = down + (y[point] - top) * size;
+				z[point] = back + (z[point] - topZ) * size;
+			}
+		}
+	}
+
 	/** The models of a head for dialogue, and of what it wears. */
 	@RequiredArgsConstructor
 	private static class ChatheadParts
@@ -485,7 +581,7 @@ class HeadBuilder
 			return null;
 		}
 		int[] models = own == null ? chatheadModels(look.getHead()) : ownModels(own);
-		if (ELVES.contains(look.getHead().getNpcId()))
+		if (onPlayerFace(look.getHead()))
 		{
 			models = withFace(PLAYER_CHATHEAD, models);
 		}
@@ -542,17 +638,24 @@ class HeadBuilder
 		{
 			builtIn.put(chatheadModel(other.getNpcId(), other.getChatPiece()), other.getColours());
 		}
+		if (look.getHead().getNpcId() == LOOSE_TAIL)
+		{
+			parts[PLAYER_CHATHEAD.length] = withTemples(parts[PLAYER_CHATHEAD.length]);
+		}
 		// Chathead faces are all shaped alike, so glasses and pipes fit any of them where they are.
 		// The player's own head has nothing to hide.
 		boolean[] hidden = earringFaces(models, parts, own ? new HashMap<>() : builtIn);
-		if (ELVES.contains(look.getHead().getNpcId()))
+		if (onPlayerFace(look.getHead()))
 		{
-			hideElfFace(parts, PLAYER_CHATHEAD.length, from.beardAt, hidden);
+			hideFace(parts, PLAYER_CHATHEAD.length, from.beardAt,
+				look.getHead().getNpcId() == LOOSE_TAIL ? AUB_FACE : ELF_FACE, hidden);
 			parts[0] = smallerCrown(parts[0], CHATHEAD_SIZE, CHATHEAD_DOWN, CHATHEAD_BACK);
 		}
 		if (look.getHead().getNpcId() == LOOSE_TAIL)
 		{
-			parts[0] = tailIn(parts[0], hidden, CHATHEAD_SIZE);
+			int hair = PLAYER_CHATHEAD.length;
+			boolean[] without = Arrays.copyOfRange(hidden, parts[0].getFaceCount(), parts[0].getFaceCount() + parts[hair].getFaceCount());
+			parts[hair] = tailIn(parts[hair], without, CHATHEAD_SIZE);
 		}
 		ModelData joined = client.mergeModels(parts);
 		int earsStart = joined.getFaceCount();
@@ -584,6 +687,7 @@ class HeadBuilder
 		Mouth mouth = Mouth.find(labels, models, parts, unlit.data, unlit.hidden);
 		// Lit as the game lights chatheads, which is the default.
 		Model model = hide(unlit.data.light(), unlit.hidden);
+		hang(model, unlit.earringStart, look, false, true);
 		if (hat.length > 0)
 		{
 			HatFit.putOn(model, earsStart, unlit.hatStart, unlit.hatEnd, true);
@@ -659,6 +763,15 @@ class HeadBuilder
 		}
 	}
 
+	/**
+	 * Whether only the hair of a head's chathead is used, on the players' own bald face: the elves', and Aub's, whose
+	 * hat of leaves is also the sides of the head there.
+	 */
+	private static boolean onPlayerFace(Head head)
+	{
+		return ELVES.contains(head.getNpcId()) || head.getNpcId() == LOOSE_TAIL;
+	}
+
 	/** A face followed by the models that go on it, or null if either isn't available. */
 	@Nullable
 	private static int[] withFace(@Nullable int[] face, @Nullable int[] models)
@@ -666,15 +779,15 @@ class HeadBuilder
 		return face == null || models == null ? null : IntStream.concat(Arrays.stream(face), Arrays.stream(models)).toArray();
 	}
 
-	/** Leaves only the hair of an elf's models, which are those between the face put in place of theirs and the beard. */
-	private static void hideElfFace(ModelData[] parts, int from, int to, boolean[] hidden)
+	/** Leaves only the hair of a head's models, which are those between the face put in place of theirs and the beard. */
+	private static void hideFace(ModelData[] parts, int from, int to, short[] colours, boolean[] hidden)
 	{
 		int start = 0;
 		for (int i = 0; i < to; i++)
 		{
 			if (i >= from)
 			{
-				boolean[] hair = facesIn(parts[i], ELF_FACE);
+				boolean[] hair = facesIn(parts[i], colours);
 				for (int face = 0; face < hair.length; face++)
 				{
 					hidden[start + face] |= hair[face];
@@ -685,6 +798,31 @@ class HeadBuilder
 			}
 			start += parts[i].getFaceCount();
 		}
+	}
+
+	/** A copy of Aub's chathead with the part of its hat's band at the temples made hair. */
+	private static ModelData withTemples(ModelData head)
+	{
+		ModelData copy = head.shallowCopy().cloneColors().cloneVertices();
+		short[] colours = copy.getFaceColors();
+		float[] x = copy.getVerticesX();
+		float[] y = copy.getVerticesY();
+		int[] a = copy.getFaceIndices1();
+		int[] b = copy.getFaceIndices2();
+		int[] c = copy.getFaceIndices3();
+		for (int face = 0; face < copy.getFaceCount(); face++)
+		{
+			if (colours[face] == AUB_BAND && Math.min(y[a[face]], Math.min(y[b[face]], y[c[face]])) < TEMPLE_TOP)
+			{
+				colours[face] = BASE_HAIR;
+				for (int point : new int[]{a[face], b[face], c[face]})
+				{
+					int out = y[point] < TEMPLE_TOP ? TEMPLE_TOP_OUT : TEMPLE_OUT;
+					x[point] = Math.max(-out, Math.min(out, x[point]));
+				}
+			}
+		}
+		return copy;
 	}
 
 	/**
@@ -1510,7 +1648,7 @@ class HeadBuilder
 				x[i] = -x[i];
 			}
 		}
-		return copy;
+		return earring.isHanging() ? copy.translate(0, EARRINGS_APART, 0) : copy;
 	}
 
 	/**

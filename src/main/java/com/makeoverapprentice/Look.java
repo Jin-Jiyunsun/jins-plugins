@@ -12,6 +12,9 @@ class Look
 	int skin;
 	/** The hair colours, main colour and shade packed into one int, or -1 to keep the NPC's own. */
 	int hair;
+	/** Whose beard the head has, and the player's own by its equipment id if it's that one. */
+	Beard beard;
+	int ownBeard;
 	Glasses glasses;
 	/** The colour of the glasses' frame. */
 	int glassesColour;

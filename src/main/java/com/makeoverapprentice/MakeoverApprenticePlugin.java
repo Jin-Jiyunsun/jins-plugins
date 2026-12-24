@@ -82,7 +82,10 @@ public class MakeoverApprenticePlugin extends Plugin
 	// How long the last hat stays on while another is loading, in client cycles of 20 ms.
 	private static final int HAT_LOADING = 50;
 
-	// How far above the player's chin the head's skin starts being hidden.
+	// How far down the player's neck goes in the standing pose on each body type, whatever their hair and beard.
+	private static final int NECK_BOTTOM_A = -162;
+	private static final int NECK_BOTTOM_B = -159;
+	// How far above that the head's skin starts being hidden.
 	private static final int NECK_CUT = 10;
 	// The neck's faces all reach down to within this of the bottom of the skin. The chin's underside stays above it.
 	private static final float NECK_END = 4.5f;
@@ -356,8 +359,13 @@ public class MakeoverApprenticePlugin extends Plugin
 			head = ownHead(composition);
 		}
 		Hat hat = own ? null : hat(composition);
+		int ownBeard = PlayerBody.worn(composition, KitType.JAW);
+		// Masks and the like leave no beard, as in the game.
+		boolean covered = ownBeard == 0 && PlayerBody.headgear(composition) != 0;
+		Beard beard = own || covered ? Beard.NONE : head.isBodyTypeB() ? Beard.OWN : config.beardBodyTypeA();
 		// A chosen head always takes the player's skin colour, or the NPC's own if the player's isn't a known tone.
 		return new Look(head, playerSkin(composition), hairColours(composition, own ? HairColour.OWN : config.hairColour()),
+			beard, beard == Beard.OWN ? ownBeard : 0,
 			glasses, gameColour(config.glassesColour()),
 			earring, config.earringSide(), gameColour(config.earringColour()),
 			pipe, gameColour(config.pipeColour()),
@@ -642,12 +650,13 @@ public class MakeoverApprenticePlugin extends Plugin
 	private void preload()
 	{
 		String wanted = config.headBodyTypeA() + "/" + config.headBodyTypeB() + "/" + config.glasses() + "/" + config.earring()
-			+ "/" + config.pipe();
+			+ "/" + config.pipe() + "/" + config.beardBodyTypeA();
 		if (wanted.equals(preloaded))
 		{
 			return;
 		}
-		boolean ready = headBuilder.loadFaces();
+		boolean ready = headBuilder.loadFaces(!config.headBodyTypeA().isNone() && config.beardBodyTypeA() == Beard.OWN,
+			!config.headBodyTypeB().isNone());
 		for (Head head : new Head[]{config.headBodyTypeA(), config.headBodyTypeB()})
 		{
 			for (int piece : head.getPieces())
@@ -655,6 +664,8 @@ public class MakeoverApprenticePlugin extends Plugin
 				ready &= loaded(head.getNpcId(), piece);
 			}
 		}
+		Beard beard = config.beardBodyTypeA();
+		ready &= beard.getNpcId() == -1 || loaded(beard.getNpcId(), beard.getPiece());
 		Glasses glasses = config.glasses();
 		ready &= glasses == Glasses.NONE || loaded(glasses.getNpcId(), glasses.getPiece());
 		Earring earring = config.earring();
@@ -775,7 +786,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		float[] restY = followed.getRestY();
 		int skinHueSat = built.getSkin() == -1 ? -1 : built.getSkin() >> 7;
 		float line = neckLine();
-		float end = hasChin() ? followed.getBottom() - NECK_END : line;
+		float end = hasChin() ? neckBottom() - NECK_END : line;
 		int[] a = model.getFaceIndices1();
 		int[] b = model.getFaceIndices2();
 		int[] c = model.getFaceIndices3();
@@ -891,7 +902,12 @@ public class MakeoverApprenticePlugin extends Plugin
 	/** Below this height (y points down) the player's own neck shows instead of the new head's. */
 	private float neckLine()
 	{
-		return followed.getBottom() - cutAt;
+		return neckBottom() - cutAt;
+	}
+
+	private int neckBottom()
+	{
+		return built.getHead().isBodyTypeB() ? NECK_BOTTOM_B : NECK_BOTTOM_A;
 	}
 
 	private void place(Player player)

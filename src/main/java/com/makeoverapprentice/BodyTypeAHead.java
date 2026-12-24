@@ -6,67 +6,50 @@ import net.runelite.api.gameval.NpcID;
 
 /**
  * Heads made for body type A, mostly men. Pieces are indexes into the NPC's model list, picked from
- * the cache by their head bones. Hats with hair modelled underneath are left out, and so are glasses.
+ * the cache by their head bones. Hats with hair modelled underneath are left out, and so are glasses. The jaw and beard
+ * are too, as those come from Beard.
  */
 @Getter
 @RequiredArgsConstructor
 public enum BodyTypeAHead implements Head
 {
-	NONE("None", -1, new int[0]),
+	NONE("Your own", -1, new int[0]),
 	// Father Aereck
-	FATHER_AERECK("Balding", NpcID.FATHER_AERECK, new int[]{0, 1}),
-	// Ex-Captain Siad
-	EX_CAPTAIN_SIAD("Balding goatee", NpcID.SAILING_CREW_CAPTAIN_SIAD_WORLD, new int[]{0, 1}),
-	// Oisin
-	OISIN("Braided beard", NpcID.WYRMSCRAIG_SMITH, new int[]{0, 1}),
+	FATHER_AERECK("Balding", NpcID.FATHER_AERECK, new int[]{0}),
 	// Worker (Port Roberts, man)
-	PORT_ROBERTS_WORKER_M("Eyepatch", NpcID.PORT_ROBERTS_WORKER_M1, new int[]{0, 1}),
+	PORT_ROBERTS_WORKER_M("Eyepatch", NpcID.PORT_ROBERTS_WORKER_M1, new int[]{0}),
 	// Auburn citizen (man 1)
-	AUBURN_CITIZEN_M_1("Feathered bob", NpcID.AUBURN_CITIZEN_NORMAL_M_1, new int[]{2, 5}),
+	AUBURN_CITIZEN_M_1("Feathered bob", NpcID.AUBURN_CITIZEN_NORMAL_M_1, new int[]{2}),
 	// Kastori citizen (man 2)
-	KASTORI_CITIZEN_M_2("Fern crown", NpcID.KASTORI_CITIZEN_NORMAL_M_3, new int[]{4, 5}),
+	KASTORI_CITIZEN_M_2("Fern crown", NpcID.KASTORI_CITIZEN_NORMAL_M_3, new int[]{4}),
 	// Kastori citizen (man 1)
-	KASTORI_CITIZEN_M_1("Green feather", NpcID.KASTORI_CITIZEN_NORMAL_M_1, new int[]{2, 5}),
-	// Sir Amik Varze
-	SIR_AMIK_VARZE("Headband", NpcID.HUNDRED_VARZE, new int[]{0, 6, 7}),
+	KASTORI_CITIZEN_M_1("Green feather", NpcID.KASTORI_CITIZEN_NORMAL_M_1, new int[]{2}),
 	// Auburn citizen (man 3)
-	AUBURN_CITIZEN_M_3("Leaf crown", NpcID.AUBURN_CITIZEN_NORMAL_M_3, new int[]{4, 5}),
+	AUBURN_CITIZEN_M_3("Leaf crown", NpcID.AUBURN_CITIZEN_NORMAL_M_3, new int[]{4}),
 	// Auburn bartender
-	AUBURN_BARTENDER("Long braids", NpcID.AUBURN_BARTENDER, new int[]{0, 4}),
+	AUBURN_BARTENDER("Long braids", NpcID.AUBURN_BARTENDER, new int[]{0}),
 	// Theodore Paxton
-	THEODORE_PAXTON("Long fringe", NpcID.TRR_THEODORE_PAXTON_VIS, new int[]{0, 1}),
-	// Redbeard Frank
-	REDBEARD_FRANK("Pirate beard", NpcID.REDBEARD_FRANK, new int[]{0, 2, 3}),
-	// Jolly Jim
-	JOLLY_JIM("Pirate braids", NpcID.SAILING_CREW_GENERIC_4_WORLD, new int[]{0, 1}),
-	// Auburn citizen (rich man)
-	AUBURN_CITIZEN_RICH_M("Plumed band 1", NpcID.AUBURN_CITIZEN_RICH_M_1, new int[]{0, 1}),
-	// Kastori citizen (rich man)
-	KASTORI_CITIZEN_RICH_M("Plumed band 2", NpcID.KASTORI_CITIZEN_RICH_M_1, new int[]{0, 1}),
-	// Tal Teklan citizen (rich man)
-	TAL_TEKLAN_CITIZEN_RICH_M("Plumed band 3", NpcID.TAL_TEKLAN_CITIZEN_RICH_M_1, new int[]{0, 1}),
+	THEODORE_PAXTON("Long fringe", NpcID.TRR_THEODORE_PAXTON_VIS, new int[]{0}),
 	// Tal Teklan shopkeeper
-	TAL_TEKLAN_SHOPKEEPER("Plumed bob", NpcID.TAL_TEKLAN_GENERAL_STORE, new int[]{0, 4}),
-	// Reldo
-	RELDO("Ribbon tail", NpcID.RELDO_WITHBOOK, new int[]{0, 2, 8}),
-	// Record Keeper
-	RECORD_KEEPER("Scholar", NpcID.TFA_RECORD_KEEPER, new int[]{0, 1, 2}),
-	// General Montoya
-	GENERAL_MONTOYA("Shaggy", NpcID.GENERAL_MONTOYA, new int[]{0, 6}),
-	// Captain Campbell
-	CAPTAIN_CAMPBELL("Shaggy beard", NpcID.PORT_ROBERTS_CAMPBELL, new int[]{1, 2}),
-	// Auburn citizen (man 2)
-	AUBURN_CITIZEN_M_2("Short quiff", NpcID.AUBURN_CITIZEN_NORMAL_M_2, new int[]{4, 5}),
-	// Antos
-	ANTOS("Short swept", NpcID.SOC_ANTOS, new int[]{0, 1}),
-	// Hairdresser
-	HAIRDRESSER("Short tail", NpcID.HAIRDRESSER, new int[]{0, 2, 7}),
-	// Angus
-	ANGUS("Spiky handlebar", NpcID.WYRMSCRAIG_VILLAGER_2, new int[]{0, 1}),
+	TAL_TEKLAN_SHOPKEEPER("Plumed bob", NpcID.TAL_TEKLAN_GENERAL_STORE, new int[]{0}),
 	// Prince Itzla Arkan
-	PRINCE_ITZLA_ARKAN("Swept back", NpcID.VMQ4_ITZLA_PRISONER_CS, new int[]{3}),
+	PRINCE_ITZLA_ARKAN("Scarred sweep", NpcID.VMQ4_ITZLA_PRISONER_CS, new int[]{3}),
+	// Record Keeper
+	RECORD_KEEPER("Scholar", NpcID.TFA_RECORD_KEEPER, new int[]{0}),
+	// General Montoya
+	GENERAL_MONTOYA("Shaggy", NpcID.GENERAL_MONTOYA, new int[]{0}),
+	// Auburn citizen (man 2)
+	AUBURN_CITIZEN_M_2("Short quiff", NpcID.AUBURN_CITIZEN_NORMAL_M_2, new int[]{5}),
+	// Antos
+	ANTOS("Short swept", NpcID.SOC_ANTOS, new int[]{0}),
+	// Hairdresser
+	HAIRDRESSER("Short tail", NpcID.HAIRDRESSER, new int[]{0, 7}),
+	// Angus
+	ANGUS("Spiky", NpcID.WYRMSCRAIG_VILLAGER_2, new int[]{0}),
 	// Romeo
-	ROMEO("Swept fringe", NpcID.ROMEO, new int[]{0, 2});
+	ROMEO("Swept fringe", NpcID.ROMEO, new int[]{0}),
+	// Captain Campbell
+	CAPTAIN_CAMPBELL("Wild", NpcID.PORT_ROBERTS_CAMPBELL, new int[]{1});
 
 	private final String name;
 	private final int npcId;

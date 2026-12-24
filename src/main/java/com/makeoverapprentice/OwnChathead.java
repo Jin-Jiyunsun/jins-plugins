@@ -46,26 +46,7 @@ final class OwnChathead
 			ItemModels item = itemModels(equipmentId, bodyB);
 			return item == null ? null : item.getChathead();
 		}
-		if (known.containsKey(equipmentId))
-		{
-			return known.get(equipmentId);
-		}
-		byte[] file = client.getIndexConfig().loadData(KITS, equipmentId - PlayerComposition.KIT_OFFSET);
-		if (file == null)
-		{
-			return null;
-		}
-		int[] models = null;
-		try
-		{
-			models = kitModels(ByteBuffer.wrap(file), false);
-		}
-		catch (BufferUnderflowException e)
-		{
-			// Laid out in another way than expected.
-		}
-		known.put(equipmentId, models);
-		return models;
+		return kitModels(equipmentId, false);
 	}
 
 	/** The models of a worn item, by its equipment id, or null if they can't be told. */
@@ -99,20 +80,34 @@ final class OwnChathead
 	@Nullable
 	int[] worldModels(int equipmentId)
 	{
-		if (equipmentId < PlayerComposition.KIT_OFFSET)
+		return equipmentId < PlayerComposition.KIT_OFFSET ? new int[0]
+			: equipmentId >= PlayerComposition.ITEM_OFFSET ? null : kitModels(equipmentId, true);
+	}
+
+	@Nullable
+	private int[] kitModels(int equipmentId, boolean world)
+	{
+		int key = equipmentId * 2 + (world ? 1 : 0);
+		if (known.containsKey(key))
 		{
-			return new int[0];
+			return known.get(key);
 		}
-		byte[] file = equipmentId >= PlayerComposition.ITEM_OFFSET ? null
-			: client.getIndexConfig().loadData(KITS, equipmentId - PlayerComposition.KIT_OFFSET);
-		try
-		{
-			return file == null ? null : kitModels(ByteBuffer.wrap(file), true);
-		}
-		catch (BufferUnderflowException e)
+		byte[] file = client.getIndexConfig().loadData(KITS, equipmentId - PlayerComposition.KIT_OFFSET);
+		if (file == null)
 		{
 			return null;
 		}
+		int[] models = null;
+		try
+		{
+			models = kitModels(ByteBuffer.wrap(file), world);
+		}
+		catch (BufferUnderflowException e)
+		{
+			// Laid out in another way than expected.
+		}
+		known.put(key, models);
+		return models;
 	}
 
 	/** @param world whether to give the models for the world rather than those for dialogue */

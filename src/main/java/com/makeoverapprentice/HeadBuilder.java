@@ -43,14 +43,8 @@ class HeadBuilder
 	static final short BASE_HAIR = 6798;
 	static final short BASE_HAIR_SHADE = -10304;
 
-	// Hair and beards that are in the base hair colour in the world but not in dialogue: NPC id to the colour they're
-	// in there.
-	private static final Map<Integer, Short> OTHER_HAIR = new HashMap<>();
-	static
-	{
-		// Angus's moustache.
-		OTHER_HAIR.put(NpcID.WYRMSCRAIG_VILLAGER_2, (short) 6674);
-	}
+	// Other colours that some of the NPCs' beards are modelled in.
+	private static final short[] BEARD_HAIR = {6674, 5662};
 
 	// What else is built into heads and hidden, so they come without it: NPC id, piece, the colours only that has.
 	private static final Object[][] WORN_WITHOUT = {
@@ -63,13 +57,6 @@ class HeadBuilder
 	// Aub, without whose hat there's a gap between the hair and the ponytail, and how far that goes in to close it.
 	private static final int LOOSE_TAIL = NpcID.FARMING_GARDENER_TREE_7;
 	private static final int TAIL_IN = 3;
-	// Redbeard Frank, whose eyepatch has a strap that sticks out of the back of his hair in the world, the eyepatch's
-	// place among his pieces, and how far the strap goes in to stay under it.
-	private static final int LOOSE_STRAP = NpcID.REDBEARD_FRANK;
-	private static final int STRAP_PIECE = 1;
-	private static final int STRAP_IN = 3;
-	// How far the patch itself comes forward, as it's level with the skin.
-	private static final int PATCH_OUT = 1;
 
 	// Elf ears come from the port master of Prifddinas in the world and from Gwyna in dialogue, whose left and right
 	// ears are alike there. They're all of the skin that reaches further out to the side than this, in the world's units.
@@ -109,8 +96,19 @@ class HeadBuilder
 	// The colours of their skin, eyes, mouth and collar, which are left out.
 	private static final short[] ELF_FACE = {BASE_SKIN, 0, 127, 2454, 2469, 2489, 30922, -22464};
 	// The models of the bald hairstyle and the plain jaw of body type B, and the chathead both have.
-	private static final int[] PLAYER_FACE = {403, 437};
-	private static final int[] PLAYER_FACE_A = {230, 246};
+	private static final int PLAIN_JAW_A = 246;
+	private static final int PLAIN_JAW_B = 437;
+	private static final int[] PLAYER_FACE = {403, PLAIN_JAW_B};
+	private static final int[] PLAYER_FACE_A = {230, PLAIN_JAW_A};
+	// All models of the jaws and beards players of each body type can have in the world.
+	private static final int[] PLAYER_BEARDS_A = {
+		246, 247, 248, 249, 250, 251, 252, 253, 28327, 28328, 28329, 28330, 28331, 28332, 28333
+	};
+	private static final int[] PLAYER_BEARDS_B = {
+		346, 348, 351, 419, 421, 428, 431, 437, 438, 456, 460, 469, 470, 471, 474
+	};
+	// The colour of Prince Itzla Arkan's scar, some of which is on his jaw.
+	private static final short SCAR = 4430;
 	private static final int[] PLAYER_CHATHEAD = {120};
 	// Elves have a smaller skull, so the crown of that face is brought closer to its middle, by this much of the way:
 	// all that's above this height (y points down) and behind the forehead, in the world's units.
@@ -124,22 +122,24 @@ class HeadBuilder
 	private static final float CROWN_MIDDLE_Y = -179;
 	private static final float CROWN_MIDDLE_Z = -3;
 
-	// Chathead models of the glasses, hats and pipe the heads are worn without, left out in dialogue too.
+	// Chathead models of the glasses, hats, pipe and beards the heads are worn without, left out in dialogue too.
 	private static final Set<Integer> CHATHEAD_EXTRAS = new HashSet<>(Arrays.asList(
 		69, // Romeo's Santa hat, at Christmas
-		78, // Reldo's glasses
+		25637, // Record Keeper's glasses
 		59025, // Crew Registrar's monocle
 		59023, // Eleanor's glasses
 		59024, // Ros's glasses
 		59990, // Receptionist (Red Rock)'s glasses
-		59009, // Adventurer Ada's hat
 		59984, // Captain Maclean's hat
 		59822, // Mercenary (Port Roberts)'s hat
 		58937, // Captain Campbell's hat
 		58969, // Captain Campbell's pipe
-		58929, // Jolly Jim's hat
-		14999, // Redbeard Frank's hat
-		58932 // Ex-Captain Siad's hat
+		53247, // Captain Campbell's beard
+		54418, // Antos's beard
+		58970, // Worker (Port Roberts)'s beard
+		61783, // Angus's beard
+		62498, // Record Keeper's beard
+		62499 // General Montoya's beard
 	));
 
 	// Other earrings, headgear and glasses built into chathead models that the heads are worn without, hidden in
@@ -149,8 +149,6 @@ class HeadBuilder
 	{
 		// Auburn citizen (rich woman)'s earrings
 		BUILT_INTO_CHATHEADS.put(56373, new short[]{2993});
-		// Auburn, Kastori and Tal Teklan rich men's earrings
-		BUILT_INTO_CHATHEADS.put(56381, new short[]{2993});
 		// Ros's glasses, which she has a second time as a model of their own
 		BUILT_INTO_CHATHEADS.put(59018, new short[]{5404});
 		// Aub's hat of leaves
@@ -175,7 +173,7 @@ class HeadBuilder
 	private final OwnChathead ownChathead;
 	// The client only remembers a few models, fewer than a head with all it can wear has, and reads others from disk
 	// again. They take about 5 KB each.
-	private final Map<Integer, ModelData> loaded = new Recent<>(40);
+	private final Map<Integer, ModelData> loaded = new Recent<>(50);
 	// A number for each face of the heads some hats come with, in order.
 	private long[] hatHeadFaces;
 	private final Mouth.Labels labels;
@@ -210,11 +208,17 @@ class HeadBuilder
 		boolean elf = ELVES.contains(head.getNpcId());
 		if (elf)
 		{
-			models = withFace(PLAYER_FACE, models);
+			models = withFace(new int[]{PLAYER_FACE[0]}, models);
+		}
+		int beardAt = models == null ? 0 : models.length;
+		if (takesBeard(head))
+		{
+			models = withFace(models, beardModels(look));
 		}
 		// Without a graphics plugin flat ears would be painted over the hair and nose, so there their own stay too.
 		boolean onlyWorn = head.isNone() && !client.isGpu();
 		ModelData[] parts = load(models);
+		ModelData[] plainJaw = load(new int[]{plainJaw(head)});
 		ModelData[] worn = load(
 			pieceModel(glasses.getNpcId(), glasses.getPiece()),
 			pieceModel(earring.getNpcId(), earring.getPiece()),
@@ -225,9 +229,19 @@ class HeadBuilder
 		ModelData[] bald = load(worn == null || worn[2] == null ? new int[0] : head.isBodyTypeB() ? PLAYER_FACE : PLAYER_FACE_A);
 		ItemModels hatModels = hatModels(look);
 		ModelData[] hat = load(hatModels == null ? new int[0] : hatModels.getWorld());
-		if (parts == null || worn == null || bald == null || hat == null)
+		if (parts == null || plainJaw == null || worn == null || bald == null || hat == null)
 		{
 			return null;
+		}
+		inHairColour(parts, beardAt);
+		boolean[] ownJaw = takesBeard(head)
+			? BuiltInJaw.find(parts[0], facesIn(parts[0], BASE_SKIN, SCAR), plainJaw[0]) : null;
+		if (ownJaw != null && models[beardAt] == plainJaw(head))
+		{
+			// It's as good as the plain one.
+			ownJaw = null;
+			models = Arrays.copyOf(models, beardAt);
+			parts = Arrays.copyOf(parts, beardAt);
 		}
 		Map<Integer, short[]> builtIn = new HashMap<>();
 		for (Object[] other : WORN_WITHOUT)
@@ -252,16 +266,20 @@ class HeadBuilder
 		boolean[] replaced = null;
 		if (elf)
 		{
-			hideElfFace(parts, PLAYER_FACE.length, hidden);
+			hideElfFace(parts, 1, beardAt, hidden);
 			parts[0] = smallerCrown(parts[0], 1, 0, 0);
 		}
 		if (head.getNpcId() == LOOSE_TAIL)
 		{
 			parts[0] = tailIn(parts[0], hidden, 1);
 		}
-		if (head.getNpcId() == LOOSE_STRAP)
+		if (ownJaw != null)
 		{
-			parts[STRAP_PIECE] = strapIn(parts[STRAP_PIECE]);
+			parts[0] = BuiltInJaw.cut(parts[0], ownJaw, plainJaw[0]);
+			for (int face = 0; face < ownJaw.length; face++)
+			{
+				hidden[face] |= ownJaw[face];
+			}
 		}
 		ModelData joined = parts.length == 0 ? null : client.mergeModels(parts);
 		if (worn[2] != null)
@@ -442,6 +460,8 @@ class HeadBuilder
 	{
 		private final int[] models;
 		private final ModelData[] parts;
+		// Which of those is the first of the beard.
+		private final int beardAt;
 		// Glasses, earring, elf ears and pipe, null for those it hasn't.
 		private final ModelData[] worn;
 		private final int[] hatModels;
@@ -469,6 +489,11 @@ class HeadBuilder
 		{
 			models = withFace(PLAYER_CHATHEAD, models);
 		}
+		int beardAt = models == null ? 0 : models.length;
+		if (takesBeard(look.getHead()))
+		{
+			models = withFace(models, beardChatheads(look));
+		}
 		Glasses glasses = look.getGlasses();
 		Earring earring = look.getEarring();
 		ModelData[] parts = own == null ? load(models) : loadOwn(own);
@@ -486,8 +511,15 @@ class HeadBuilder
 		labels.load(hats);
 		labels.load(chatheadModel(ELF_CHATHEAD, 0), chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece()));
 		boolean ready = hats.length == 0 || loadHatHeads();
-		return !ready || parts == null || worn == null || hat == null || parts.length == 0 ? null
-			: new ChatheadParts(models, parts, worn, hats, hat);
+		if (!ready || parts == null || worn == null || hat == null || parts.length == 0)
+		{
+			return null;
+		}
+		if (own == null)
+		{
+			inHairColour(parts, beardAt);
+		}
+		return new ChatheadParts(models, parts, beardAt, worn, hats, hat);
 	}
 
 	/** The head as shown in dialogue, or null if one of its models isn't available (yet). */
@@ -515,7 +547,7 @@ class HeadBuilder
 		boolean[] hidden = earringFaces(models, parts, own ? new HashMap<>() : builtIn);
 		if (ELVES.contains(look.getHead().getNpcId()))
 		{
-			hideElfFace(parts, PLAYER_CHATHEAD.length, hidden);
+			hideElfFace(parts, PLAYER_CHATHEAD.length, from.beardAt, hidden);
 			parts[0] = smallerCrown(parts[0], CHATHEAD_SIZE, CHATHEAD_DOWN, CHATHEAD_BACK);
 		}
 		if (look.getHead().getNpcId() == LOOSE_TAIL)
@@ -564,20 +596,83 @@ class HeadBuilder
 		return new Chathead(model, mouth);
 	}
 
-	/** A player's face followed by an elf's models, or null if those aren't available. */
-	@Nullable
-	private static int[] withFace(int[] face, @Nullable int[] models)
+	/** Whether a head goes with a beard from elsewhere: all but the player's own. */
+	private static boolean takesBeard(Head head)
 	{
-		return models == null ? null : IntStream.concat(Arrays.stream(face), Arrays.stream(models)).toArray();
+		return !head.isNone();
 	}
 
-	/** Leaves only the hair of an elf's models, which come after those of the face put in place of theirs. */
-	private static void hideElfFace(ModelData[] parts, int faceParts, boolean[] hidden)
+	/** The model of the players' jaw without a beard for a head, or -1 if it's their own. */
+	private static int plainJaw(Head head)
+	{
+		return head.isNone() ? -1 : head.isBodyTypeB() ? PLAIN_JAW_B : PLAIN_JAW_A;
+	}
+
+	/** The models of a look's beard and jaw in the world, or null if they aren't available. */
+	@Nullable
+	private int[] beardModels(Look look)
+	{
+		Beard beard = look.getBeard();
+		int[] plain = {plainJaw(look.getHead())};
+		if (beard == Beard.NONE)
+		{
+			return plain;
+		}
+		if (beard == Beard.OWN)
+		{
+			int[] own = ownChathead.worldModels(look.getOwnBeard());
+			return own == null || own.length == 0 ? plain : own;
+		}
+		int model = pieceModel(beard.getNpcId(), beard.getPiece());
+		return model == -1 ? null : new int[]{model};
+	}
+
+	/** The models of a look's beard in dialogue, where it goes over a whole face, or null if they aren't available. */
+	@Nullable
+	private int[] beardChatheads(Look look)
+	{
+		Beard beard = look.getBeard();
+		if (beard == Beard.NONE)
+		{
+			return new int[0];
+		}
+		if (beard == Beard.OWN)
+		{
+			int[] own = ownChathead.models(look.getOwnBeard(), false);
+			return own == null ? new int[0] : own;
+		}
+		int model = chatheadModel(beard.getNpcId(), beard.getChatPiece());
+		return model == -1 ? null : new int[]{model};
+	}
+
+	/** Puts beards that are modelled in another colour in that of hair: all parts from this one on. */
+	private static void inHairColour(ModelData[] parts, int from)
+	{
+		for (int i = from; i < parts.length; i++)
+		{
+			ModelData copy = parts[i].shallowCopy().cloneColors();
+			for (short colour : BEARD_HAIR)
+			{
+				copy.recolor(colour, BASE_HAIR);
+			}
+			parts[i] = copy;
+		}
+	}
+
+	/** A face followed by the models that go on it, or null if either isn't available. */
+	@Nullable
+	private static int[] withFace(@Nullable int[] face, @Nullable int[] models)
+	{
+		return face == null || models == null ? null : IntStream.concat(Arrays.stream(face), Arrays.stream(models)).toArray();
+	}
+
+	/** Leaves only the hair of an elf's models, which are those between the face put in place of theirs and the beard. */
+	private static void hideElfFace(ModelData[] parts, int from, int to, boolean[] hidden)
 	{
 		int start = 0;
-		for (int i = 0; i < parts.length; i++)
+		for (int i = 0; i < to; i++)
 		{
-			if (i >= faceParts)
+			if (i >= from)
 			{
 				boolean[] hair = facesIn(parts[i], ELF_FACE);
 				for (int face = 0; face < hair.length; face++)
@@ -618,27 +713,6 @@ class HeadBuilder
 		return copy;
 	}
 
-	/** A copy of an eyepatch with the back of its strap moved in and the rest off the skin. */
-	private static ModelData strapIn(ModelData eyepatch)
-	{
-		ModelData copy = eyepatch.shallowCopy().cloneVertices();
-		float[] x = copy.getVerticesX();
-		float[] z = copy.getVerticesZ();
-		for (int point = 0; point < copy.getVerticesCount(); point++)
-		{
-			if (z[point] > 0)
-			{
-				x[point] -= Math.signum(x[point]) * STRAP_IN;
-				z[point] -= STRAP_IN;
-			}
-			else
-			{
-				z[point] -= PATCH_OUT;
-			}
-		}
-		return copy;
-	}
-
 	/**
 	 * A copy of a player's face with the top and back of the head brought in, to stay under an elf's hair.
 	 *
@@ -665,11 +739,16 @@ class HeadBuilder
 		return copy;
 	}
 
-	/** Asks for the bald faces, for under elves' hair and the shades of elf ears. Returns whether they're there. */
-	boolean loadFaces()
+	/**
+	 * Asks for the bald faces, for under elves' hair and the shades of elf ears, and for all beards the player can have
+	 * with a head for body type A, B or both. Returns whether they're there.
+	 */
+	boolean loadFaces(boolean beardsA, boolean beardsB)
 	{
 		ModelData[] faceA = load(PLAYER_FACE_A);
-		return load(PLAYER_FACE) != null && faceA != null;
+		ModelData[] forA = load(beardsA ? PLAYER_BEARDS_A : new int[0]);
+		ModelData[] forB = load(beardsB ? PLAYER_BEARDS_B : new int[0]);
+		return load(PLAYER_FACE) != null && faceA != null && forA != null && forB != null;
 	}
 
 	/** The chathead models of a head's NPC, without glasses and a hat; null if they aren't available. */
@@ -1287,7 +1366,7 @@ class HeadBuilder
 		}
 		// Told apart before the swaps, as hats and the like may end up in the same colours.
 		boolean[] skin = facesIn(data, BASE_SKIN);
-		boolean[] hair = facesIn(data, BASE_HAIR, OTHER_HAIR.getOrDefault(look.getHead().getNpcId(), BASE_HAIR));
+		boolean[] hair = facesIn(data, BASE_HAIR);
 		boolean[] hairShade = facesIn(data, BASE_HAIR_SHADE);
 		for (int i = 0; i < swaps; i++)
 		{
@@ -1297,6 +1376,11 @@ class HeadBuilder
 		{
 			paint(data, hair, look.getHair() >>> 16);
 			paint(data, hairShade, look.getHair());
+		}
+		else if (npcColour(find, replace, BASE_HAIR_SHADE) == (BASE_HAIR_SHADE & 0xFFFF))
+		{
+			// The player's beard can have the second shade while the NPC has no colour for it.
+			paint(data, hairShade, npcColour(find, replace, BASE_HAIR));
 		}
 		if (look.getSkin() != -1)
 		{

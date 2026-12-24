@@ -13,7 +13,7 @@ interface Head
 		return false;
 	}
 
-	/** Whether this is the "None" choice, wearing the player's own head. */
+	/** Whether this is the "Your own" choice, keeping the player's own head. */
 	default boolean isNone()
 	{
 		return getNpcId() == -1;

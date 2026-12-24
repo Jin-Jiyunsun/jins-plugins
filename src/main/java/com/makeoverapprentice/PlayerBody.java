@@ -46,8 +46,6 @@ final class PlayerBody
 		/** How far out and how high the points of their own head are while standing, by point of the model. */
 		private final float[] restX;
 		private final float[] restY;
-		/** The lowest of them. */
-		private final float bottom;
 		// The colours its faces are drawn in, which all copies of the model share.
 		private final int[] colours;
 		// What those were before some were hidden, or null if none are.
@@ -292,13 +290,11 @@ final class PlayerBody
 		float[] restX = new float[vertices];
 		float[] restY = new float[vertices];
 		float[] restZ = new float[vertices];
-		float bottom = -Float.MAX_VALUE;
 		for (int i = 0; i < corners.length; i++)
 		{
 			restX[corners[i]] = places[0][i];
 			restY[corners[i]] = places[1][i];
 			restZ[corners[i]] = places[2][i];
-			bottom = Math.max(bottom, places[1][i]);
 		}
 		// Only what's above the neck tells how the head itself moves.
 		HeadFit fit = HeadFit.of(Arrays.stream(corners).distinct().filter(point -> restY[point] < NECK_TOP).toArray(), restX, restY, restZ);
@@ -312,7 +308,7 @@ final class PlayerBody
 			showHead();
 			known.clear();
 		}
-		Found found = new Found(ranges, fit, restX, restY, bottom, model.getFaceColors3());
+		Found found = new Found(ranges, fit, restX, restY, model.getFaceColors3());
 		known.put(found.colours, found);
 		return found;
 	}

@@ -3,10 +3,8 @@ package com.makeoverapprentice;
 import com.google.inject.Provides;
 import java.awt.Color;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.IntPredicate;
 import javax.annotation.Nullable;
@@ -44,8 +42,7 @@ import net.runelite.client.ui.overlay.OverlayManager;
 /**
  * Hides the player's own head and draws an NPC's head that copies its every move: the game
  * still animates the real head with the real body and gear, and each frame the NPC head is
- * moved the way the hidden head moved. Glasses and an earring can also go on the player's own
- * head, which then stays, and they follow it the same way.
+ * moved the way the hidden head moved. Without one chosen it's a copy of the player's own head.
  */
 @PluginDescriptor(
 	name = "Makeover Apprentice",
@@ -154,16 +151,13 @@ public class MakeoverApprenticePlugin extends Plugin
 	// Which of the head's faces are skin.
 	private boolean[] headSkin;
 	private int headExtras;
-	// Which faces of the player's own hair and beard are drawn with it instead, see WornHead.
-	private boolean[] replaced;
-	// The points of those faces that are where the player's own are, and which of the player's model those are.
-	private int[] seam = new int[0];
-	private int[] ownSeam = new int[0];
 	// A hat that's still loading, and since when.
 	private Hat loadingHat;
 	private int loadingSince;
 	// The points of the player's hat on it.
 	private int[] hatPoints = new int[0];
+	// Or its layers if it's on their own hair.
+	private HatLayers hatLayers;
 	// The NPC head, or what the player's own wears: a still copy moved every frame, its unmoved positions kept apart.
 	private RuneLiteObject headObject;
 	// The world it was put in: the main one, or a boat's own.
@@ -180,10 +174,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	private int headFade;
 
 	// Made once it's needed.
-	private Occlusion occlusion;
-	// How far from the player it stands, see Occlusion.
-	private int offsetX;
-	private int offsetY;
+	private Viewpoint viewpoint;
 
 	// Which of the game's models of the player it follows.
 	private PlayerBody.Found followed;
@@ -250,7 +241,14 @@ public class MakeoverApprenticePlugin extends Plugin
 	public void onBeforeRender(BeforeRender event)
 	{
 		wearHead();
-		dialogueHead.show(transformed() ? null : built == null ? ownEyes() : built);
+		dialogueHead.show(transformed() ? null : built == null || isBare(built) ? ownEyes() : built);
+	}
+
+	/** Whether a look is the player's own head with nothing added. In dialogue the game's then stays, but for its eyes. */
+	private static boolean isBare(Look look)
+	{
+		return look.getHead().isNone() && look.getGlasses() == Glasses.NONE && look.getEarring() == Earring.NONE
+			&& look.getPipe() == Pipe.NONE && !look.isElfEars();
 	}
 
 	/** Whether the player has been turned into something else, such as a monkey, whose head dialogue shows then. */
@@ -261,7 +259,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return composition != null && composition.getTransformedNpcId() != -1;
 	}
 
-	/** Shows the chosen head on the player for this frame, or what their own head wears. */
+	/** Shows the chosen head on the player for this frame, or a copy of their own. */
 	private void wearHead()
 	{
 		tracking = false;
@@ -278,10 +276,10 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 		rememberColours(composition);
 		Look look = wantedLook(composition);
-		if (look == null || gpu != client.isGpu() || built != null && (built.getHead().isNone() != look.getHead().isNone()
-			|| built.getHead().isBodyTypeB() != look.getHead().isBodyTypeB()))
+		if (look == null || gpu != client.isGpu()
+			|| built != null && built.getHead().isBodyTypeB() != look.getHead().isBodyTypeB())
 		{
-			// Between a chosen head and their own, or the two body types, it starts over.
+			// Between the two body types it starts over.
 			clear();
 		}
 		gpu = client.isGpu();
@@ -291,8 +289,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			return;
 		}
 
-		boolean own = built.getHead().isNone();
-		PlayerBody.Found found = body.dress(player, composition, !own);
+		PlayerBody.Found found = body.dress(player, composition);
 		WorldView view = player.getWorldView();
 		if (found == null || view == null || player.getLocalLocation() == null)
 		{
@@ -304,20 +301,10 @@ public class MakeoverApprenticePlugin extends Plugin
 		{
 			followed = found;
 			debugRanges = found.getRanges();
-			if (own)
-			{
-				joinEars(model);
-			}
-			else
-			{
-				hideOwnHead(model);
-			}
+			hideOwnHead(model);
 			skinMatched = false;
 		}
-		if (!own)
-		{
-			joinNeck(model);
-		}
+		joinNeck(model);
 		track(player, model);
 		if (view != headView)
 		{
@@ -333,8 +320,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * What the player's head is to look like: a chosen one, or their own if it's to wear something. Null leaves
-	 * their own as it is.
+	 * What the player's head is to look like: a chosen one, or a copy of their own. Null leaves the game's.
 	 */
 	@Nullable
 	private Look wantedLook(PlayerComposition composition)
@@ -349,22 +335,23 @@ public class MakeoverApprenticePlugin extends Plugin
 			// Such headgear covers most of the head, so it stays as the game shows it.
 			return null;
 		}
-		// On their own head the ears have to be in a known skin colour.
-		boolean elfEars = config.ears() == Ears.ELVEN && (!own || playerSkin(composition) != -1);
+		boolean elfEars = config.ears() == Ears.ELVEN;
 		if (own)
 		{
-			if (glasses == Glasses.NONE && earring == Earring.NONE && pipe == Pipe.NONE && !elfEars
-				|| composition.getTransformedNpcId() != -1)
+			// A copy of it can only be made with known hair and colours. A transmog plugin can hide a helmet that hides
+			// the hair, and then there's none.
+			if (composition.getTransformedNpcId() != -1 || PlayerBody.worn(composition, KitType.HAIR) == 0
+				|| playerSkin(composition) == -1 || playerHair(composition) == -1)
 			{
 				return null;
 			}
 			head = ownHead(composition);
 		}
-		Hat hat = own ? null : hat(composition);
+		Hat hat = hat(composition);
 		int ownBeard = PlayerBody.worn(composition, KitType.JAW);
 		// Masks and the like leave no beard, as in the game.
 		boolean covered = ownBeard == 0 && PlayerBody.headgear(composition) != 0;
-		Beard beard = own || covered ? Beard.NONE : head.isBodyTypeB() ? Beard.OWN : config.beardBodyTypeA();
+		Beard beard = covered ? Beard.NONE : own || head.isBodyTypeB() ? Beard.OWN : config.beardBodyTypeA();
 		// A chosen head always takes the player's skin colour, or the NPC's own if the player's isn't a known tone.
 		return new Look(head, playerSkin(composition), hairColours(composition, own ? HairColour.OWN : config.hairColour()),
 			beard, beard == Beard.OWN ? ownBeard : 0,
@@ -476,34 +463,18 @@ public class MakeoverApprenticePlugin extends Plugin
 		fit.fit(model.getVerticesX(), model.getVerticesY(), model.getVerticesZ());
 		fit.apply(headRestX, headRestY, headRestZ,
 			headModel.getVerticesX(), headModel.getVerticesY(), headModel.getVerticesZ(), headRestX.length);
-		for (int i = 0; i < seam.length; i++)
-		{
-			// To the last decimal, or the ground shows through between them.
-			headModel.getVerticesX()[seam[i]] = model.getVerticesX()[ownSeam[i]];
-			headModel.getVerticesY()[seam[i]] = model.getVerticesY()[ownSeam[i]];
-			headModel.getVerticesZ()[seam[i]] = model.getVerticesZ()[ownSeam[i]];
-		}
 		copyFade(model);
-		offsetX = 0;
-		offsetY = 0;
 		place(player);
-		if (hatPoints.length > 0 && client.isGpu())
+		if ((hatPoints.length > 0 || hatLayers != null) && client.isGpu())
 		{
-			occlusion().look(player.getWorldView(), headObject);
-			occlusion.bringForward(headModel, hatPoints);
-		}
-		if (built.getHead().isNone())
-		{
-			// Shows what was hidden on the last frame.
-			System.arraycopy(headBase3, 0, headModel.getFaceColors3(), 0, headBase3.length);
-			if (!client.isGpu())
+			viewpoint().look(player.getWorldView(), headObject);
+			if (hatLayers != null)
 			{
-				occlusion().look(player.getWorldView(), headObject);
-				occlusion.hide(headModel, model);
-				int[] offset = occlusion.bringNearer(headModel);
-				offsetX = offset[0];
-				offsetY = offset[1];
-				place(player);
+				hatLayers.place(headModel, viewpoint.getCamera());
+			}
+			else
+			{
+				viewpoint.bringForward(headModel, hatPoints);
 			}
 		}
 		// A measured model keeps its bounds until it's moved this way, so they'd stay as on the first frame.
@@ -511,10 +482,10 @@ public class MakeoverApprenticePlugin extends Plugin
 		headModel.calculateBoundsCylinder();
 	}
 
-	private Occlusion occlusion()
+	private Viewpoint viewpoint()
 	{
-		occlusion = occlusion == null ? new Occlusion(client) : occlusion;
-		return occlusion;
+		viewpoint = viewpoint == null ? new Viewpoint(client) : viewpoint;
+		return viewpoint;
 	}
 
 	/** Makes the worn head and the player's own neck pass for one. */
@@ -541,8 +512,9 @@ public class MakeoverApprenticePlugin extends Plugin
 		System.arraycopy(headBase1, 0, c1, 0, c1.length);
 		System.arraycopy(headBase2, 0, c2, 0, c2.length);
 		System.arraycopy(headBase3, 0, c3, 0, c3.length);
-		if (built.getSkin() == -1)
+		if (built.getSkin() == -1 || built.getHead().isNone())
 		{
+			// The player's own is in the right shades as it is.
 			return;
 		}
 		// Only by its colour can the skin on the player's own model be told apart.
@@ -699,7 +671,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		ready &= earring == Earring.NONE || loaded(earring.getNpcId(), earring.getPiece());
 		Pipe pipe = config.pipe();
 		ready &= pipe == Pipe.NONE || loaded(pipe.getNpcId(), pipe.getPiece());
-		// For elf ears, and without a graphics plugin for anything the player's own head wears.
+		// For elf ears.
 		ready &= loaded(HeadBuilder.ELF, 0);
 		if (ready)
 		{
@@ -781,10 +753,9 @@ public class MakeoverApprenticePlugin extends Plugin
 		headSkin = worn.getSkin();
 		headExtras = worn.getExtras();
 		hatPoints = worn.getHat();
-		// What of their own it replaces has to be found again.
+		hatLayers = worn.getLayers();
 		body.showHead();
 		followed = null;
-		replaced = worn.getReplaced();
 		int count = model.getVerticesCount();
 		headRestX = Arrays.copyOf(model.getVerticesX(), count);
 		headRestY = Arrays.copyOf(model.getVerticesY(), count);
@@ -843,52 +814,6 @@ public class MakeoverApprenticePlugin extends Plugin
 				colours[face] = -2;
 			}
 		}
-	}
-
-	/**
-	 * Makes elf ears one with the player's own head: hides their own ears, which are drawn flat with the elf ears
-	 * instead. Without a graphics plugin the flat ones would be painted over all that's in front of them, so then their
-	 * own stay.
-	 */
-	private void joinEars(Model model)
-	{
-		seam = new int[0];
-		ownSeam = new int[0];
-		HeadFaces.Ranges ranges = followed.getRanges();
-		int hair = ranges.getHairEnd() - ranges.getHairStart();
-		if (replaced == null || hair + ranges.getJawEnd() - ranges.getJawStart() != replaced.length)
-		{
-			return;
-		}
-		followed.change();
-		int[][] corners = {headModel.getFaceIndices1(), headModel.getFaceIndices2(), headModel.getFaceIndices3()};
-		int[][] ownCorners = {model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()};
-		Map<Integer, Integer> meeting = new HashMap<>();
-		for (int face = 0; face < replaced.length; face++)
-		{
-			if (!replaced[face])
-			{
-				continue;
-			}
-			int ownFace = face < hair ? ranges.getHairStart() + face : ranges.getJawStart() + face - hair;
-			if (headSkin[face])
-			{
-				// Hair on their ears stays, as it would come loose from the rest. The flat copy goes under it.
-				followed.getColours()[ownFace] = -2;
-			}
-			for (int i = 0; i < corners.length; i++)
-			{
-				int point = corners[i][face];
-				int ownPoint = ownCorners[i][ownFace];
-				// Not those that have been pressed in.
-				if (Math.abs(headRestX[point] - followed.getRestX()[ownPoint]) < 0.1f)
-				{
-					meeting.put(point, ownPoint);
-				}
-			}
-		}
-		seam = meeting.keySet().stream().mapToInt(point -> point).toArray();
-		ownSeam = Arrays.stream(seam).map(meeting::get).toArray();
 	}
 
 	/** Whether a skin face with corners at these heights (y points down) is part of the neck, not the chin. */
@@ -955,7 +880,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			// Taken out of the scene at the start of the next frame; not here, as this may run while it's drawn.
 			return;
 		}
-		headObject.setLocation(location.plus(offsetX, offsetY), view.getPlane());
+		headObject.setLocation(location, view.getPlane());
 		// setLocation leaves the height alone. Actors stand at their footprint's height, lifted by any
 		// animation height offset, as RuneLite's own model outlines place them.
 		headObject.setZ(footprintHeight(view, location, player.getFootprintSize()) - player.getAnimationHeightOffset());
@@ -1022,8 +947,6 @@ public class MakeoverApprenticePlugin extends Plugin
 
 	private void clear()
 	{
-		seam = new int[0];
-		ownSeam = new int[0];
 		hideObject();
 		body.clear();
 		tracking = false;
@@ -1031,7 +954,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		headModel = null;
 		debugHeadModel = null;
 		debugRanges = null;
-		occlusion = null;
+		viewpoint = null;
 		built = null;
 		followed = null;
 	}

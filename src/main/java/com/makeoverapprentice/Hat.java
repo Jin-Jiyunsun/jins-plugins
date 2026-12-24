@@ -3,7 +3,7 @@ package com.makeoverapprentice;
 import javax.annotation.Nullable;
 import lombok.Value;
 
-/** The player's own headgear on top of a chosen head's hair. */
+/** The player's own headgear on top of the worn head's hair. */
 @Value
 class Hat
 {

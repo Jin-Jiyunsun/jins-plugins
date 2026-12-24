@@ -2,7 +2,7 @@ package com.makeoverapprentice;
 
 import lombok.Value;
 
-/** The player's own head, which stays as it is and only gets glasses, an earring and elf ears put on. */
+/** The player's own head, of which a copy is drawn. */
 @Value
 class OwnHead implements Head
 {

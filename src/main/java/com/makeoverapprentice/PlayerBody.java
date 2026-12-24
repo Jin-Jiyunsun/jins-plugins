@@ -21,8 +21,8 @@ import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.kit.KitType;
 
 /**
- * The player's own model, as the game makes it from what they have on, and where their own head is in it. For a chosen
- * head their headgear comes off for each frame that's drawn and goes back on right after, so other plugins never find it
+ * The player's own model, as the game makes it from what they have on, and where their own head is in it. Their
+ * headgear comes off for each frame that's drawn and goes back on right after, so other plugins never find it
  * gone. Making a model takes the game a while, so it's asked for no more than needed: it keeps those it has made, by what
  * was on when it was last told of a change and by what an animation has them hold instead.
  */
@@ -43,8 +43,7 @@ final class PlayerBody
 	{
 		private final HeadFaces.Ranges ranges;
 		private final HeadFit fit;
-		/** How far out and how high the points of their own head are while standing, by point of the model. */
-		private final float[] restX;
+		/** How high the points of their own head are while standing, by point of the model. */
 		private final float[] restY;
 		// The colours its faces are drawn in, which all copies of the model share.
 		private final int[] colours;
@@ -105,13 +104,13 @@ final class PlayerBody
 	}
 
 	/**
-	 * Gets the player ready for the frame that's about to be drawn, and finds their own head in the model for it.
+	 * Gets the player ready for the frame that's about to be drawn, without headgear as the worn head comes with it, and
+	 * finds their own head in the model for it.
 	 *
-	 * @param takeOff whether to take their headgear off, as a chosen head comes with it
 	 * @return null if there's no head to follow, or not yet
 	 */
 	@Nullable
-	Found dress(Player player, PlayerComposition composition, boolean takeOff)
+	Found dress(Player player, PlayerComposition composition)
 	{
 		putGearBack();
 		int now = hash(composition);
@@ -119,10 +118,7 @@ final class PlayerBody
 		boolean same = now == look && playing == animation;
 		if (same && found == null && failedTick == client.getTickCount())
 		{
-			if (takeOff)
-			{
-				takeOff(composition);
-			}
+			takeOff(composition);
 			return null;
 		}
 		boolean unknown = false;
@@ -133,38 +129,25 @@ final class PlayerBody
 			Found seen = model == null ? null : known.get(model.getFaceColors3());
 			if (model == null || seen != null)
 			{
-				if (takeOff)
-				{
-					takeOff(composition);
-				}
+				takeOff(composition);
 				found = seen == null ? found : seen;
 				return seen;
 			}
 			unknown = true;
 		}
-		boolean another = now != look;
 		look = now;
 		animation = playing;
-		boolean anew = false;
-		boolean differs = false;
-		if (takeOff)
+		takeOff(composition);
+		boolean differs = shows(realLook[KitType.HEAD.getIndex()])
+			|| realLook[KitType.HAIR.getIndex()] != changedLook[KitType.HAIR.getIndex()];
+		int left = bareHash(composition);
+		boolean anew = left != bare || found == null || unknown && differs;
+		if (left != bare)
 		{
-			takeOff(composition);
-			differs = shows(realLook[KitType.HEAD.getIndex()])
-				|| realLook[KitType.HAIR.getIndex()] != changedLook[KitType.HAIR.getIndex()];
-			int left = bareHash(composition);
-			anew = left != bare || found == null || unknown && differs;
-			if (left != bare)
-			{
-				right.clear();
-			}
-			bare = left;
-			tell(composition, anew);
+			right.clear();
 		}
-		else if (another)
-		{
-			forget();
-		}
+		bare = left;
+		tell(composition, anew);
 		model = player.getModel();
 		found = model == null ? null : known.get(model.getFaceColors3());
 		if (model != null && found == null && differs && !anew && !right.contains(print(model)))
@@ -176,7 +159,7 @@ final class PlayerBody
 		if (model != null && found == null)
 		{
 			right.add(print(model));
-			found = find(player, composition, takeOff);
+			found = find(player, composition);
 		}
 		return found;
 	}
@@ -255,7 +238,7 @@ final class PlayerBody
 
 	/** Finds the player's own head in this frame's model and how it's moved since the standing pose. */
 	@Nullable
-	private Found find(Player player, PlayerComposition composition, boolean takenOff)
+	private Found find(Player player, PlayerComposition composition)
 	{
 		HeadFaces.Ranges ranges = locate(player, composition);
 		int[] corners = ranges == null ? null : ranges.corners(model);
@@ -264,7 +247,7 @@ final class PlayerBody
 			failedTick = client.getTickCount();
 			return null;
 		}
-		List<Integer> key = standingKey(composition, takenOff);
+		List<Integer> key = standingKey(composition);
 		float[][] places = standing.get(key);
 		if (places == null || places[0].length != corners.length)
 		{
@@ -308,7 +291,7 @@ final class PlayerBody
 			showHead();
 			known.clear();
 		}
-		Found found = new Found(ranges, fit, restX, restY, model.getFaceColors3());
+		Found found = new Found(ranges, fit, restY, model.getFaceColors3());
 		known.put(found.colours, found);
 		return found;
 	}
@@ -449,13 +432,13 @@ final class PlayerBody
 	}
 
 	/** What the standing pose of the player's own head depends on. */
-	private static List<Integer> standingKey(PlayerComposition composition, boolean takenOff)
+	private static List<Integer> standingKey(PlayerComposition composition)
 	{
 		List<Integer> key = new ArrayList<>();
 		key.add(composition.getGender());
 		for (KitType slot : KitType.values())
 		{
-			boolean none = takenOff && slot == KitType.HEAD;
+			boolean none = slot == KitType.HEAD;
 			key.add(none ? 0 : composition.getEquipmentIds()[slot.getIndex()]);
 			key.add(none ? 0 : hash(composition.getColorTextureOverride(slot)));
 		}

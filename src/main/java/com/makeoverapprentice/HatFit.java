@@ -714,9 +714,9 @@ final class HatFit
 		for (int face = 0; face < hat.count && ears.length > 0; face++)
 		{
 			double[] a = {hat.a[0][face], hat.a[1][face], hat.a[2][face]};
-			double[] up = Occlusion.cross(new double[]{hat.b[0][face] - a[0], hat.b[1][face] - a[1], hat.b[2][face] - a[2]},
+			double[] up = Viewpoint.cross(new double[]{hat.b[0][face] - a[0], hat.b[1][face] - a[1], hat.b[2][face] - a[2]},
 				new double[]{hat.c[0][face] - a[0], hat.c[1][face] - a[1], hat.c[2][face] - a[2]});
-			if (2 * up[1] * up[1] < Occlusion.dot(up, up))
+			if (2 * up[1] * up[1] < Viewpoint.dot(up, up))
 			{
 				// Too steep to be a brim.
 				continue;

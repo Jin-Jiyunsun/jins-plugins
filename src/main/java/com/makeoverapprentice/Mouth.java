@@ -1,9 +1,11 @@
 package com.makeoverapprentice;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
 import javax.annotation.Nullable;
+import lombok.RequiredArgsConstructor;
 import net.runelite.api.Animation;
 import net.runelite.api.Client;
 import net.runelite.api.IndexDataBase;
@@ -33,6 +35,49 @@ final class Mouth
 	private static final int TALK_FRAMES = 24;
 	private static final int MAX_TALK_FRAMES = 90;
 
+	/** Which part of the skeleton each point of a chathead model goes with, read from the models' files. */
+	@RequiredArgsConstructor
+	static class Labels
+	{
+		private final Client client;
+		private final Map<Integer, int[]> known = new Recent<>(20);
+
+		void forget()
+		{
+			known.clear();
+		}
+
+		/** Has the game load the files of these models, but for any -1. */
+		void load(@Nullable int... models)
+		{
+			for (int model : models == null ? new int[0] : models)
+			{
+				if (model != -1)
+				{
+					of(model);
+				}
+			}
+		}
+
+		/** Null if there are none, or the file can't be read (yet). */
+		@Nullable
+		private int[] of(int model)
+		{
+			if (known.containsKey(model))
+			{
+				return known.get(model);
+			}
+			IndexDataBase files = client.getIndex(MODEL_INDEX);
+			byte[] file = files == null ? null : files.loadData(model, 0);
+			int[] labels = file == null ? null : labels(file);
+			if (file != null)
+			{
+				known.put(model, labels);
+			}
+			return labels;
+		}
+	}
+
 	private final int[] jaw;
 	private final int[] hinge;
 
@@ -49,16 +94,15 @@ final class Mouth
 	 * @return null if it can't be found, or not yet
 	 */
 	@Nullable
-	static Mouth find(Client client, int[] models, ModelData[] parts, ModelData head, boolean[] hidden)
+	static Mouth find(Labels all, int[] models, ModelData[] parts, ModelData head, boolean[] hidden)
 	{
 		int[] labels = new int[head.getVerticesCount()];
 		Arrays.fill(labels, -1);
-		IndexDataBase files = client.getIndex(MODEL_INDEX);
 		int start = 0;
 		for (int i = 0; i < parts.length; i++)
 		{
 			ModelData part = parts[i];
-			int[] own = labels(files == null ? null : files.loadData(models[i], 0));
+			int[] own = all.of(models[i]);
 			// Merging reorders the points and joins those in the same place, but keeps the faces' order.
 			for (int face = 0; own != null && own.length == part.getVerticesCount() && face < part.getFaceCount(); face++)
 			{
@@ -92,9 +136,9 @@ final class Mouth
 	 * @return null if there are none, or the file is laid out in a way chathead models aren't
 	 */
 	@Nullable
-	private static int[] labels(@Nullable byte[] file)
+	private static int[] labels(byte[] file)
 	{
-		int size = file == null ? 0 : file.length;
+		int size = file.length;
 		if (size < 26 || file[size - 2] != -1 || file[size - 1] != -2 && file[size - 1] != -3)
 		{
 			return null;

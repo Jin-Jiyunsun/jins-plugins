@@ -19,4 +19,6 @@ class WornHead
 	 */
 	@Nullable
 	boolean[] replaced;
+	/** The points of the hat on it, but for what's drawn before the head. */
+	int[] hat;
 }

@@ -12,6 +12,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.inject.Inject;
+import javax.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
@@ -26,6 +27,7 @@ import net.runelite.api.gameval.NpcID;
 
 /** Puts a head's model together from its NPC's pieces, with everything its look changes. */
 @Slf4j
+@Singleton
 class HeadBuilder
 {
 	// The game's lighting for players and NPCs.
@@ -50,11 +52,17 @@ class HeadBuilder
 		OTHER_HAIR.put(NpcID.WYRMSCRAIG_VILLAGER_2, (short) 6674);
 	}
 
-	// Earrings built into heads that aren't offered in the Earring setting (it has a look-alike), still hidden so
-	// heads come without earrings: NPC id, piece, the earring's colours. Teicuh's pair is the same as Gem.
-	private static final Object[][] OTHER_EARRINGS = {
+	// What else is built into heads and hidden, so they come without it: NPC id, piece, the colours only that has.
+	private static final Object[][] WORN_WITHOUT = {
+		// Earrings the same as Gem
 		{NpcID.TAL_TEKLAN_RUNE_TRADER, 0, new short[]{2733}},
+		// Aub's hat of leaves
+		{NpcID.FARMING_GARDENER_TREE_7, 0, new short[]{14775, 15907, 16819, 16916, 16929}},
 	};
+
+	// Aub, without whose hat there's a gap between the hair and the ponytail, and how far that goes in to close it.
+	private static final int LOOSE_TAIL = NpcID.FARMING_GARDENER_TREE_7;
+	private static final int TAIL_IN = 3;
 
 	// Elf ears come from the port master of Prifddinas in the world and from Gwyna in dialogue, whose left and right
 	// ears are alike there. They're all of the skin that reaches further out to the side than this, in the world's units.
@@ -87,6 +95,24 @@ class HeadBuilder
 		NpcID._100_PIRATE
 	));
 
+	// Heads with a hat of their own, which they keep on instead of the player's.
+	private static final Set<Integer> OWN_HATS = new HashSet<>(Arrays.asList(
+		NpcID.SAILING_CREW_GENERIC_1_WORLD, // Anchor hat
+		NpcID.SAILING_INTRO_RIBS_VIS, // Beanie
+		NpcID.NED, // Blue cap
+		NpcID.RAG_WINE_MERCHANT, // Bowler
+		NpcID.KING_ROALD_CUTSCENE, // Crowned
+		NpcID.WISE_OLD_MAN, // Goggles
+		NpcID._100_PIRATE, // Hood
+		NpcID.PARTYROOM_PETE, // Party crown
+		NpcID.REDBEARD_FRANK, // Pirate captain
+		NpcID.SAILING_CREW_CAPTAIN_SIAD_WORLD, // Sailor cap
+		NpcID.FEUD_ALI_M // Turban
+	));
+
+	// Chathead models of players, bald and with short hair, that some hats come with in dialogue, such as the Cavalier mask.
+	private static final int[] HAT_HEADS = {63, 53, 120, 114};
+
 	// Elves whose hair goes on a player's face instead of their own, so they only have elf ears if that's chosen.
 	private static final Set<Integer> ELVES = new HashSet<>(Arrays.asList(
 		NpcID.PORT_TASK_MASTER_PRIFDDINAS,
@@ -110,7 +136,7 @@ class HeadBuilder
 	private static final float CROWN_MIDDLE_Y = -179;
 	private static final float CROWN_MIDDLE_Z = -3;
 
-	// Chathead models of the glasses and hats the heads are worn without, left out in dialogue too.
+	// Chathead models of the glasses, hats and pipe the heads are worn without, left out in dialogue too.
 	private static final Set<Integer> CHATHEAD_EXTRAS = new HashSet<>(Arrays.asList(
 		69, // Romeo's Santa hat, at Christmas
 		78, // Reldo's glasses, also Fortunato's
@@ -120,7 +146,10 @@ class HeadBuilder
 		59990, // Receptionist (Red Rock)'s glasses
 		59009, // Adventurer Ada's hat
 		59984, // Captain Maclean's hat
-		59822 // Mercenary (Port Roberts)'s hat
+		59822, // Mercenary (Port Roberts)'s hat
+		58937, // Captain Campbell's hat
+		58969, // Captain Campbell's pipe
+		58929 // Jolly Jim's hat
 	));
 
 	// Other earrings, headgear and glasses built into chathead models that the heads are worn without, hidden in
@@ -134,30 +163,39 @@ class HeadBuilder
 		BUILT_INTO_CHATHEADS.put(56381, new short[]{2993});
 		// Ros's glasses, which she has a second time as a model of their own
 		BUILT_INTO_CHATHEADS.put(59018, new short[]{5404});
+		// Aub's hat of leaves
+		BUILT_INTO_CHATHEADS.put(56367, new short[]{14775, 15907, 16916, 16929});
 		// Litlihui's fan of feathers and its frame
 		BUILT_INTO_CHATHEADS.put(56374, new short[]{-26073, -26063, -25049, -25039, 3870, 4527, 4535, 4787, 5648, 5815});
 	}
 
 	// The draw order most faces of heads in the world have; hats and glasses come after.
-	private static final byte HEAD_PRIORITY = 6;
+	static final byte HEAD_PRIORITY = 6;
 
 	// Chatheads are modelled this many times larger than heads in the world, round a point further down and back.
-	private static final int CHATHEAD_SIZE = 5;
-	private static final int CHATHEAD_DOWN = 877;
-	private static final int CHATHEAD_BACK = 8;
+	static final int CHATHEAD_SIZE = 5;
+	static final int CHATHEAD_DOWN = 877;
+	static final int CHATHEAD_BACK = 8;
 	// The draw order most chathead faces have; that of heads in the world would put them on top of everything.
-	private static final byte CHATHEAD_PRIORITY = 1;
+	static final byte CHATHEAD_PRIORITY = 1;
 	// ModelData.scale's value for the size a model already has.
 	private static final int SAME_SIZE = 128;
 
 	private final Client client;
 	private final OwnChathead ownChathead;
+	// The client only remembers a few models, fewer than a head with all it can wear has, and reads others from disk
+	// again. They take about 5 KB each.
+	private final Map<Integer, ModelData> loaded = new Recent<>(40);
+	// A number for each face of the heads some hats come with, in order.
+	private long[] hatHeadFaces;
+	private final Mouth.Labels labels;
 
 	@Inject
 	HeadBuilder(Client client)
 	{
 		this.client = client;
 		ownChathead = new OwnChathead(client);
+		labels = new Mouth.Labels(client);
 	}
 
 	/**
@@ -171,6 +209,7 @@ class HeadBuilder
 		Head head = look.getHead();
 		Glasses glasses = look.getGlasses();
 		Earring earring = look.getEarring();
+		Pipe pipe = look.getPipe();
 		// Elf ears are joined to the player's own head as well, or if its models can't be told just laid over it.
 		OwnHead own = head instanceof OwnHead && addsElfEars(look) ? (OwnHead) head : null;
 		int[] ownHair = own == null ? null : ownChathead.worldModels(own.getWorn()[1]);
@@ -191,14 +230,17 @@ class HeadBuilder
 			pieceModel(earring.getNpcId(), earring.getPiece()),
 			addsElfEars(look) ? pieceModel(ELF, 0) : -1,
 			// Never drawn, only for its many points: Occlusion.split needs those.
-			onlyWorn ? pieceModel(ELF, 0) : -1);
+			onlyWorn ? pieceModel(ELF, 0) : -1,
+			pieceModel(pipe.getNpcId(), pipe.getPiece()));
 		ModelData[] bald = load(worn == null || worn[2] == null ? new int[0] : head.isBodyTypeB() ? PLAYER_FACE : PLAYER_FACE_A);
-		if (parts == null || worn == null || bald == null)
+		ItemModels hatModels = hatModels(look);
+		ModelData[] hat = load(hatModels == null ? new int[0] : hatModels.getWorld());
+		if (parts == null || worn == null || bald == null || hat == null)
 		{
 			return null;
 		}
 		Map<Integer, short[]> builtIn = new HashMap<>();
-		for (Object[] other : OTHER_EARRINGS)
+		for (Object[] other : WORN_WITHOUT)
 		{
 			builtIn.put(pieceModel((int) other[0], (int) other[1]), (short[]) other[2]);
 		}
@@ -210,6 +252,9 @@ class HeadBuilder
 		ModelData fitted = moved(worn[0],
 			bodyB ? glasses.getDownB() : glasses.getDownA(),
 			bodyB ? glasses.getBackB() : glasses.getBackA());
+		ModelData fittedPipe = moved(worn[4],
+			bodyB ? pipe.getDownB() : pipe.getDownA(),
+			bodyB ? pipe.getBackB() : pipe.getBackA());
 		boolean[] hidden = joinsOwn ? new boolean[Arrays.stream(parts).mapToInt(ModelData::getFaceCount).sum()]
 			: earringFaces(models, parts, builtIn);
 		boolean[] hiddenBefore = null;
@@ -219,6 +264,10 @@ class HeadBuilder
 		{
 			hideElfFace(parts, PLAYER_FACE.length, hidden);
 			parts[0] = smallerCrown(parts[0], 1, 0, 0);
+		}
+		if (head.getNpcId() == LOOSE_TAIL)
+		{
+			parts[0] = tailIn(parts[0], hidden, 1);
 		}
 		ModelData joined = parts.length == 0 ? null : client.mergeModels(parts);
 		if (worn[2] != null)
@@ -249,12 +298,13 @@ class HeadBuilder
 			joined = joined == null ? spare : client.mergeModels(joined, spare);
 			hidden = join(hidden, new boolean[spare.getFaceCount()]);
 		}
-		Unlit unlit = join(look, joined, hidden, fitted, bodyB || worn[1] == null ? worn[1] : toEarsA(worn[1]));
+		Unlit unlit = join(look, joined, hidden, hat.length == 0 ? null : hat(look, hat, hatModels.getWorldDown()),
+			fittedPipe, fitted, bodyB || worn[1] == null ? worn[1] : toEarsA(worn[1]));
 		Model model = lit(unlit);
 		if (before != null)
 		{
-			Unlit baldHead = join(look, client.mergeModels(bald), new boolean[bald[0].getFaceCount() + bald[1].getFaceCount()], null, null);
-			followSkin(model, lit(join(look, before, hiddenBefore, null, null)), unlit.skin, before.getFaceCount(),
+			Unlit baldHead = join(look, client.mergeModels(bald), new boolean[bald[0].getFaceCount() + bald[1].getFaceCount()], null, null, null, null);
+			followSkin(model, lit(join(look, before, hiddenBefore, null, null, null, null)), unlit.skin, before.getFaceCount(),
 				joined.getFaceCount(), bodyB ? ELF_EAR_REACH : ELF_EAR_REACH + EARS_OUT_A, lit(baldHead), baldHead.skin);
 		}
 		for (int face = 0; replaced != null && face < replaced.length; face++)
@@ -266,19 +316,130 @@ class HeadBuilder
 			}
 		}
 		// Some NPCs have hair that's drawn before the rest, so it falls behind their body. On just a head, that would
-		// only make its far side and what it wears show through the hair.
+		// only make its far side and what it wears show through the hair. HatFit goes by a hat's own order.
 		byte[] priorities = model.getFaceRenderPriorities();
 		for (int face = 0; priorities != null && face < model.getFaceCount(); face++)
 		{
-			priorities[face] = (byte) Math.max(HEAD_PRIORITY, priorities[face]);
+			if (face < unlit.hatStart || face >= unlit.hatEnd)
+			{
+				priorities[face] = (byte) Math.max(HEAD_PRIORITY, priorities[face]);
+			}
 		}
+		// Once it's lit, so the hair keeps its shades.
+		int[] hatPoints = hat.length == 0 ? new int[0] : HatFit.putOn(model, before == null ? unlit.hatStart : before.getFaceCount(),
+			unlit.hatStart, unlit.hatEnd, false);
 		if (onlyWorn)
 		{
 			replaced = null;
 			Occlusion.split(model);
 		}
 		int extras = joined == null || head.isNone() ? 0 : joined.getFaceCount() - (worn[2] == null ? 0 : worn[2].getFaceCount());
-		return new WornHead(model, unlit.skin, extras, replaced);
+		return new WornHead(model, unlit.skin, extras, replaced, hatPoints);
+	}
+
+	/** Lets go of the models it has kept. */
+	void forget()
+	{
+		loaded.clear();
+		labels.forget();
+		hatHeadFaces = null;
+	}
+
+	/** Whether a head can have the player's hat on, for having none of its own. */
+	static boolean takesHat(Head head)
+	{
+		return !OWN_HATS.contains(head.getNpcId());
+	}
+
+	/** Whether the models of a hat are there; asking makes them load. */
+	boolean loadHat(Hat hat, boolean bodyB)
+	{
+		ItemModels models = ownChathead.itemModels(hat.getEquipmentId(), bodyB);
+		return models != null && load(models.getWorld()) != null;
+	}
+
+	/** The models of a look's hat, or null if it has none or they can't be told. */
+	@Nullable
+	private ItemModels hatModels(Look look)
+	{
+		return look.getHat() == null ? null
+			: ownChathead.itemModels(look.getHat().getEquipmentId(), look.getHead().isBodyTypeB());
+	}
+
+	/**
+	 * A hat's models as one, moved down and kept apart from the head for HatFit. It's in its own colours, with any hair
+	 * and skin on it in those of the look, as the game does.
+	 */
+	private ModelData hat(Look look, ModelData[] models, int down)
+	{
+		ItemComposition item = client.getItemDefinition(look.getHat().getEquipmentId() - PlayerComposition.ITEM_OFFSET);
+		ModelData hat = client.mergeModels(Arrays.stream(models)
+			.map(model -> itemCopy(model, item, look.getHat().getColours())).toArray(ModelData[]::new))
+			.translate(0, down + HatFit.APART, 0);
+		if (look.getHair() != -1)
+		{
+			hat.recolor(BASE_HAIR, (short) (look.getHair() >>> 16)).recolor(BASE_HAIR_SHADE, (short) look.getHair());
+		}
+		return look.getSkin() == -1 ? hat : hat.recolor(BASE_SKIN, (short) look.getSkin());
+	}
+
+	/** Takes note of the faces of the heads some hats come with. Returns false if they aren't available (yet). */
+	private boolean loadHatHeads()
+	{
+		ModelData[] heads = hatHeadFaces == null ? load(HAT_HEADS) : null;
+		if (heads != null)
+		{
+			hatHeadFaces = Arrays.stream(heads)
+				.flatMapToLong(head -> IntStream.range(0, head.getFaceCount()).mapToLong(face -> placeAndColour(head, face)))
+				.sorted().toArray();
+		}
+		return hatHeadFaces != null;
+	}
+
+	/**
+	 * Hides the faces of a joined hat's models that are one of those heads', as the chosen head goes there. Some are a
+	 * little different, so then all skin and hair on them is hidden.
+	 */
+	private void hideHeads(Unlit unlit, ModelData[] hat)
+	{
+		int joinedFace = unlit.hatStart;
+		boolean changed = false;
+		for (ModelData part : hat)
+		{
+			boolean[] same = new boolean[part.getFaceCount()];
+			boolean any = false;
+			for (int face = 0; face < same.length; face++)
+			{
+				same[face] = Arrays.binarySearch(hatHeadFaces, placeAndColour(part, face)) >= 0;
+				any |= same[face];
+			}
+			boolean[] skinAndHair = facesIn(part, BASE_SKIN, BASE_HAIR, BASE_HAIR_SHADE);
+			for (int face = 0; face < same.length; face++)
+			{
+				unlit.hidden[joinedFace++] |= same[face] || any && skinAndHair[face];
+			}
+			changed |= any;
+		}
+		if (changed)
+		{
+			shrinkFaces(unlit.data, unlit.hidden);
+		}
+	}
+
+	/** A number for where a face's corners are and its colour, which no other face has. */
+	private static long placeAndColour(ModelData model, int face)
+	{
+		long number = model.getFaceColors()[face];
+		for (int[] corners : new int[][]{model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()})
+		{
+			for (float[] axis : new float[][]{model.getVerticesX(), model.getVerticesY(), model.getVerticesZ()})
+			{
+				// Spreads each over all of the number, so they don't cancel each other out.
+				number = (number ^ Float.floatToIntBits(axis[corners[face]])) * 0x9E3779B97F4A7C15L;
+				number ^= number >>> 32;
+			}
+		}
+		return number;
 	}
 
 	/** Lit as the game lights characters, not as items on the ground or icons. */
@@ -287,9 +448,27 @@ class HeadBuilder
 		return hide(unlit.data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), unlit.hidden);
 	}
 
-	/** The head as shown in dialogue, or null if one of its models isn't available (yet). */
+	/** The models of a head for dialogue, and of what it wears. */
+	@RequiredArgsConstructor
+	private static class ChatheadParts
+	{
+		private final int[] models;
+		private final ModelData[] parts;
+		// Glasses, earring, elf ears and pipe, null for those it hasn't.
+		private final ModelData[] worn;
+		private final int[] hatModels;
+		private final ModelData[] hat;
+	}
+
+	/** Has the game load all that a look's head in dialogue is made of. */
+	void loadChathead(Look look)
+	{
+		chatheadParts(look);
+	}
+
+	/** What a look's head in dialogue is made of, or null if one of its models isn't available (yet). */
 	@Nullable
-	Chathead buildChathead(Look look)
+	private ChatheadParts chatheadParts(Look look)
 	{
 		OwnHead own = look.getHead() instanceof OwnHead ? (OwnHead) look.getHead() : null;
 		if (own != null && (look.getSkin() == -1 || look.getHair() == -1))
@@ -298,37 +477,65 @@ class HeadBuilder
 			return null;
 		}
 		int[] models = own == null ? chatheadModels(look.getHead()) : ownModels(own);
-		boolean elf = ELVES.contains(look.getHead().getNpcId());
-		if (elf)
+		if (ELVES.contains(look.getHead().getNpcId()))
 		{
 			models = withFace(PLAYER_CHATHEAD, models);
 		}
 		Glasses glasses = look.getGlasses();
 		Earring earring = look.getEarring();
-		boolean fromWorld = earring.getChatPiece() == -1;
 		ModelData[] parts = own == null ? load(models) : loadOwn(own);
 		ModelData[] worn = load(
 			chatheadModel(glasses.getNpcId(), glasses.getChatPiece()),
-			fromWorld ? pieceModel(earring.getNpcId(), earring.getPiece()) : chatheadModel(earring.getNpcId(), earring.getChatPiece()),
-			addsElfEars(look) ? chatheadModel(ELF_CHATHEAD, 0) : -1);
-		if (parts == null || worn == null || parts.length == 0)
+			earring.getChatPiece() == -1 ? pieceModel(earring.getNpcId(), earring.getPiece())
+				: chatheadModel(earring.getNpcId(), earring.getChatPiece()),
+			addsElfEars(look) ? chatheadModel(ELF_CHATHEAD, 0) : -1,
+			chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece()));
+		ItemModels hatModels = hatModels(look);
+		int[] hats = hatModels == null ? new int[0] : hatModels.getChathead();
+		ModelData[] hat = load(hats);
+		// For the mouth.
+		labels.load(models);
+		labels.load(hats);
+		labels.load(chatheadModel(ELF_CHATHEAD, 0), chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece()));
+		boolean ready = hats.length == 0 || loadHatHeads();
+		return !ready || parts == null || worn == null || hat == null || parts.length == 0 ? null
+			: new ChatheadParts(models, parts, worn, hats, hat);
+	}
+
+	/** The head as shown in dialogue, or null if one of its models isn't available (yet). */
+	@Nullable
+	Chathead buildChathead(Look look)
+	{
+		ChatheadParts from = chatheadParts(look);
+		if (from == null)
 		{
 			return null;
 		}
+		int[] models = from.models;
+		ModelData[] parts = from.parts;
+		ModelData[] worn = from.worn;
+		ModelData[] hat = from.hat;
+		boolean own = look.getHead() instanceof OwnHead;
+		boolean fromWorld = look.getEarring().getChatPiece() == -1;
 		Map<Integer, short[]> builtIn = new HashMap<>(BUILT_INTO_CHATHEADS);
 		for (Earring other : Earring.values())
 		{
 			builtIn.put(chatheadModel(other.getNpcId(), other.getChatPiece()), other.getColours());
 		}
-		// Chathead faces are all shaped alike, so glasses fit any of them where they are.
+		// Chathead faces are all shaped alike, so glasses and pipes fit any of them where they are.
 		// The player's own head has nothing to hide.
-		boolean[] hidden = earringFaces(models, parts, own == null ? builtIn : new HashMap<>());
-		if (elf)
+		boolean[] hidden = earringFaces(models, parts, own ? new HashMap<>() : builtIn);
+		if (ELVES.contains(look.getHead().getNpcId()))
 		{
 			hideElfFace(parts, PLAYER_CHATHEAD.length, hidden);
 			parts[0] = smallerCrown(parts[0], CHATHEAD_SIZE, CHATHEAD_DOWN, CHATHEAD_BACK);
 		}
+		if (look.getHead().getNpcId() == LOOSE_TAIL)
+		{
+			parts[0] = tailIn(parts[0], hidden, CHATHEAD_SIZE);
+		}
 		ModelData joined = client.mergeModels(parts);
+		int earsStart = joined.getFaceCount();
 		if (worn[2] != null)
 		{
 			boolean[] ears = elfEars(worn[2], CHATHEAD_EAR_REACH);
@@ -338,10 +545,29 @@ class HeadBuilder
 			models = IntStream.concat(Arrays.stream(models), IntStream.of(chatheadModel(ELF_CHATHEAD, 0))).toArray();
 			parts = Stream.concat(Arrays.stream(parts), Stream.of(worn[2])).toArray(ModelData[]::new);
 		}
-		Unlit unlit = join(look, joined, hidden, worn[0], fromWorld ? enlarged(worn[1]) : worn[1]);
-		Mouth mouth = Mouth.find(client, models, parts, unlit.data, unlit.hidden);
+		Unlit unlit = join(look, joined, hidden, hat.length == 0 ? null : hat(look, hat, 0),
+			worn[3], worn[0], fromWorld ? enlarged(worn[1]) : worn[1]);
+		if (hat.length > 0)
+		{
+			hideHeads(unlit, hat);
+			// Masks have points that go along with the mouth.
+			models = IntStream.concat(Arrays.stream(models), Arrays.stream(from.hatModels)).toArray();
+			parts = Stream.concat(Arrays.stream(parts), Arrays.stream(hat)).toArray(ModelData[]::new);
+		}
+		if (worn[3] != null)
+		{
+			// So does a pipe.
+			models = IntStream.concat(Arrays.stream(models),
+				IntStream.of(chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece()))).toArray();
+			parts = Stream.concat(Arrays.stream(parts), Stream.of(worn[3])).toArray(ModelData[]::new);
+		}
+		Mouth mouth = Mouth.find(labels, models, parts, unlit.data, unlit.hidden);
 		// Lit as the game lights chatheads, which is the default.
 		Model model = hide(unlit.data.light(), unlit.hidden);
+		if (hat.length > 0)
+		{
+			HatFit.putOn(model, earsStart, unlit.hatStart, unlit.hatEnd, true);
+		}
 		byte[] priorities = model.getFaceRenderPriorities();
 		if (fromWorld && priorities != null)
 		{
@@ -376,6 +602,32 @@ class HeadBuilder
 			}
 			start += parts[i].getFaceCount();
 		}
+	}
+
+	/**
+	 * A copy of a head with the ponytail behind it moved up against it.
+	 *
+	 * @param hidden which of its faces aren't shown
+	 * @param size how many times larger it is than in the world
+	 */
+	private static ModelData tailIn(ModelData head, boolean[] hidden, int size)
+	{
+		ModelData copy = head.shallowCopy().cloneVertices();
+		float[] z = copy.getVerticesZ();
+		int[] shown = IntStream.range(0, copy.getFaceCount()).filter(face -> !hidden[face]).toArray();
+		int[][] corners = Stream.of(copy.getFaceIndices1(), copy.getFaceIndices2(), copy.getFaceIndices3())
+			.map(corner -> Arrays.stream(shown).map(face -> corner[face]).toArray()).toArray(int[][]::new);
+		int[] group = HatFit.groups(corners, new boolean[z.length]);
+		int end = corners[0][0];
+		for (int point : Arrays.stream(corners).flatMapToInt(Arrays::stream).toArray())
+		{
+			end = z[point] > z[end] ? point : end;
+		}
+		for (int point = 0; point < z.length; point++)
+		{
+			z[point] -= group[point] == group[end] ? TAIL_IN * size : 0;
+		}
+		return copy;
 	}
 
 	/**
@@ -443,21 +695,19 @@ class HeadBuilder
 	private ModelData[] loadOwn(OwnHead own)
 	{
 		List<ModelData> all = new ArrayList<>();
+		boolean ready = true;
 		for (int i = 0; i < own.getWorn().length; i++)
 		{
 			int id = own.getWorn()[i];
 			ModelData[] parts = load(ownChathead.models(id, own.isBodyTypeB()));
-			if (parts == null)
-			{
-				return null;
-			}
-			for (ModelData part : parts)
+			ready &= parts != null;
+			for (ModelData part : parts == null ? new ModelData[0] : parts)
 			{
 				all.add(id < PlayerComposition.ITEM_OFFSET ? part
 					: itemCopy(part, client.getItemDefinition(id - PlayerComposition.ITEM_OFFSET), own.getColours()[i]));
 			}
 		}
-		return all.toArray(new ModelData[0]);
+		return ready ? all.toArray(new ModelData[0]) : null;
 	}
 
 	/** A copy of an item's model in the item's colours, or in the given ones instead. */
@@ -465,7 +715,12 @@ class HeadBuilder
 	{
 		ModelData copy = part.shallowCopy().cloneColors();
 		short[] find = item.getColorToReplace();
-		short[] replace = colours == null ? item.getColorToReplaceWith() : colours;
+		short[] replace = item.getColorToReplaceWith();
+		if (colours != null && replace != null && colours.length == replace.length)
+		{
+			// Those for another item don't count, as in the game.
+			replace = colours;
+		}
 		for (int i = 0; find != null && replace != null && i < find.length && i < replace.length; i++)
 		{
 			copy.recolor(find[i], replace[i]);
@@ -487,10 +742,13 @@ class HeadBuilder
 	 *
 	 * @param head the head, or null for only what it wears
 	 * @param hideFaces which faces of the head to hide
+	 * @param hat the player's hat in its colours, or null for none
+	 * @param pipe the pipe, or null for none
 	 * @param glasses the glasses, or null for none
 	 * @param earring the piece the earring comes with, or null for none
 	 */
-	private Unlit join(Look look, @Nullable ModelData head, boolean[] hideFaces, @Nullable ModelData glasses, @Nullable ModelData earring)
+	private Unlit join(Look look, @Nullable ModelData head, boolean[] hideFaces, @Nullable ModelData hat,
+		@Nullable ModelData pipe, @Nullable ModelData glasses, @Nullable ModelData earring)
 	{
 		List<ModelData> parts = new ArrayList<>();
 		boolean[] skin = new boolean[0];
@@ -501,7 +759,19 @@ class HeadBuilder
 			skin = recolour(coloured, look.getHead().isNone() ? null : client.getNpcDefinition(look.getHead().getNpcId()), look);
 			parts.add(coloured);
 		}
-		// Added after the head's colour swaps so they can't change the glasses.
+		// Added after the head's colour swaps so they can't change the hat or the glasses.
+		int hatStart = hidden.length;
+		if (hat != null)
+		{
+			parts.add(hat);
+			hidden = Arrays.copyOf(hidden, hidden.length + hat.getFaceCount());
+		}
+		int hatEnd = hidden.length;
+		if (pipe != null)
+		{
+			parts.add(inShades(pipe.shallowCopy().cloneColors(), look.getPipe().getColours(), look.getPipeColour()));
+			hidden = Arrays.copyOf(hidden, hidden.length + pipe.getFaceCount());
+		}
 		if (glasses != null)
 		{
 			parts.add(inColour(glasses, look));
@@ -548,7 +818,7 @@ class HeadBuilder
 		// Faces to be hidden are first shrunk to a point: a hidden face still counts towards the shading of
 		// the vertices it shares, which darkened or flattened the visible faces around it.
 		shrinkFaces(data, hidden);
-		return new Unlit(data, hidden, Arrays.copyOf(skin, hidden.length), earringStart);
+		return new Unlit(data, hidden, Arrays.copyOf(skin, hidden.length), hatStart, hatEnd, earringStart);
 	}
 
 	private static boolean addsElfEars(Look look)
@@ -950,17 +1220,34 @@ class HeadBuilder
 		{
 			return null;
 		}
-		ModelData[] loaded = new ModelData[models.length];
+		// Asks for all of them, so they're loaded side by side.
+		ModelData[] parts = new ModelData[models.length];
+		boolean ready = true;
 		for (int i = 0; i < models.length; i++)
 		{
-			loaded[i] = models[i] == -1 ? null : client.loadModelData(models[i]);
-			if (loaded[i] == null && models[i] != -1)
+			parts[i] = models[i] == -1 ? null : load(models[i]);
+			ready &= parts[i] != null || models[i] == -1;
+		}
+		return ready ? parts : null;
+	}
+
+	/** Loads one model, or gives null if it isn't available (yet). */
+	@Nullable
+	private ModelData load(int model)
+	{
+		ModelData data = loaded.get(model);
+		if (data == null)
+		{
+			data = client.loadModelData(model);
+			if (data == null)
 			{
-				log.debug("Makeover Apprentice: model {} not loaded", models[i]);
+				log.debug("Makeover Apprentice: model {} not loaded", model);
 				return null;
 			}
+			loaded.put(model, data);
 		}
-		return loaded;
+		// Which can be given lists of its own to change, and the one that's kept can't.
+		return data.shallowCopy();
 	}
 
 	/** A model moved down and back, on a copy that leaves the game's cached one alone. */
@@ -1080,6 +1367,27 @@ class HeadBuilder
 	}
 
 	/**
+	 * Gives a piece with its own copy of the colours a chosen one in place of the given ones, each of which keeps its
+	 * lightness relative to the others.
+	 */
+	private static ModelData inShades(ModelData piece, short[] colours, int chosen)
+	{
+		short pick = (short) chosen;
+		int total = 0;
+		for (short colour : colours)
+		{
+			total += JagexColor.unpackLuminance(colour);
+		}
+		int shift = JagexColor.unpackLuminance(pick) - total / Math.max(1, colours.length);
+		for (short colour : colours)
+		{
+			int luminance = Math.max(0, Math.min(JagexColor.LUMINANCE_MAX, JagexColor.unpackLuminance(colour) + shift));
+			piece.recolor(colour, JagexColor.packHSL(JagexColor.unpackHue(pick), JagexColor.unpackSaturation(pick), luminance));
+		}
+		return piece;
+	}
+
+	/**
 	 * A copy of the earring's piece in the chosen colour (each of its NPC's shades keeping its lightness
 	 * relative to the others), mirrored across the face if asked.
 	 *
@@ -1106,18 +1414,7 @@ class HeadBuilder
 			}
 			copy.recolor(earring.getColours()[i], worn[i]);
 		}
-		short pick = (short) look.getEarringColour();
-		int total = 0;
-		for (short colour : worn)
-		{
-			total += JagexColor.unpackLuminance(colour);
-		}
-		int shift = JagexColor.unpackLuminance(pick) - total / Math.max(1, worn.length);
-		for (short colour : worn)
-		{
-			int luminance = Math.max(0, Math.min(JagexColor.LUMINANCE_MAX, JagexColor.unpackLuminance(colour) + shift));
-			copy.recolor(colour, JagexColor.packHSL(JagexColor.unpackHue(pick), JagexColor.unpackSaturation(pick), luminance));
-		}
+		inShades(copy, worn, look.getEarringColour());
 		if (mirror)
 		{
 			for (int i = 0; i < copy.getVerticesCount(); i++)
@@ -1231,16 +1528,21 @@ class HeadBuilder
 	ModelData loadPiece(int npcId, int piece)
 	{
 		int model = pieceModel(npcId, piece);
-		return model == -1 ? null : client.loadModelData(model);
+		return model == -1 ? null : load(model);
 	}
 
-	/** A head's unlit model, which of its faces aren't shown or are skin, and the first that came with its earring. */
+	/**
+	 * A head's unlit model, which of its faces aren't shown or are skin, the first of its hat's and the first after
+	 * those, and the first that came with its earring.
+	 */
 	@RequiredArgsConstructor
 	private static class Unlit
 	{
 		private final ModelData data;
 		private final boolean[] hidden;
 		private final boolean[] skin;
+		private final int hatStart;
+		private final int hatEnd;
 		private final int earringStart;
 	}
 }

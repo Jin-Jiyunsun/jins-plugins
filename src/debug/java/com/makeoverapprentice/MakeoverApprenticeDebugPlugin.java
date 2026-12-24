@@ -71,7 +71,7 @@ public class MakeoverApprenticeDebugPlugin extends Plugin
 		unpaint();
 		appearance = now;
 
-		ranges = HeadFaces.find(player);
+		ranges = new HeadFaces().search(player, composition);
 		model = player.getModel();
 		if (ranges == null || model == null || model.getFaceCount() != ranges.getFaceCount())
 		{

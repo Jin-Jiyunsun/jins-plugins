@@ -29,8 +29,6 @@ public enum BodyTypeBHead implements Head
 	LEELA("Headband bob", NpcID.LEELA, new int[]{0, 6, 7}),
 	// Auburn citizen (woman 3)
 	AUBURN_CITIZEN_F_3("Leaf buns", NpcID.AUBURN_CITIZEN_NORMAL_F_3, new int[]{4}),
-	// Aub
-	AUB("Leaf hat", NpcID.FARMING_GARDENER_TREE_7, new int[]{0, 1}),
 	// Auburn citizen (rich woman)
 	AUBURN_CITIZEN_RICH_F("Long feathered", NpcID.AUBURN_CITIZEN_RICH_F_1, new int[]{0, 1}),
 	// Bosun Zarah
@@ -59,6 +57,8 @@ public enum BodyTypeBHead implements Head
 	VARLAMORE_CITIZEN_RICH_F_3("Shoulder length", NpcID.VARLAMORE_CITIZEN_RICH_F_3, new int[]{0}),
 	// Mercenary (Port Roberts)
 	MERCENARY("Side swept", NpcID.PORT_ROBERTS_BAR_PATRON, new int[]{0}),
+	// Aub
+	AUB("Spiked ponytail", NpcID.FARMING_GARDENER_TREE_7, new int[]{0, 1}),
 	// Litlihui, Teoki of Ralos
 	LITLIHUI("Spiked tail", NpcID.AUBURN_TEOKI_RALOS, new int[]{0, 1}),
 	// Crew Registrar

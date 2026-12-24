@@ -29,12 +29,19 @@ class DialogueHead extends Overlay
 	// The dialogue's words, which the game draws after the head.
 	private static final int[] WORDS = {InterfaceID.ChatRight.NAME, InterfaceID.ChatRight.TEXT, InterfaceID.ChatRight.CONTINUE};
 
+	// How long a look has to last for its head to be made ahead of a dialogue, in client cycles of 20 ms. Until then it
+	// may be one of many that are being tried on.
+	private static final int SETTLED = 25;
+
 	private final Client client;
 	private final HeadBuilder headBuilder;
 
 	// The look shown and its head, or null to leave the player's own.
 	private Look look;
 	private Chathead head;
+	// The last look a head was wanted for, and since when.
+	private Look next;
+	private int since;
 
 	// The dialogue's head widget while the game's own head is out of it, and the id that head goes by.
 	private Widget emptied;
@@ -63,24 +70,23 @@ class DialogueHead extends Overlay
 	/** Sets the look to show from this frame on, or null for the player's own head. Runs before each frame is drawn. */
 	void show(@Nullable Look wanted)
 	{
+		Widget widget = client.getWidget(InterfaceID.ChatRight.HEAD);
 		if (wanted == null)
 		{
 			look = null;
 			head = null;
+			next = null;
 		}
 		else if (!wanted.equals(look) || restart && head.getMouth() == null)
 		{
-			// Made as soon as it's worn, so it's ready when a dialogue opens. Tried again while it's loading, and
-			// for each dialogue if it came without a mouth.
-			head = headBuilder.buildChathead(wanted);
-			look = head == null ? null : wanted;
+			// Tried again while it's loading, and for each dialogue if it came without a mouth.
+			make(wanted, widget != null);
 		}
-
-		Widget widget = client.getWidget(InterfaceID.ChatRight.HEAD);
 		if (emptied != null && (emptied != widget || emptied.getModelType() != WidgetModelType.NULL))
 		{
 			// The dialogue closed, or the game has put something else in it.
 			emptied = null;
+			covered = new int[0];
 		}
 		if (head == null)
 		{
@@ -92,6 +98,23 @@ class DialogueHead extends Overlay
 			widget.setModelType(WidgetModelType.NULL);
 			widget.setModelId(-1);
 			emptied = widget;
+		}
+	}
+
+	/** Makes the head for a look, right now for a dialogue that's open or else once it has lasted a while. */
+	private void make(Look wanted, boolean open)
+	{
+		if (!wanted.equals(next))
+		{
+			next = wanted;
+			since = client.getGameCycle();
+			// Has the game load its models, so they're there by then.
+			headBuilder.loadChathead(wanted);
+		}
+		if (open || client.getGameCycle() - since >= SETTLED)
+		{
+			head = headBuilder.buildChathead(wanted);
+			look = head == null ? null : wanted;
 		}
 	}
 
@@ -188,14 +211,18 @@ class DialogueHead extends Overlay
 		model.drawFrustum(0, widget.getRotationZ(), widget.getRotationY(), tilt,
 			0, zoom * Perspective.SINE[tilt] >> 16, zoom * Perspective.COSINE[tilt] >> 16);
 
+		// How much of each row is to the left of the edges, and where the part to the right of them starts.
+		int left = Math.max(0, Math.min(region.width, edges.x - region.x));
+		int right = Math.max(left, Math.min(region.width, edges.x + edges.width - region.x));
 		for (int row = 0; row < region.height; row++)
 		{
-			for (int column = 0; column < region.width; column++)
+			int from = row * region.width;
+			int to = (region.y + row) * width + region.x;
+			boolean inside = region.y + row >= edges.y && region.y + row < edges.y + edges.height;
+			System.arraycopy(covered, from, pixels, to, inside ? left : region.width);
+			if (inside)
 			{
-				if (!edges.contains(region.x + column, region.y + row))
-				{
-					pixels[(region.y + row) * width + region.x + column] = covered[row * region.width + column];
-				}
+				System.arraycopy(covered, from + right, pixels, to + right, region.width - right);
 			}
 		}
 		for (int id : WORDS)

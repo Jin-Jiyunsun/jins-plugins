@@ -1,5 +1,6 @@
 package com.makeoverapprentice;
 
+import javax.annotation.Nullable;
 import lombok.Value;
 
 /** A head and everything the settings and the player's own look change about it. */
@@ -18,5 +19,11 @@ class Look
 	EarringSide side;
 	/** The earring's colour. */
 	int earringColour;
+	Pipe pipe;
+	/** The pipe's colour. */
+	int pipeColour;
 	boolean elfEars;
+	/** The player's own hat on a chosen head, or null. */
+	@Nullable
+	Hat hat;
 }

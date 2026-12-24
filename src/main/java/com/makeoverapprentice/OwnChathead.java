@@ -2,7 +2,6 @@ package com.makeoverapprentice;
 
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.IntStream;
 import javax.annotation.Nullable;
@@ -10,7 +9,7 @@ import net.runelite.api.Client;
 import net.runelite.api.PlayerComposition;
 
 /**
- * Finds which models the player's own hairstyle, beard and headgear have in dialogue, and the first two in the world.
+ * Finds which models the player's own hairstyle, beard and headgear have, in dialogue and in the world.
  * The API only has those of NPCs, so they're read from the game's settings files. Those are lists of numbered properties, each with a value whose size
  * goes by the number, and end with a zero.
  */
@@ -22,7 +21,8 @@ final class OwnChathead
 
 	private final Client client;
 	// What's been read so far: null for a file that doesn't tell.
-	private final Map<Integer, int[]> known = new HashMap<>();
+	private final Map<Integer, int[]> known = new Recent<>(20);
+	private final Map<Integer, ItemModels> knownItems = new Recent<>(100);
 
 	OwnChathead(Client client)
 	{
@@ -41,14 +41,16 @@ final class OwnChathead
 		{
 			return new int[0];
 		}
-		int key = equipmentId * 2 + (bodyB ? 1 : 0);
-		if (known.containsKey(key))
+		if (equipmentId >= PlayerComposition.ITEM_OFFSET)
 		{
-			return known.get(key);
+			ItemModels item = itemModels(equipmentId, bodyB);
+			return item == null ? null : item.getChathead();
 		}
-		boolean item = equipmentId >= PlayerComposition.ITEM_OFFSET;
-		byte[] file = client.getIndexConfig().loadData(item ? ITEMS : KITS,
-			equipmentId - (item ? PlayerComposition.ITEM_OFFSET : PlayerComposition.KIT_OFFSET));
+		if (known.containsKey(equipmentId))
+		{
+			return known.get(equipmentId);
+		}
+		byte[] file = client.getIndexConfig().loadData(KITS, equipmentId - PlayerComposition.KIT_OFFSET);
 		if (file == null)
 		{
 			return null;
@@ -56,13 +58,40 @@ final class OwnChathead
 		int[] models = null;
 		try
 		{
-			models = item ? itemModels(ByteBuffer.wrap(file), bodyB) : kitModels(ByteBuffer.wrap(file), false);
+			models = kitModels(ByteBuffer.wrap(file), false);
 		}
 		catch (BufferUnderflowException e)
 		{
 			// Laid out in another way than expected.
 		}
-		known.put(key, models);
+		known.put(equipmentId, models);
+		return models;
+	}
+
+	/** The models of a worn item, by its equipment id, or null if they can't be told. */
+	@Nullable
+	ItemModels itemModels(int equipmentId, boolean bodyB)
+	{
+		int key = equipmentId * 2 + (bodyB ? 1 : 0);
+		if (knownItems.containsKey(key))
+		{
+			return knownItems.get(key);
+		}
+		byte[] file = client.getIndexConfig().loadData(ITEMS, equipmentId - PlayerComposition.ITEM_OFFSET);
+		if (file == null)
+		{
+			return null;
+		}
+		ItemModels models = null;
+		try
+		{
+			models = itemModels(ByteBuffer.wrap(file), bodyB);
+		}
+		catch (BufferUnderflowException e)
+		{
+			// Laid out in another way than expected.
+		}
+		knownItems.put(key, models);
 		return models;
 	}
 
@@ -128,15 +157,30 @@ final class OwnChathead
 	}
 
 	@Nullable
-	private static int[] itemModels(ByteBuffer file, boolean bodyB)
+	private static ItemModels itemModels(ByteBuffer file, boolean bodyB)
 	{
-		int[] models = new int[2];
+		int[] chathead = new int[2];
+		int[] world = new int[3];
+		int worldDown = 0;
 		while (true)
 		{
 			int property = file.get() & 0xFF;
 			if (property == 0)
 			{
-				return IntStream.of(models).filter(model -> model > 0).toArray();
+				return new ItemModels(IntStream.of(chathead).filter(model -> model > 0).toArray(),
+					IntStream.of(world).filter(model -> model > 0).toArray(), worldDown);
+			}
+			else if (property >= 45 && property <= 50)
+			{
+				// Three for body type A, then three for B. The first comes with how far down they go.
+				int which = (property - 45) % 3;
+				int model = file.getInt();
+				int down = which == 0 ? file.get() & 0xFF : worldDown;
+				if (property > 47 == bodyB)
+				{
+					world[which] = model;
+					worldDown = down;
+				}
 			}
 			else if (property >= 51 && property <= 54)
 			{
@@ -144,7 +188,7 @@ final class OwnChathead
 				int model = file.getInt();
 				if (property > 52 == bodyB)
 				{
-					models[(property - 51) % 2] = model;
+					chathead[(property - 51) % 2] = model;
 				}
 			}
 			else if (!skipItemProperty(file, property))
@@ -171,12 +215,9 @@ final class OwnChathead
 			case 23: case 25:
 				skip(file, 3);
 				break;
-			case 12: case 44: case 46: case 47: case 49: case 50:
+			case 12: case 44:
 			case 100: case 101: case 102: case 103: case 104: case 105: case 106: case 107: case 108: case 109:
 				skip(file, 4);
-				break;
-			case 45: case 48:
-				skip(file, 5);
 				break;
 			case 2: case 3: case 9:
 			case 30: case 31: case 32: case 33: case 34: case 35: case 36: case 37: case 38: case 39:

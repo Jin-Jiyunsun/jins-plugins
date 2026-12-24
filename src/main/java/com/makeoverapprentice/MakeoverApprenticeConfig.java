@@ -121,10 +121,43 @@ public interface MakeoverApprenticeConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "pipe",
+		name = "Pipe",
+		description = "Adds a pipe to the head you've chosen, or to your own.<br>On your own, headgear that hides your hair hides it.",
+		position = 10
+	)
+	default Pipe pipe()
+	{
+		return Pipe.NONE;
+	}
+
+	@ConfigItem(
+		keyName = "pipeColour",
+		name = "Pipe colour",
+		description = "The colour of the pipe.",
+		position = 11
+	)
+	default Color pipeColour()
+	{
+		return new Color(97, 60, 27);
+	}
+
+	@ConfigItem(
+		keyName = "keepHats",
+		name = "Keep hats",
+		description = "Leaves your own hat or headband on, over the<br>hair you've chosen. Heads that come with a<br>hat of their own keep that one instead.",
+		position = 12
+	)
+	default boolean keepHats()
+	{
+		return false;
+	}
+
+	@ConfigItem(
 		keyName = "keepHelmets",
 		name = "Keep helmets",
-		description = "Leaves headgear that hides your hair on,<br>such as full helmets and hoods,<br>and shows your own head while it's worn.<br>Hats and headbands still come off.",
-		position = 10
+		description = "Leaves headgear that hides your hair on,<br>such as full helmets and hoods,<br>and shows your own head while it's worn.<br>For hats and headbands, see Keep hats.",
+		position = 13
 	)
 	default boolean keepHelmets()
 	{

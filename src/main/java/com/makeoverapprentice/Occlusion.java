@@ -17,7 +17,8 @@ import net.runelite.api.WorldView;
 
 /**
  * Keeps what the player's own head wears from showing through it while the GPU plugin is off. The game then paints
- * models whole, one over the other and the nearest last, whichever parts of them are in front.
+ * models whole, one over the other and the nearest last, whichever parts of them are in front. While it's on, keeps
+ * hair from showing through a hat.
  */
 final class Occlusion
 {
@@ -25,17 +26,46 @@ final class Occlusion
 	private static final int NEARER = 2;
 	// How long the sides of the faces it hides may be, in model units.
 	private static final int PART = 2;
+	// How far outside a face in the picture something surely isn't behind it.
+	private static final double EDGE = 1e-6;
+	// Into how many columns that part of the picture is divided, so not everything has to be compared.
+	private static final int COLUMNS = 64;
+	// How much nearer than it is a hat is drawn.
+	private static final double HAT_NEARER = 3;
+
+	private final Client client;
 
 	// How far the player is turned.
-	private final double sin;
-	private final double cos;
+	private double sin;
+	private double cos;
 	// How far away the camera is along the ground, and where it is among the points of the player's model.
-	private final double east;
-	private final double north;
-	private final double[] camera;
+	private double east;
+	private double north;
+	private double[] camera;
 
-	/** @param object stands where the player does and is turned as they are */
-	Occlusion(Client client, WorldView view, RuneLiteObject object)
+	// Lists for hide, kept from one frame to the next as they're large: by axis, places as seen from the camera and in the
+	// picture, of what's worn and of the player.
+	private double[][] wornPlaces = new double[3][0];
+	private double[][] wornPicture = new double[3][0];
+	private double[][] middles = new double[3][0];
+	private double[][] ownPlaces = new double[3][0];
+	private double[][] ownPicture = new double[3][0];
+	private int[] parts = new int[0];
+	private int[] sorted = new int[0];
+	private final int[] starts = new int[COLUMNS + 1];
+	private final int[] next = new int[COLUMNS + 1];
+
+	Occlusion(Client client)
+	{
+		this.client = client;
+	}
+
+	/**
+	 * Looks at the player from where the camera is on this frame.
+	 *
+	 * @param object stands where the player does and is turned as they are
+	 */
+	void look(WorldView view, RuneLiteObject object)
 	{
 		sin = Perspective.SINEF[object.getOrientation()];
 		cos = Perspective.COSINEF[object.getOrientation()];
@@ -171,65 +201,114 @@ final class Occlusion
 	{
 		int[] shown = worn.getFaceColors3();
 		int[][] corners = {worn.getFaceIndices1(), worn.getFaceIndices2(), worn.getFaceIndices3()};
-		double[][] points = fromCamera(worn);
-		int[] parts = IntStream.range(0, shown.length)
-			.filter(face -> shown[face] != -2 && size(points, corners, face) > 0).toArray();
-		double[][] middles = new double[parts.length][3];
-		double[] ahead = new double[3];
-		for (int part = 0; part < parts.length; part++)
+		double[][] points = wornPlaces = fromCamera(worn, wornPlaces);
+		middles = grown(middles, shown.length);
+		if (parts.length < shown.length)
 		{
+			parts = new int[shown.length];
+			sorted = new int[shown.length];
+		}
+		int count = 0;
+		double[] ahead = new double[3];
+		for (int face = 0; face < shown.length; face++)
+		{
+			if (shown[face] == -2 || size(points, corners, face) <= 0)
+			{
+				continue;
+			}
 			for (int axis = 0; axis < 3; axis++)
 			{
+				middles[axis][count] = 0;
 				for (int[] corner : corners)
 				{
-					middles[part][axis] += points[corner[parts[part]]][axis] / 3;
+					middles[axis][count] += points[axis][corner[face]] / 3;
 				}
-				ahead[axis] += middles[part][axis];
+				ahead[axis] += middles[axis][count];
 			}
+			parts[count++] = face;
 		}
 		// Where all of it is in the picture, as most of the player is nowhere near it.
 		double[] aside = cross(ahead, new double[]{0, 1, 0});
 		double[] above = cross(aside, ahead);
-		double[][] picture = Arrays.stream(middles).map(middle -> inPicture(middle, ahead, aside, above)).toArray(double[][]::new);
+		double[][] picture = wornPicture = inPicture(middles, count, ahead, aside, above, wornPicture);
 		double[] least = {Double.MAX_VALUE, Double.MAX_VALUE};
 		double[] most = {-Double.MAX_VALUE, -Double.MAX_VALUE};
-		for (double[] middle : picture)
+		for (int axis = 0; axis < 2; axis++)
 		{
-			for (int axis = 0; axis < 2; axis++)
+			for (int part = 0; part < count; part++)
 			{
-				least[axis] = Math.min(least[axis], middle[axis]);
-				most[axis] = Math.max(most[axis], middle[axis]);
+				least[axis] = Math.min(least[axis], picture[axis][part]);
+				most[axis] = Math.max(most[axis], picture[axis][part]);
 			}
 		}
 
+		// What's in each column, one after the other.
+		double width = Math.max((most[0] - least[0]) / COLUMNS, EDGE);
+		Arrays.fill(starts, 0);
+		for (int part = 0; part < count; part++)
+		{
+			starts[column(picture[0][part] - least[0], width) + 1]++;
+		}
+		for (int column = 0; column < COLUMNS; column++)
+		{
+			starts[column + 1] += starts[column];
+		}
+		System.arraycopy(starts, 0, next, 0, starts.length);
+		for (int part = 0; part < count; part++)
+		{
+			sorted[next[column(picture[0][part] - least[0], width)]++] = part;
+		}
+
 		int[] drawn = player.getFaceColors3();
-		int[][] ownCorners = {player.getFaceIndices1(), player.getFaceIndices2(), player.getFaceIndices3()};
-		double[][] own = fromCamera(player);
-		double[][] ownPicture = Arrays.stream(own).map(point -> inPicture(point, ahead, aside, above)).toArray(double[][]::new);
+		int[] ownA = player.getFaceIndices1();
+		int[] ownB = player.getFaceIndices2();
+		int[] ownC = player.getFaceIndices3();
+		double[][] own = ownPlaces = fromCamera(player, ownPlaces);
+		ownPicture = inPicture(own, player.getVerticesCount(), ahead, aside, above, ownPicture);
 		for (int face = 0; face < player.getFaceCount(); face++)
 		{
-			if (drawn[face] == -2 || beside(ownPicture, ownCorners, face, least, most))
+			int a = ownA[face];
+			int b = ownB[face];
+			int c = ownC[face];
+			double left = Math.min(ownPicture[0][a], Math.min(ownPicture[0][b], ownPicture[0][c]));
+			double right = Math.max(ownPicture[0][a], Math.max(ownPicture[0][b], ownPicture[0][c]));
+			if (drawn[face] == -2 || right < least[0] || left > most[0])
 			{
 				continue;
 			}
+			double low = Math.min(ownPicture[1][a], Math.min(ownPicture[1][b], ownPicture[1][c]));
+			double high = Math.max(ownPicture[1][a], Math.max(ownPicture[1][b], ownPicture[1][c]));
+			if (high < least[1] || low > most[1])
+			{
+				continue;
+			}
+			double[] besideA = cross(own, c, b);
 			// Not positive for a face that's turned away from the camera, which isn't drawn.
-			double size = size(own, ownCorners, face);
+			double size = own[0][a] * besideA[0] + own[1][a] * besideA[1] + own[2][a] * besideA[2];
 			if (size <= 0)
 			{
 				continue;
 			}
-			double[] a = own[ownCorners[0][face]];
-			double[] b = own[ownCorners[1][face]];
-			double[] c = own[ownCorners[2][face]];
-			double[] besideA = cross(c, b);
-			double[] besideB = cross(a, c);
-			double[] besideC = cross(b, a);
-			for (int part = 0; part < parts.length; part++)
+			double[] besideB = cross(own, a, c);
+			double[] besideC = cross(own, b, a);
+			boolean inFront = ownPicture[2][a] > 0 && ownPicture[2][b] > 0 && ownPicture[2][c] > 0;
+			int from = inFront ? starts[column(left - EDGE - least[0], width)] : 0;
+			int to = inFront ? starts[column(right + EDGE - least[0], width) + 1] : count;
+			for (int i = from; i < to; i++)
 			{
+				int part = sorted[i];
+				if (inFront && (picture[0][part] < left - EDGE || picture[0][part] > right + EDGE
+					|| picture[1][part] < low - EDGE || picture[1][part] > high + EDGE))
+				{
+					continue;
+				}
 				// How much of each corner there is where the way to the middle goes through the face, if it does.
-				double ofA = dot(middles[part], besideA);
-				double ofB = ofA < 0 ? -1 : dot(middles[part], besideB);
-				double ofC = ofB < 0 ? -1 : dot(middles[part], besideC);
+				double x = middles[0][part];
+				double y = middles[1][part];
+				double z = middles[2][part];
+				double ofA = x * besideA[0] + y * besideA[1] + z * besideA[2];
+				double ofB = ofA < 0 ? -1 : x * besideB[0] + y * besideB[1] + z * besideB[2];
+				double ofC = ofB < 0 ? -1 : x * besideC[0] + y * besideC[1] + z * besideC[2];
 				if (ofC >= 0 && ofA + ofB + ofC > size)
 				{
 					shown[parts[part]] = -2;
@@ -238,32 +317,40 @@ final class Occlusion
 		}
 	}
 
-	/** Whether a face is wholly to one side of a part of the picture. */
-	private static boolean beside(double[][] picture, int[][] corners, int face, double[] least, double[] most)
+	private static int column(double across, double width)
 	{
-		for (int axis = 0; axis < 2; axis++)
-		{
-			double a = picture[corners[0][face]][axis];
-			double b = picture[corners[1][face]][axis];
-			double c = picture[corners[2][face]][axis];
-			if (Math.max(a, Math.max(b, c)) < least[axis] || Math.min(a, Math.min(b, c)) > most[axis])
-			{
-				return true;
-			}
-		}
-		return false;
+		return Math.max(0, Math.min(COLUMNS - 1, (int) Math.floor(across / width)));
 	}
 
-	private static double[] inPicture(double[] point, double[] ahead, double[] aside, double[] above)
+	/** The given lists, or longer ones if they're too short. */
+	private static double[][] grown(double[][] lists, int length)
 	{
-		double depth = dot(point, ahead);
-		return new double[]{dot(point, aside) / depth, dot(point, above) / depth};
+		return lists[0].length < length ? new double[lists.length][length] : lists;
+	}
+
+	/** Where the first so many places are in the picture, across and up, and how far away they are, in the given lists. */
+	private static double[][] inPicture(double[][] places, int count, double[] ahead, double[] aside, double[] above, double[][] lists)
+	{
+		double[][] picture = grown(lists, count);
+		for (int i = 0; i < count; i++)
+		{
+			double x = places[0][i];
+			double y = places[1][i];
+			double z = places[2][i];
+			double depth = x * ahead[0] + y * ahead[1] + z * ahead[2];
+			picture[0][i] = (x * aside[0] + y * aside[1] + z * aside[2]) / depth;
+			picture[1][i] = (x * above[0] + y * above[1] + z * above[2]) / depth;
+			picture[2][i] = depth;
+		}
+		return picture;
 	}
 
 	/** How large a face looks from the camera; not positive if it's turned away. */
 	private static double size(double[][] points, int[][] corners, int face)
 	{
-		return dot(points[corners[0][face]], cross(points[corners[2][face]], points[corners[1][face]]));
+		double[] beside = cross(points, corners[2][face], corners[1][face]);
+		int a = corners[0][face];
+		return points[0][a] * beside[0] + points[1][a] * beside[1] + points[2][a] * beside[2];
 	}
 
 	/**
@@ -287,6 +374,23 @@ final class Occlusion
 		return new int[]{toEast, toNorth};
 	}
 
+	/** Brings the points of a hat nearer to the camera along the lines they're seen by, so it looks the same. */
+	void bringForward(Model head, int[] hat)
+	{
+		float[] x = head.getVerticesX();
+		float[] y = head.getVerticesY();
+		float[] z = head.getVerticesZ();
+		for (int point : hat)
+		{
+			double[] way = {camera[0] - x[point], camera[1] - y[point], camera[2] - z[point]};
+			// Not past a camera that's right next to it.
+			double part = HAT_NEARER / Math.max(2 * HAT_NEARER, Math.sqrt(dot(way, way)));
+			x[point] += way[0] * part;
+			y[point] += way[1] * part;
+			z[point] += way[2] * part;
+		}
+	}
+
 	// A way along the ground, turned to how the player's model is before the game turns it with the player.
 	private double turnedX(double east, double north)
 	{
@@ -298,21 +402,35 @@ final class Occlusion
 		return north * cos + east * sin;
 	}
 
-	private double[][] fromCamera(Model model)
+	/** A model's points as seen from the camera, by axis, in the given lists. */
+	private double[][] fromCamera(Model model, double[][] lists)
 	{
-		float[] x = model.getVerticesX();
-		float[] y = model.getVerticesY();
-		float[] z = model.getVerticesZ();
-		return IntStream.range(0, model.getVerticesCount())
-			.mapToObj(point -> new double[]{x[point] - camera[0], y[point] - camera[1], z[point] - camera[2]}).toArray(double[][]::new);
+		float[][] axes = {model.getVerticesX(), model.getVerticesY(), model.getVerticesZ()};
+		int count = model.getVerticesCount();
+		double[][] places = grown(lists, count);
+		for (int axis = 0; axis < axes.length; axis++)
+		{
+			for (int point = 0; point < count; point++)
+			{
+				places[axis][point] = axes[axis][point] - camera[axis];
+			}
+		}
+		return places;
 	}
 
-	private static double[] cross(double[] a, double[] b)
+	/** The same as below for two of a list of places. */
+	private static double[] cross(double[][] places, int a, int b)
+	{
+		return new double[]{places[1][a] * places[2][b] - places[2][a] * places[1][b],
+			places[2][a] * places[0][b] - places[0][a] * places[2][b], places[0][a] * places[1][b] - places[1][a] * places[0][b]};
+	}
+
+	static double[] cross(double[] a, double[] b)
 	{
 		return new double[]{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
 	}
 
-	private static double dot(double[] a, double[] b)
+	static double dot(double[] a, double[] b)
 	{
 		return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 	}

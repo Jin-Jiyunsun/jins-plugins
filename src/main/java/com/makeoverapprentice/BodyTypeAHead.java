@@ -52,7 +52,7 @@ public enum BodyTypeAHead implements Head
 	// Party Pete
 	PARTY_PETE("Party crown", NpcID.PARTYROOM_PETE, new int[]{0, 1, 2, 3}),
 	// Jolly Jim
-	JOLLY_JIM("Pirate braids", NpcID.SAILING_CREW_GENERIC_4_WORLD, new int[]{0, 1, 3}),
+	JOLLY_JIM("Pirate braids", NpcID.SAILING_CREW_GENERIC_4_WORLD, new int[]{0, 1}),
 	// Redbeard Frank
 	REDBEARD_FRANK("Pirate captain", NpcID.REDBEARD_FRANK, new int[]{0, 1, 2, 3}),
 	// Auburn citizen (rich man)
@@ -63,8 +63,6 @@ public enum BodyTypeAHead implements Head
 	TAL_TEKLAN_CITIZEN_RICH_M("Plumed band 3", NpcID.TAL_TEKLAN_CITIZEN_RICH_M_1, new int[]{0, 1}),
 	// Tal Teklan shopkeeper
 	TAL_TEKLAN_SHOPKEEPER("Plumed bob", NpcID.TAL_TEKLAN_GENERAL_STORE, new int[]{0, 4}),
-	// Captain Campbell
-	CAPTAIN_CAMPBELL("Plumed hat", NpcID.PORT_ROBERTS_CAMPBELL, new int[]{0, 1, 2, 3}),
 	// Reldo
 	RELDO("Ribbon tail", NpcID.RELDO_WITHBOOK, new int[]{0, 2, 8}),
 	// Ex-Captain Siad
@@ -73,6 +71,8 @@ public enum BodyTypeAHead implements Head
 	RECORD_KEEPER("Scholar", NpcID.TFA_RECORD_KEEPER, new int[]{0, 1, 2}),
 	// General Montoya
 	GENERAL_MONTOYA("Shaggy", NpcID.GENERAL_MONTOYA, new int[]{0, 6}),
+	// Captain Campbell
+	CAPTAIN_CAMPBELL("Shaggy beard", NpcID.PORT_ROBERTS_CAMPBELL, new int[]{1, 2}),
 	// Auburn citizen (man 2)
 	AUBURN_CITIZEN_M_2("Short quiff", NpcID.AUBURN_CITIZEN_NORMAL_M_2, new int[]{4, 5}),
 	// Antos

@@ -2,6 +2,7 @@ package com.makeoverapprentice;
 
 import com.google.inject.Provides;
 import java.awt.Color;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -96,7 +97,11 @@ public class MakeoverApprenticePlugin extends Plugin
 	private static final int CHIN_SIZE = 20;
 	// How far apart points of the head and the player's neck can be and still be where the two meet.
 	private static final float NECK_JOIN = 2;
-	// Heads whose own neck looks right, so they keep it and the player's stays hidden: by NPC id.
+	// How far above the bottom of the player's neck the bottom corners of a neck that a head keeps are at most, and how far
+	// from its corners. Some of the players' hairstyles have those a little lower at the back.
+	private static final float SCARF_BOTTOM = 2;
+	private static final float SCARF_JOIN = 3;
+	// Heads with a neck of their own to keep, such as with a scarf on, so the player's stays hidden: by NPC id.
 	private static final Set<Integer> NO_NECK_CUT = new HashSet<>(Arrays.asList(
 		NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP
 	));
@@ -148,6 +153,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	private Look built;
 	// The neck cut for that head, or 0 if it keeps its own neck.
 	private int cutAt;
+	// The bottom points of a neck it keeps, each with the point of the player's own neck it goes along with.
+	private final List<int[]> neckPairs = new ArrayList<>();
 	// The head's baked colours before any brightness match, and whether the match is done.
 	private int[] headBase1;
 	private int[] headBase2;
@@ -301,6 +308,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		{
 			followed = found;
 			hideOwnHead(model);
+			attachNeck(model);
 			skinMatched = false;
 		}
 		joinNeck(model);
@@ -462,6 +470,12 @@ public class MakeoverApprenticePlugin extends Plugin
 		fit.fit(model.getVerticesX(), model.getVerticesY(), model.getVerticesZ());
 		fit.apply(headRestX, headRestY, headRestZ,
 			headModel.getVerticesX(), headModel.getVerticesY(), headModel.getVerticesZ(), headRestX.length);
+		for (int[] pair : neckPairs)
+		{
+			headModel.getVerticesX()[pair[0]] = model.getVerticesX()[pair[1]];
+			headModel.getVerticesY()[pair[0]] = model.getVerticesY()[pair[1]];
+			headModel.getVerticesZ()[pair[0]] = model.getVerticesZ()[pair[1]];
+		}
 		copyFade(model);
 		place(player);
 		if ((hatPoints.length > 0 || hatLayers != null) && client.isGpu())
@@ -591,20 +605,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			for (int i = 0; i < headCorners.length && headSkin[face] && headColours[2][face] >= 0; i++)
 			{
 				int point = headCorners[i][face];
-				int meets = -1;
-				double least = NECK_JOIN * NECK_JOIN;
-				for (int other : neck.keySet())
-				{
-					double x = headRestX[point] - followed.getRestX()[other];
-					double y = headRestY[point] - followed.getRestY()[other];
-					double z = headRestZ[point] - followed.getRestZ()[other];
-					double away = x * x + y * y + z * z;
-					if (away <= least)
-					{
-						least = away;
-						meets = other;
-					}
-				}
+				int meets = nearest(point, neck.keySet(), NECK_JOIN);
 				if (meets == -1)
 				{
 					continue;
@@ -857,6 +858,66 @@ public class MakeoverApprenticePlugin extends Plugin
 				colours[face] = -2;
 			}
 		}
+	}
+
+	/**
+	 * Has the bottom of a neck that the head keeps go along with the player's own, which is in the same place while
+	 * standing. That stays on the body, while the head turns and nods.
+	 */
+	private void attachNeck(Model player)
+	{
+		neckPairs.clear();
+		if (cutAt > 0)
+		{
+			return;
+		}
+		Set<Integer> bottom = below(player, followed.getRanges()::contains, followed.getRestY(), neckBottom() - NECK_END);
+		for (int point : below(headModel, face -> face < headExtras, headRestY, neckBottom() - SCARF_BOTTOM))
+		{
+			int own = nearest(point, bottom, SCARF_JOIN);
+			if (own != -1)
+			{
+				neckPairs.add(new int[]{point, own});
+			}
+		}
+	}
+
+	/** The points of a model's wanted faces that are below a height while standing (y points down). */
+	private static Set<Integer> below(Model model, IntPredicate wanted, float[] restY, float height)
+	{
+		Set<Integer> points = new HashSet<>();
+		int[][] corners = HeadBuilder.corners(model);
+		for (int face = 0; face < model.getFaceCount(); face++)
+		{
+			for (int i = 0; i < corners.length && wanted.test(face); i++)
+			{
+				if (restY[corners[i][face]] > height)
+				{
+					points.add(corners[i][face]);
+				}
+			}
+		}
+		return points;
+	}
+
+	/** Which of these points of the player's is nearest to a point of the head while standing, or -1 if none is this near. */
+	private int nearest(int point, Set<Integer> others, float most)
+	{
+		int nearest = -1;
+		double least = most * most;
+		for (int other : others)
+		{
+			double x = headRestX[point] - followed.getRestX()[other];
+			double y = headRestY[point] - followed.getRestY()[other];
+			double z = headRestZ[point] - followed.getRestZ()[other];
+			double away = x * x + y * y + z * z;
+			if (away <= least)
+			{
+				least = away;
+				nearest = other;
+			}
+		}
+		return nearest;
 	}
 
 	/** Whether a skin face with corners at these heights (y points down) is part of the neck, not the chin. */

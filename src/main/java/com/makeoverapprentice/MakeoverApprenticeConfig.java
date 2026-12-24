@@ -1,14 +1,14 @@
-package com.barbershop;
+package com.makeoverapprentice;
 
 import java.awt.Color;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 
-@ConfigGroup(BarberShopConfig.GROUP)
-public interface BarberShopConfig extends Config
+@ConfigGroup(MakeoverApprenticeConfig.GROUP)
+public interface MakeoverApprenticeConfig extends Config
 {
-	String GROUP = "barber-shop";
+	String GROUP = "makeover-apprentice";
 
 	@ConfigItem(
 		keyName = "headBodyTypeA",

@@ -1,4 +1,4 @@
-package com.barbershop;
+package com.makeoverapprentice;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;

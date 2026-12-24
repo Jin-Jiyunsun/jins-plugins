@@ -1,2 +1,2 @@
 @AGENTS.md
-@BARBERSHOP.local.md
+@MAKEOVERAPPRENTICE.local.md

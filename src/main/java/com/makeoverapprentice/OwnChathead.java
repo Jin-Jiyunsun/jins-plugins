@@ -1,4 +1,4 @@
-package com.barbershop;
+package com.makeoverapprentice;
 
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;

@@ -1,4 +1,4 @@
-package com.barbershop;
+package com.makeoverapprentice;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -956,7 +956,7 @@ class HeadBuilder
 			loaded[i] = models[i] == -1 ? null : client.loadModelData(models[i]);
 			if (loaded[i] == null && models[i] != -1)
 			{
-				log.debug("Barber Shop: model {} not loaded", models[i]);
+				log.debug("Makeover Apprentice: model {} not loaded", models[i]);
 				return null;
 			}
 		}

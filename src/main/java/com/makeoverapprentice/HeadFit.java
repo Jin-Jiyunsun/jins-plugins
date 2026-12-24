@@ -1,4 +1,4 @@
-package com.barbershop;
+package com.makeoverapprentice;
 
 /**
  * Follows how the player's own head moves: from where its vertices sit in the standing pose to

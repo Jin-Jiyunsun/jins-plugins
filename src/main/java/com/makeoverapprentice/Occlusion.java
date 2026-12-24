@@ -1,4 +1,4 @@
-package com.barbershop;
+package com.makeoverapprentice;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;

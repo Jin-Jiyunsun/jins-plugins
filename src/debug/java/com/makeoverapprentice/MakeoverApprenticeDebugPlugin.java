@@ -1,4 +1,4 @@
-package com.barbershop;
+package com.makeoverapprentice;
 
 import com.google.inject.Provides;
 import java.util.Arrays;
@@ -17,11 +17,11 @@ import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 
 @PluginDescriptor(
-	name = "Barber Shop Debug",
-	description = "Developer checks for Barber Shop",
+	name = "Makeover Apprentice Debug",
+	description = "Developer checks for Makeover Apprentice",
 	developerPlugin = true
 )
-public class BarberShopDebugPlugin extends Plugin
+public class MakeoverApprenticeDebugPlugin extends Plugin
 {
 	private static final int MAGENTA = JagexColor.rgbToHSL(0xFF00FF, 1.0);
 
@@ -32,7 +32,7 @@ public class BarberShopDebugPlugin extends Plugin
 	private ClientThread clientThread;
 
 	@Inject
-	private BarberShopDebugConfig config;
+	private MakeoverApprenticeDebugConfig config;
 
 	// What the player looked like when last painted, to repaint after any change.
 	private int appearance;
@@ -75,7 +75,7 @@ public class BarberShopDebugPlugin extends Plugin
 		model = player.getModel();
 		if (ranges == null || model == null || model.getFaceCount() != ranges.getFaceCount())
 		{
-			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", "Barber Shop debug: head not found ("
+			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", "Makeover Apprentice debug: head not found ("
 				+ (model == null ? "no model" : model.getFaceCount() + " faces") + ")", null);
 			ranges = null;
 			return;
@@ -96,7 +96,7 @@ public class BarberShopDebugPlugin extends Plugin
 			}
 		}
 		client.addChatMessage(ChatMessageType.GAMEMESSAGE, "",
-			"Barber Shop debug: painted " + ranges + ", priorities " + priorities(model, ranges), null);
+			"Makeover Apprentice debug: painted " + ranges + ", priorities " + priorities(model, ranges), null);
 	}
 
 	/** How many found faces sit at each render priority; a clean find is almost all 6. */
@@ -150,15 +150,15 @@ public class BarberShopDebugPlugin extends Plugin
 			return;
 		}
 		PlayerComposition composition = player.getPlayerComposition();
-		int skin = BarberShopPlugin.playerSkin(composition);
+		int skin = MakeoverApprenticePlugin.playerSkin(composition);
 		String now = "body " + composition.getGender() + ", colours " + Arrays.toString(composition.getColors())
-			+ ", skin picked " + skin + ", own head skin " + skinLightness(player.getModel(), BarberShopPlugin.debugRanges, skin, true)
-			+ ", own body skin " + skinLightness(player.getModel(), BarberShopPlugin.debugRanges, skin, false)
-			+ ", NPC head skin " + skinLightness(BarberShopPlugin.debugHeadModel, null, skin, true);
+			+ ", skin picked " + skin + ", own head skin " + skinLightness(player.getModel(), MakeoverApprenticePlugin.debugRanges, skin, true)
+			+ ", own body skin " + skinLightness(player.getModel(), MakeoverApprenticePlugin.debugRanges, skin, false)
+			+ ", NPC head skin " + skinLightness(MakeoverApprenticePlugin.debugHeadModel, null, skin, true);
 		if (!now.equals(lastColours))
 		{
 			lastColours = now;
-			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", "Barber Shop debug: " + now, null);
+			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", "Makeover Apprentice debug: " + now, null);
 		}
 	}
 
@@ -197,8 +197,8 @@ public class BarberShopDebugPlugin extends Plugin
 	}
 
 	@Provides
-	BarberShopDebugConfig provideConfig(ConfigManager configManager)
+	MakeoverApprenticeDebugConfig provideConfig(ConfigManager configManager)
 	{
-		return configManager.getConfig(BarberShopDebugConfig.class);
+		return configManager.getConfig(MakeoverApprenticeDebugConfig.class);
 	}
 }

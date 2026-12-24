@@ -1,4 +1,4 @@
-package com.barbershop;
+package com.makeoverapprentice;
 
 import java.awt.Dimension;
 import java.awt.Graphics2D;

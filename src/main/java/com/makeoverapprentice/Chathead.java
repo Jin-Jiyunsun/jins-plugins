@@ -1,4 +1,4 @@
-package com.barbershop;
+package com.makeoverapprentice;
 
 import javax.annotation.Nullable;
 import lombok.Value;

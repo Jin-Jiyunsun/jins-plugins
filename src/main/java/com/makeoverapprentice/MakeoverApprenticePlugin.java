@@ -1,4 +1,4 @@
-package com.barbershop;
+package com.makeoverapprentice;
 
 import com.google.inject.Provides;
 import java.awt.Color;
@@ -52,7 +52,7 @@ import net.runelite.client.ui.overlay.OverlayManager;
 	description = "Wear the head and hair of a non-player character",
 	tags = {"hair", "hairstyle", "head", "cosmetic", "transmog", "npc", "fashion"}
 )
-public class BarberShopPlugin extends Plugin
+public class MakeoverApprenticePlugin extends Plugin
 {
 	// The standing pose puts the player's head this far below where it's modelled, so NPC heads go down too.
 	private static final int HEAD_DROP = 2;
@@ -101,7 +101,7 @@ public class BarberShopPlugin extends Plugin
 	private ClientThread clientThread;
 
 	@Inject
-	private BarberShopConfig config;
+	private MakeoverApprenticeConfig config;
 
 	@Inject
 	private RenderCallbackManager renderCallbackManager;
@@ -217,7 +217,7 @@ public class BarberShopPlugin extends Plugin
 	@Subscribe
 	public void onConfigChanged(ConfigChanged event)
 	{
-		if (BarberShopConfig.GROUP.equals(event.getGroup()))
+		if (MakeoverApprenticeConfig.GROUP.equals(event.getGroup()))
 		{
 			clientThread.invoke(this::clear);
 		}
@@ -1083,8 +1083,8 @@ public class BarberShopPlugin extends Plugin
 	}
 
 	@Provides
-	BarberShopConfig provideConfig(ConfigManager configManager)
+	MakeoverApprenticeConfig provideConfig(ConfigManager configManager)
 	{
-		return configManager.getConfig(BarberShopConfig.class);
+		return configManager.getConfig(MakeoverApprenticeConfig.class);
 	}
 }

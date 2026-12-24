@@ -1299,18 +1299,18 @@ class HeadBuilder
 		return Math.sqrt(x * x + y * y + z * z);
 	}
 
-	private static int[][] corners(Model model)
+	static int[][] corners(Model model)
 	{
 		return new int[][]{model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()};
 	}
 
-	private static int[][] colours(Model model)
+	static int[][] colours(Model model)
 	{
 		return new int[][]{model.getFaceColors1(), model.getFaceColors2(), model.getFaceColors3()};
 	}
 
 	/** Which way each point faces, by axis. */
-	private static int[][] facing(Model model)
+	static int[][] facing(Model model)
 	{
 		return new int[][]{model.getVertexNormalsX(), model.getVertexNormalsY(), model.getVertexNormalsZ()};
 	}

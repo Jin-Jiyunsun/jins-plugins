@@ -43,8 +43,10 @@ final class PlayerBody
 	{
 		private final HeadFaces.Ranges ranges;
 		private final HeadFit fit;
-		/** How high the points of their own head are while standing, by point of the model. */
+		/** Where the points of their own head are while standing, by point of the model. */
+		private final float[] restX;
 		private final float[] restY;
+		private final float[] restZ;
 		// The colours its faces are drawn in, which all copies of the model share.
 		private final int[] colours;
 		// What those were before some were hidden, or null if none are.
@@ -291,7 +293,7 @@ final class PlayerBody
 			showHead();
 			known.clear();
 		}
-		Found found = new Found(ranges, fit, restY, model.getFaceColors3());
+		Found found = new Found(ranges, fit, restX, restY, restZ, model.getFaceColors3());
 		known.put(found.colours, found);
 		return found;
 	}

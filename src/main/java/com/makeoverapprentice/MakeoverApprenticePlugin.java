@@ -3,8 +3,10 @@ package com.makeoverapprentice;
 import com.google.inject.Provides;
 import java.awt.Color;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.IntPredicate;
 import javax.annotation.Nullable;
@@ -92,6 +94,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	private static final float NECK_END = 4.5f;
 	// How large the underside of a head's chin is at least. Some beards have hardly any, and the player's own stays there.
 	private static final int CHIN_SIZE = 20;
+	// How far apart points of the head and the player's neck can be and still be where the two meet.
+	private static final float NECK_JOIN = 2;
 	// Heads whose own neck looks right, so they keep it and the player's stays hidden: by NPC id.
 	private static final Set<Integer> NO_NECK_CUT = new HashSet<>(Arrays.asList(
 		NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP
@@ -486,6 +490,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 		matchSkinBrightness(model);
 		hideNeckStub();
+		blendNeck(model);
 		skinMatched = true;
 	}
 
@@ -554,6 +559,61 @@ public class MakeoverApprenticePlugin extends Plugin
 				&& isNeck(headRestY[a[face]], headRestY[b[face]], headRestY[c[face]], line, end))
 			{
 				c3[face] = -2;
+			}
+		}
+	}
+
+	/**
+	 * Has the light run through from the head to the player's neck, as in the game, where they're one: where the two meet,
+	 * the head gets the neck's shades and faces the way it does, which 117 HD goes by.
+	 */
+	private void blendNeck(Model player)
+	{
+		int[][] corners = HeadBuilder.corners(player);
+		int[][] colours = HeadBuilder.colours(player);
+		int[][] facing = HeadBuilder.facing(player);
+		HeadFaces.Ranges ranges = followed.getRanges();
+		// The points of what shows of it, and their shades.
+		Map<Integer, Integer> neck = new HashMap<>();
+		for (int face = 0; face < ranges.getFaceCount(); face++)
+		{
+			for (int i = 0; i < corners.length && ranges.contains(face) && colours[2][face] >= 0; i++)
+			{
+				neck.put(corners[i][face], colours[i][face]);
+			}
+		}
+		int[][] headCorners = HeadBuilder.corners(headModel);
+		int[][] headColours = HeadBuilder.colours(headModel);
+		int[][] headFacing = HeadBuilder.facing(headModel);
+		boolean known = facing[0] != null && headFacing[0] != null;
+		for (int face = 0; face < headExtras; face++)
+		{
+			for (int i = 0; i < headCorners.length && headSkin[face] && headColours[2][face] >= 0; i++)
+			{
+				int point = headCorners[i][face];
+				int meets = -1;
+				double least = NECK_JOIN * NECK_JOIN;
+				for (int other : neck.keySet())
+				{
+					double x = headRestX[point] - followed.getRestX()[other];
+					double y = headRestY[point] - followed.getRestY()[other];
+					double z = headRestZ[point] - followed.getRestZ()[other];
+					double away = x * x + y * y + z * z;
+					if (away <= least)
+					{
+						least = away;
+						meets = other;
+					}
+				}
+				if (meets == -1)
+				{
+					continue;
+				}
+				headColours[i][face] = neck.get(meets);
+				for (int axis = 0; axis < facing.length && known; axis++)
+				{
+					headFacing[axis][point] = facing[axis][meets];
+				}
 			}
 		}
 	}

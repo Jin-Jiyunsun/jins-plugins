@@ -131,6 +131,12 @@ class HeadBuilder
 	private static final int PLAIN_JAW_B = 437;
 	private static final int[] PLAYER_FACE = {403, PLAIN_JAW_B};
 	private static final int[] PLAYER_FACE_A = {230, PLAIN_JAW_A};
+	// The underside of the nose is missing from all of the heads. How far out, down and back its back corners are for
+	// each body type; the tip is one higher and further forward.
+	private static final int[] NOSE_A = {2, -177, -17};
+	private static final int[] NOSE_B = {1, -174, -13};
+	// How light it is compared to the rest of the skin, as it's in the shade.
+	private static final float NOSE_SHADE = 0.85f;
 	// All models of the jaws and beards players of each body type can have in the world.
 	private static final int[] PLAYER_BEARDS_A = {
 		246, 247, 248, 249, 250, 251, 252, 253, 28327, 28328, 28329, 28330, 28331, 28332, 28333
@@ -311,6 +317,14 @@ class HeadBuilder
 				hidden[face] |= ownJaw[face];
 			}
 		}
+		ModelData nose = head.isNone() ? null
+			: noseBottom(parts[0], Arrays.copyOfRange(parts, beardAt, parts.length), plainJaw[0], bodyB ? NOSE_B : NOSE_A);
+		int noseAt = hidden.length;
+		if (nose != null)
+		{
+			parts = Stream.concat(Arrays.stream(parts), Stream.of(nose)).toArray(ModelData[]::new);
+			hidden = join(hidden, firstTwo(nose));
+		}
 		ModelData joined = parts.length == 0 ? null : client.mergeModels(parts);
 		if (worn[2] != null)
 		{
@@ -342,12 +356,21 @@ class HeadBuilder
 		}
 		Unlit unlit = join(look, joined, hidden, hat.length == 0 ? null : hat(look, hat, hatModels.getWorldDown()),
 			fittedPipe, fitted, bodyB || worn[1] == null ? worn[1] : toEarsA(worn[1]));
+		if (nose != null)
+		{
+			shadeNose(unlit.data, noseAt);
+		}
 		Model model = lit(unlit);
 		hang(model, unlit.earringStart, look, !bodyB, false);
 		if (before != null)
 		{
 			Unlit baldHead = join(look, client.mergeModels(bald), new boolean[bald[0].getFaceCount() + bald[1].getFaceCount()], null, null, null, null);
-			followSkin(model, lit(join(look, before, hiddenBefore, null, null, null, null)), unlit.skin, before.getFaceCount(),
+			Unlit earless = join(look, before, hiddenBefore, null, null, null, null);
+			if (nose != null)
+			{
+				shadeNose(earless.data, noseAt);
+			}
+			followSkin(model, lit(earless), unlit.skin, before.getFaceCount(),
 				joined.getFaceCount(), bodyB ? ELF_EAR_REACH : ELF_EAR_REACH + EARS_OUT_A, lit(baldHead), baldHead.skin);
 		}
 		for (int face = 0; replaced != null && face < replaced.length; face++)
@@ -1724,6 +1747,84 @@ class HeadBuilder
 				place[point] = middle;
 			}
 		}
+	}
+
+	/** Only a piece's first two faces. */
+	private static boolean[] firstTwo(ModelData piece)
+	{
+		boolean[] faces = new boolean[piece.getFaceCount()];
+		Arrays.fill(faces, 0, 2, true);
+		return faces;
+	}
+
+	/**
+	 * The underside of a head's nose, as the first two faces of a copy of a plain jaw whose others are to be hidden.
+	 * They meet in the middle of a moustache's top edge; without one the second has no size. Null if the nose isn't
+	 * where it is on all heads.
+	 *
+	 * @param beard the jaw or beard that's on the head
+	 * @param corner where one of the nose's back corners is on most heads
+	 */
+	@Nullable
+	private static ModelData noseBottom(ModelData head, ModelData[] beard, ModelData jaw, int[] corner)
+	{
+		int out = corner[0];
+		int back = corner[2];
+		// On one head it's all one lower, but for the corners once a beard is on.
+		int down = front(head, out, corner[1]) == back ? corner[1] : corner[1] + 1;
+		int tipDown = front(head, 0, corner[1] - 1) < back ? corner[1] - 1 : corner[1];
+		float tip = front(head, 0, tipDown);
+		if (tip >= back || front(head, out, down) != back || front(head, -out, down) != back)
+		{
+			return null;
+		}
+		float moustache = 0;
+		for (ModelData part : beard)
+		{
+			moustache = Math.min(moustache, front(part, 0, down));
+		}
+		ModelData bottom = jaw.shallowCopy().cloneVertices();
+		gatherOthers(bottom, firstTwo(bottom));
+		// The two faces have the second and third of these points in common.
+		place(bottom, bottom.getFaceIndices1()[0], out, down, back);
+		place(bottom, bottom.getFaceIndices2()[0], 0, tipDown, tip);
+		place(bottom, bottom.getFaceIndices3()[0], moustache == 0 ? -out : 0, down, moustache == 0 ? back : moustache);
+		place(bottom, bottom.getFaceIndices3()[1], -out, down, back);
+		return bottom;
+	}
+
+	/** Makes the underside of the nose darker, which is the two faces from this one on. */
+	private static void shadeNose(ModelData data, int start)
+	{
+		short[] colours = data.getFaceColors();
+		for (int face = start; face < start + 2; face++)
+		{
+			short skin = colours[face];
+			colours[face] = JagexColor.packHSL(JagexColor.unpackHue(skin), JagexColor.unpackSaturation(skin),
+				Math.round(JagexColor.unpackLuminance(skin) * NOSE_SHADE));
+		}
+	}
+
+	/** How far back the front one of a piece's points at this place is, or 0 if there's none. */
+	private static float front(ModelData piece, int x, int y)
+	{
+		float front = 0;
+		for (int point = 0; point < piece.getVerticesCount(); point++)
+		{
+			if (piece.getVerticesX()[point] == x && piece.getVerticesY()[point] == y)
+			{
+				front = Math.min(front, piece.getVerticesZ()[point]);
+			}
+		}
+		return front;
+	}
+
+	/** Moves a point of a piece with its own copy of the points. */
+	private static void place(ModelData piece, int point, float x, float y, float z)
+	{
+		piece.getVerticesX()[point] = x;
+		piece.getVerticesY()[point] = y;
+		piece.getVerticesZ()[point] = z;
 	}
 
 	/** Which faces, across all of a head's pieces, are earrings built into them: by model id, their colours. */

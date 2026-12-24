@@ -97,11 +97,11 @@ final class BuiltInJaw
 		float[] toX = plain.getVerticesX();
 		float[] toY = plain.getVerticesY();
 		float[] toZ = plain.getVerticesZ();
-		// All of the plain jaw's points are on its edge but the tip of the chin.
+		// All of the plain jaw's points are on its edge but the tip of the chin, the only one in the middle.
 		int tip = 0;
 		for (int point = 0; point < plain.getVerticesCount(); point++)
 		{
-			tip = toZ[point] < toZ[tip] ? point : tip;
+			tip = toX[point] == 0 ? point : tip;
 		}
 		for (int point = 0; point < copy.getVerticesCount(); point++)
 		{

@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -42,6 +43,18 @@ class HeadBuilder
 	// The two colours hair (and beards) are modelled in.
 	static final short BASE_HAIR = 6798;
 	static final short BASE_HAIR_SHADE = -10304;
+	// The colour of all players' eyes, in dialogue.
+	static final short BASE_EYES = -22233;
+	// The colours eyes are modelled in there: also some of the heads on offer, and the faces in the Trailblazer hoods
+	// and the Witch hat.
+	private static final short[] IRISES = {BASE_EYES, 3470, 3604, 4506, -25146, 11160, 28077};
+	// Where the eyes are on chatheads: how far out to either side, how high (y points down) and how deep.
+	private static final int EYE_IN = 6;
+	private static final int EYE_OUT = 22;
+	private static final int EYE_TOP = -36;
+	private static final int EYE_BOTTOM = -7;
+	private static final int EYE_FRONT = -56;
+	private static final int EYE_BACK = -36;
 
 	// Other colours that some of the NPCs' beards are modelled in.
 	private static final short[] BEARD_HAIR = {6674, 5662};
@@ -618,7 +631,10 @@ class HeadBuilder
 		return new ChatheadParts(models, parts, beardAt, worn, hats, hat);
 	}
 
-	/** The head as shown in dialogue, or null if one of its models isn't available (yet). */
+	/**
+	 * The head as shown in dialogue, or null if one of its models isn't available (yet). It has no model if it would
+	 * look like the game's: the player's own with nothing on, in headgear that hides the eyes.
+	 */
 	@Nullable
 	Chathead buildChathead(Look look)
 	{
@@ -668,8 +684,14 @@ class HeadBuilder
 			models = IntStream.concat(Arrays.stream(models), IntStream.of(chatheadModel(ELF_CHATHEAD, 0))).toArray();
 			parts = Stream.concat(Arrays.stream(parts), Stream.of(worn[2])).toArray(ModelData[]::new);
 		}
+		boolean[] irises = irises(joined);
+		if (own && Arrays.stream(worn).allMatch(Objects::isNull) && corners(joined, irises).length == 0)
+		{
+			return new Chathead(null, null);
+		}
 		Unlit unlit = join(look, joined, hidden, hat.length == 0 ? null : hat(look, hat, 0),
 			worn[3], worn[0], fromWorld ? enlarged(worn[1]) : worn[1]);
+		paint(unlit.data, irises, look.getEyeColour());
 		if (hat.length > 0)
 		{
 			hideHeads(unlit, hat);
@@ -1569,6 +1591,31 @@ class HeadBuilder
 			}
 		}
 		return faces;
+	}
+
+	/** Which faces of a chathead are the coloured part of its eyes, before its colours are changed. */
+	private static boolean[] irises(ModelData head)
+	{
+		float[] x = head.getVerticesX();
+		float[] y = head.getVerticesY();
+		float[] z = head.getVerticesZ();
+		int[] a = head.getFaceIndices1();
+		int[] b = head.getFaceIndices2();
+		int[] c = head.getFaceIndices3();
+		boolean[] faces = facesIn(head, IRISES);
+		for (int face = 0; face < faces.length; face++)
+		{
+			// Some hats have the same colour elsewhere.
+			faces[face] &= inEye(x[a[face]], y[a[face]], z[a[face]]) && inEye(x[b[face]], y[b[face]], z[b[face]])
+				&& inEye(x[c[face]], y[c[face]], z[c[face]]);
+		}
+		return faces;
+	}
+
+	/** Whether a point of a chathead is where one of the eyes is. */
+	private static boolean inEye(float x, float y, float z)
+	{
+		return Math.abs(x) > EYE_IN && Math.abs(x) < EYE_OUT && y > EYE_TOP && y < EYE_BOTTOM && z > EYE_FRONT && z < EYE_BACK;
 	}
 
 	/** Of the given faces, only those on the right (positive x) or left side of the face. */

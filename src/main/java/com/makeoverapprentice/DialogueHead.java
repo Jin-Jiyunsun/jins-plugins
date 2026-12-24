@@ -24,8 +24,8 @@ import net.runelite.client.ui.overlay.OverlayPosition;
  */
 class DialogueHead extends Overlay
 {
-	// How far to either side of its middle a head can reach, in pixels; the widest hats come to about 90.
-	private static final int REACH = 128;
+	// How far to either side of its middle a head can reach, in pixels; the widest mask comes to about 150.
+	private static final int REACH = 176;
 	// The dialogue's words, which the game draws after the head.
 	private static final int[] WORDS = {InterfaceID.ChatRight.NAME, InterfaceID.ChatRight.TEXT, InterfaceID.ChatRight.CONTINUE};
 
@@ -36,7 +36,7 @@ class DialogueHead extends Overlay
 	private final Client client;
 	private final HeadBuilder headBuilder;
 
-	// The look shown and its head, or null to leave the player's own.
+	// The look shown and its head, which is null to leave the player's own.
 	private Look look;
 	private Chathead head;
 	// The last look a head was wanted for, and since when.
@@ -77,7 +77,7 @@ class DialogueHead extends Overlay
 			head = null;
 			next = null;
 		}
-		else if (!wanted.equals(look) || restart && head.getMouth() == null)
+		else if (!wanted.equals(look) || restart && head != null && head.getMouth() == null)
 		{
 			// Tried again while it's loading, and for each dialogue if it came without a mouth.
 			make(wanted, widget != null);
@@ -113,8 +113,9 @@ class DialogueHead extends Overlay
 		}
 		if (open || client.getGameCycle() - since >= SETTLED)
 		{
-			head = headBuilder.buildChathead(wanted);
-			look = head == null ? null : wanted;
+			Chathead made = headBuilder.buildChathead(wanted);
+			look = made == null ? null : wanted;
+			head = made == null || made.getModel() == null ? null : made;
 		}
 	}
 

@@ -25,6 +25,8 @@ class Look
 	Pipe pipe;
 	/** The pipe's colour. */
 	int pipeColour;
+	/** The colour of the eyes, which only shows in dialogue. */
+	int eyeColour;
 	boolean elfEars;
 	/** The player's own hat on a chosen head, or null. */
 	@Nullable

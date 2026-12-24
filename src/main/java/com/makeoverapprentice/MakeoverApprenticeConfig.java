@@ -13,7 +13,7 @@ public interface MakeoverApprenticeConfig extends Config
 
 	@ConfigSection(
 		name = "Hair and beard",
-		description = "Your hairstyle and beard, their colour and your ears.",
+		description = "Your hairstyle, beard, eyes and ears.",
 		position = 0
 	)
 	String headSection = "headSection";
@@ -100,10 +100,22 @@ public interface MakeoverApprenticeConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "eyeColour",
+		name = "Eye colour",
+		description = "The colour of your eyes in dialogue, with a chosen<br>hairstyle or your own. It doesn't show anywhere else,<br>as eyes are only black shapes there.",
+		position = 5,
+		section = headSection
+	)
+	default Color eyeColour()
+	{
+		return new Color(53, 54, 102);
+	}
+
+	@ConfigItem(
 		keyName = "ears",
 		name = "Ears",
 		description = "Round ears or an elf's pointed ones, with any hairstyle.<br>Headgear that hides your hair covers them.",
-		position = 5,
+		position = 6,
 		section = headSection
 	)
 	default Ears ears()

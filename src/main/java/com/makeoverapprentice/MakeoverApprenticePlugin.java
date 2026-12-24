@@ -250,7 +250,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	public void onBeforeRender(BeforeRender event)
 	{
 		wearHead();
-		dialogueHead.show(transformed() ? null : built);
+		dialogueHead.show(transformed() ? null : built == null ? ownEyes() : built);
 	}
 
 	/** Whether the player has been turned into something else, such as a monkey, whose head dialogue shows then. */
@@ -339,8 +339,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	@Nullable
 	private Look wantedLook(PlayerComposition composition)
 	{
-		// Each body type has its own list, as heads made for the other one don't fit.
-		Head head = composition.getGender() == 0 ? config.headBodyTypeA() : config.headBodyTypeB();
+		Head head = chosenHead(composition);
 		Glasses glasses = config.glasses();
 		Earring earring = config.earring();
 		Pipe pipe = config.pipe();
@@ -372,7 +371,32 @@ public class MakeoverApprenticePlugin extends Plugin
 			glasses, gameColour(config.glassesColour()) & 0xFFFF,
 			earring, config.earringSide(), gameColour(config.earringColour()) & 0xFFFF,
 			pipe, gameColour(config.pipeColour()) & 0xFFFF,
-			elfEars, hat);
+			gameColour(config.eyeColour()) & 0xFFFF, elfEars, hat);
+	}
+
+	/**
+	 * The player's own head with only its eyes in another colour, for dialogue while nothing is worn. Headgear that
+	 * hides the hair can still show the eyes. Null if there's nothing to change.
+	 */
+	@Nullable
+	private Look ownEyes()
+	{
+		Player player = client.getLocalPlayer();
+		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
+		short colour = gameColour(config.eyeColour());
+		if (composition == null || colour == HeadBuilder.BASE_EYES
+			|| !chosenHead(composition).isNone() && !PlayerBody.hidesHair(composition))
+		{
+			return null;
+		}
+		return new Look(ownHead(composition), playerSkin(composition), hairColours(composition, HairColour.OWN),
+			Beard.NONE, 0, Glasses.NONE, 0, Earring.NONE, EarringSide.BOTH, 0, Pipe.NONE, 0, colour & 0xFFFF, false, null);
+	}
+
+	/** The head chosen for the player's body type. Each has its own list, as heads made for the other one don't fit. */
+	private Head chosenHead(PlayerComposition composition)
+	{
+		return composition.getGender() == 0 ? config.headBodyTypeA() : config.headBodyTypeB();
 	}
 
 	/**

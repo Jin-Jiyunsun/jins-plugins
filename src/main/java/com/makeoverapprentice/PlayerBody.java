@@ -307,8 +307,7 @@ final class PlayerBody
 			// That had the game drop it.
 			model = player.getModel();
 		}
-		return ranges == null || ranges.getHairEnd() == ranges.getHairStart()
-			|| model == null || model.getFaceCount() != ranges.getFaceCount() ? null : ranges;
+		return ranges == null || model == null || model.getFaceCount() != ranges.getFaceCount() ? null : ranges;
 	}
 
 	/**
@@ -438,9 +437,11 @@ final class PlayerBody
 		key.add(composition.getGender());
 		for (KitType slot : KitType.values())
 		{
-			boolean none = slot == KitType.HEAD;
-			key.add(none ? 0 : composition.getEquipmentIds()[slot.getIndex()]);
-			key.add(none ? 0 : hash(composition.getColorTextureOverride(slot)));
+			if (slot != KitType.HEAD)
+			{
+				key.add(composition.getEquipmentIds()[slot.getIndex()]);
+				key.add(hash(composition.getColorTextureOverride(slot)));
+			}
 		}
 		return key;
 	}

@@ -7,7 +7,7 @@ public class MakeoverApprenticePluginTest
 {
 	public static void main(String[] args) throws Exception
 	{
-		ExternalPluginManager.loadBuiltin(MakeoverApprenticePlugin.class, MakeoverApprenticeDebugPlugin.class);
+		ExternalPluginManager.loadBuiltin(MakeoverApprenticePlugin.class);
 		RuneLite.main(args);
 	}
 }

@@ -28,6 +28,7 @@ import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.NpcID;
+import net.runelite.api.hooks.DrawCallbacks;
 import net.runelite.api.kit.KitType;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.callback.RenderCallback;
@@ -139,7 +140,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	};
 
-	// What the head was last built to look like, or null if nothing is worn.
+	// What the head was last built to look like, or null if the game's own shows.
 	private Look built;
 	// The neck cut for that head, or 0 if it keeps its own neck.
 	private int cutAt;
@@ -158,14 +159,11 @@ public class MakeoverApprenticePlugin extends Plugin
 	private int[] hatPoints = new int[0];
 	// Or its layers if it's on their own hair.
 	private HatLayers hatLayers;
-	// The NPC head, or what the player's own wears: a still copy moved every frame, its unmoved positions kept apart.
+	// The worn head: a still copy moved every frame, its unmoved positions kept apart.
 	private RuneLiteObject headObject;
 	// The world it was put in: the main one, or a boat's own.
 	private WorldView headView;
 	private Model headModel;
-	// For the debug plugin: the NPC head as last built, and the player's own head faces.
-	static Model debugHeadModel;
-	static HeadFaces.Ranges debugRanges;
 	private float[] headRestX;
 	private float[] headRestY;
 	private float[] headRestZ;
@@ -173,13 +171,10 @@ public class MakeoverApprenticePlugin extends Plugin
 	private byte[] headAlpha;
 	private int headFade;
 
-	// Made once it's needed.
-	private Viewpoint viewpoint;
-
 	// Which of the game's models of the player it follows.
 	private PlayerBody.Found followed;
-	// Whether a graphics plugin drew the last frame.
-	private boolean gpu;
+	// The graphics plugin that drew the last frame, or null.
+	private DrawCallbacks renderer;
 	// The choices for which everything has been loaded ahead of time, see preload.
 	private List<Object> preloaded;
 
@@ -276,13 +271,14 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 		rememberColours(composition);
 		Look look = wantedLook(composition);
-		if (look == null || gpu != client.isGpu()
+		if (look == null || renderer != client.getDrawCallbacks()
 			|| built != null && built.getHead().isBodyTypeB() != look.getHead().isBodyTypeB())
 		{
-			// Between the two body types it starts over.
+			// Between the two body types it starts over, and for another graphics plugin, as 117 HD lights models by what
+			// the game only keeps of those made while it's on.
 			clear();
 		}
-		gpu = client.isGpu();
+		renderer = client.getDrawCallbacks();
 		// The last one stays on while another is still loading.
 		if (look == null || !look.equals(built) && !build(look) && built == null)
 		{
@@ -300,7 +296,6 @@ public class MakeoverApprenticePlugin extends Plugin
 		if (found != followed)
 		{
 			followed = found;
-			debugRanges = found.getRanges();
 			hideOwnHead(model);
 			skinMatched = false;
 		}
@@ -467,25 +462,19 @@ public class MakeoverApprenticePlugin extends Plugin
 		place(player);
 		if ((hatPoints.length > 0 || hatLayers != null) && client.isGpu())
 		{
-			viewpoint().look(player.getWorldView(), headObject);
+			double[] camera = Viewpoint.camera(client, player.getWorldView(), headObject);
 			if (hatLayers != null)
 			{
-				hatLayers.place(headModel, viewpoint.getCamera());
+				hatLayers.place(headModel, camera);
 			}
 			else
 			{
-				viewpoint.bringForward(headModel, hatPoints);
+				Viewpoint.bringForward(headModel, hatPoints, camera);
 			}
 		}
 		// A measured model keeps its bounds until it's moved this way, so they'd stay as on the first frame.
 		headModel.translate(0, 0, 0);
 		headModel.calculateBoundsCylinder();
-	}
-
-	private Viewpoint viewpoint()
-	{
-		viewpoint = viewpoint == null ? new Viewpoint(client) : viewpoint;
-		return viewpoint;
 	}
 
 	/** Makes the worn head and the player's own neck pass for one. */
@@ -606,11 +595,6 @@ public class MakeoverApprenticePlugin extends Plugin
 	 */
 	private void copyFade(Model player)
 	{
-		byte[] target = headModel.getFaceTransparencies();
-		if (headAlpha == null || target == null)
-		{
-			return;
-		}
 		int fade = 0;
 		byte[] playerAlpha = player.getFaceTransparencies();
 		if (playerAlpha != null)
@@ -633,7 +617,8 @@ public class MakeoverApprenticePlugin extends Plugin
 			return;
 		}
 		headFade = fade;
-		for (int face = 0; face < target.length && face < headAlpha.length; face++)
+		byte[] target = headModel.getFaceTransparencies();
+		for (int face = 0; face < target.length; face++)
 		{
 			// 255 is fully see-through; stack the fade on the face's own see-through value.
 			int own = headAlpha[face] & 0xFF;
@@ -734,7 +719,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/** The player's skin colour, or -1 for one outside the game's skin tone list. */
-	static int playerSkin(PlayerComposition composition)
+	private static int playerSkin(PlayerComposition composition)
 	{
 		int[] colours = composition.getColors();
 		int tone = colours == null || colours.length <= SKIN_SLOT ? -1 : colours[SKIN_SLOT];
@@ -764,11 +749,9 @@ public class MakeoverApprenticePlugin extends Plugin
 			headRestY[i] += HEAD_DROP;
 		}
 		headRestZ = Arrays.copyOf(model.getVerticesZ(), count);
-		byte[] alpha = model.getFaceTransparencies();
-		headAlpha = alpha == null ? null : alpha.clone();
+		headAlpha = model.getFaceTransparencies().clone();
 		headFade = 0;
 		headModel = model;
-		debugHeadModel = model;
 		headBase1 = model.getFaceColors1().clone();
 		headBase2 = model.getFaceColors2().clone();
 		headBase3 = model.getFaceColors3().clone();
@@ -952,9 +935,6 @@ public class MakeoverApprenticePlugin extends Plugin
 		tracking = false;
 		headObject = null;
 		headModel = null;
-		debugHeadModel = null;
-		debugRanges = null;
-		viewpoint = null;
 		built = null;
 		followed = null;
 	}

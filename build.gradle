@@ -29,14 +29,6 @@ dependencies {
 
 group = 'com.makeoverapprentice'
 
-sourceSets {
-	test {
-		java {
-			srcDir 'src/debug/java'
-		}
-	}
-}
-
 tasks.withType(JavaCompile).configureEach {
 	options.encoding = 'UTF-8'
 	options.release.set(11)

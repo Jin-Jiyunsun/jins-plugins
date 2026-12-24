@@ -21,7 +21,7 @@ final class HeadFaces
 {
 	private static final KitType[] LAST_SLOTS = {KitType.HAIR, KitType.HANDS, KitType.BOOTS, KitType.JAW};
 
-	/** Face ranges [start, end) of the hair and the jaw in the player's model. */
+	/** Face ranges [start, end) of the hair and the jaw in the player's model, which ends with the jaw. */
 	@Value
 	static class Ranges
 	{
@@ -29,11 +29,10 @@ final class HeadFaces
 		int hairStart;
 		int hairEnd;
 		int jawStart;
-		int jawEnd;
 
 		boolean contains(int face)
 		{
-			return face >= hairStart && face < hairEnd || face >= jawStart && face < jawEnd;
+			return face >= hairStart && face < hairEnd || face >= jawStart;
 		}
 
 		/** The vertices at these faces' corners, three per face, in the model's order. */
@@ -42,7 +41,7 @@ final class HeadFaces
 			int[] a = model.getFaceIndices1();
 			int[] b = model.getFaceIndices2();
 			int[] c = model.getFaceIndices3();
-			int[] corners = new int[3 * (hairEnd - hairStart + jawEnd - jawStart)];
+			int[] corners = new int[3 * (hairEnd - hairStart + faceCount - jawStart)];
 			int next = 0;
 			for (int face = 0; face < faceCount; face++)
 			{
@@ -59,7 +58,7 @@ final class HeadFaces
 		/** The colours of these faces, whatever their shades, out of those of all. */
 		private int[] colours(int[] lit)
 		{
-			int[] colours = new int[hairEnd - hairStart + jawEnd - jawStart];
+			int[] colours = new int[hairEnd - hairStart + faceCount - jawStart];
 			int next = 0;
 			for (int face = 0; face < faceCount; face++)
 			{
@@ -95,9 +94,9 @@ final class HeadFaces
 		{
 			return null;
 		}
-		int hairEnd = count - sizes.jaw - sizes.between;
-		Ranges ranges = new Ranges(count, hairEnd - sizes.hair, hairEnd,
-			sizes.jaw == 0 ? 0 : count - sizes.jaw, sizes.jaw == 0 ? 0 : count);
+		int jawStart = count - sizes.jaw;
+		int hairEnd = jawStart - sizes.between;
+		Ranges ranges = new Ranges(count, hairEnd - sizes.hair, hairEnd, jawStart);
 		return Arrays.equals(sizes.colours, ranges.colours(model.getFaceColors1())) ? ranges : null;
 	}
 
@@ -109,37 +108,30 @@ final class HeadFaces
 	Ranges search(Player player, PlayerComposition composition)
 	{
 		int[] ids = composition.getEquipmentIds();
-		int hairSlot = KitType.HAIR.getIndex();
-		int jawSlot = KitType.JAW.getIndex();
-		if (ids[hairSlot] == 0 && ids[jawSlot] == 0)
-		{
-			return null;
-		}
-
 		Model model = player.getModel();
 		int[] with = faceKeys(model);
 		int[] lit = model == null ? null : model.getFaceColors1();
-		int[] noHair = withSlotEmptied(player, composition, ids, hairSlot);
-		int[] noJaw = withSlotEmptied(player, composition, ids, jawSlot);
+		int[] noHair = withSlotEmptied(player, composition, ids, KitType.HAIR.getIndex());
+		int[] noJaw = withSlotEmptied(player, composition, ids, KitType.JAW.getIndex());
 		if (with == null || noHair == null || noJaw == null)
 		{
 			return null;
 		}
 
-		int hairLength = with.length - noHair.length;
-		int jawLength = with.length - noJaw.length;
-		if (hairLength <= 0 && jawLength <= 0)
+		int hair = with.length - noHair.length;
+		int jaw = with.length - noJaw.length;
+		if (hair <= 0 || jaw < 0)
 		{
 			return null;
 		}
-		int hairStart = hairLength > 0 ? bestBlock(with, noHair) : 0;
-		int jawStart = jawLength > 0 ? with.length - jawLength : 0;
-		int hairEnd = hairStart + Math.max(hairLength, 0);
-		Ranges ranges = new Ranges(with.length, hairStart, hairEnd, jawStart, jawStart + Math.max(jawLength, 0));
-		if (hairLength > 0 && jawLength >= 0 && hairEnd <= with.length - jawLength)
+		int hairStart = bestBlock(with, noHair);
+		int between = noJaw.length - hairStart - hair;
+		if (between < 0)
 		{
-			known.put(key(composition), new Sizes(hairLength, with.length - jawLength - hairEnd, jawLength, ranges.colours(lit)));
+			return null;
 		}
+		Ranges ranges = new Ranges(with.length, hairStart, hairStart + hair, noJaw.length);
+		known.put(key(composition), new Sizes(hair, between, jaw, ranges.colours(lit)));
 		return ranges;
 	}
 

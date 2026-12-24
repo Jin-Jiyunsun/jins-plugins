@@ -61,16 +61,10 @@ final class HeadFit
 		for (int i = 0; i < vertices.length; i++)
 		{
 			int v = vertices[i];
-			double[] p = {restX[i], restY[i], restZ[i], 1};
-			double qx = x[v];
-			double qy = y[v];
-			double qz = z[v];
-			for (int r = 0; r < 4; r++)
-			{
-				b[r][0] += p[r] * qx;
-				b[r][1] += p[r] * qy;
-				b[r][2] += p[r] * qz;
-			}
+			add(b[0], restX[i], x[v], y[v], z[v]);
+			add(b[1], restY[i], x[v], y[v], z[v]);
+			add(b[2], restZ[i], x[v], y[v], z[v]);
+			add(b[3], 1, x[v], y[v], z[v]);
 		}
 		for (int axis = 0; axis < 3; axis++)
 		{
@@ -84,6 +78,14 @@ final class HeadFit
 				transform[axis][r] = s;
 			}
 		}
+	}
+
+	/** Adds a place to a sum, so many times over. Runs for every point on every frame, so it makes nothing new. */
+	private static void add(double[] sum, double times, double x, double y, double z)
+	{
+		sum[0] += times * x;
+		sum[1] += times * y;
+		sum[2] += times * z;
 	}
 
 	/** Moves rest positions by this frame's transform into the output arrays. */

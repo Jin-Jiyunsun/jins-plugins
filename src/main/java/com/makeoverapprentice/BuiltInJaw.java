@@ -68,7 +68,7 @@ final class BuiltInJaw
 					corner[axis] = places[axis][points[face]];
 					middle[axis] += corner[axis] / corners.length;
 				}
-				near &= isNear(corner, on, CORNERS);
+				near = near && isNear(corner, on, CORNERS);
 				standsFor.add(nearest(plain, corner[0], corner[1], corner[2], SNAP, -1));
 			}
 			jaw[face] = near && isNear(middle, on, MIDDLE) || faces.contains(standsFor);

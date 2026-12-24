@@ -363,8 +363,8 @@ final class HatFit
 	{
 		int count = under.length;
 		int[] group = groups(corners, under);
-		// Points that are out from under the hat, and for each one next to it that's under it.
-		int[] hanging = new int[9 * corners[0].length];
+		// Points that are out from under the hat, and for each one next to it that's under it: two for a face at most.
+		int[] hanging = new int[2 * corners[0].length];
 		int[] tops = new int[hanging.length];
 		int pairs = 0;
 		for (int face = 0; face < corners[0].length; face++)

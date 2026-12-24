@@ -59,13 +59,11 @@ class HeadBuilder
 	// Other colours that some of the NPCs' beards are modelled in.
 	private static final short[] BEARD_HAIR = {6674, 5662};
 
-	// What else is built into heads and hidden, so they come without it: NPC id, piece, the colours only that has.
-	private static final Object[][] WORN_WITHOUT = {
-		// Earrings the same as Gem
-		{NpcID.TAL_TEKLAN_RUNE_TRADER, 0, new short[]{2733}},
-		// Aub's hat of leaves
-		{NpcID.FARMING_GARDENER_TREE_7, 0, new short[]{14775, 15907, 16819, 16916, 16929}},
-	};
+	// What else is built into models of heads and hidden, so they're worn without it: by model, the colours only that has.
+	private static final Map<Integer, short[]> BUILT_INTO_HEADS = Map.of(
+		57190, new short[]{2733}, // Auburn citizen (rich woman)'s earrings, the same as Gem
+		57187, new short[]{14775, 15907, 16819, 16916, 16929} // Aub's hat of leaves
+	);
 
 	// Aub, without whose hat there's a gap between the hair and the ponytail, and how far that goes in to close it.
 	private static final int LOOSE_TAIL = NpcID.FARMING_GARDENER_TREE_7;
@@ -176,20 +174,14 @@ class HeadBuilder
 		62499 // General Montoya's beard
 	));
 
-	// Other earrings, headgear and glasses built into chathead models that the heads are worn without, hidden in
-	// dialogue too: model id to the colours only their faces use.
-	private static final Map<Integer, short[]> BUILT_INTO_CHATHEADS = new HashMap<>();
-	static
-	{
-		// Auburn citizen (rich woman)'s earrings
-		BUILT_INTO_CHATHEADS.put(56373, new short[]{2993});
-		// Ros's glasses, which she has a second time as a model of their own
-		BUILT_INTO_CHATHEADS.put(59018, new short[]{5404});
-		// Aub's hat of leaves
-		BUILT_INTO_CHATHEADS.put(56367, new short[]{14775, 15907, 16916, 16929});
+	// The same as BUILT_INTO_HEADS for chatheads.
+	private static final Map<Integer, short[]> BUILT_INTO_CHATHEADS = Map.of(
+		56373, new short[]{2993}, // Auburn citizen (rich woman)'s earrings
+		59018, new short[]{5404}, // Ros's glasses, which she has a second time as a model of their own
+		56367, new short[]{14775, 15907, 16916, 16929}, // Aub's hat of leaves
 		// Litlihui's fan of feathers and its frame
-		BUILT_INTO_CHATHEADS.put(56374, new short[]{-26073, -26063, -25049, -25039, 3870, 4527, 4535, 4787, 5648, 5815});
-	}
+		56374, new short[]{-26073, -26063, -25049, -25039, 3870, 4527, 4535, 4787, 5648, 5815}
+	);
 
 	// The draw order most faces of heads in the world have; hats and glasses come after.
 	static final byte HEAD_PRIORITY = 6;
@@ -265,15 +257,6 @@ class HeadBuilder
 			models = Arrays.copyOf(models, beardAt);
 			parts = Arrays.copyOf(parts, beardAt);
 		}
-		Map<Integer, short[]> builtIn = new HashMap<>();
-		for (Object[] other : WORN_WITHOUT)
-		{
-			builtIn.put(pieceModel((int) other[0], (int) other[1]), (short[]) other[2]);
-		}
-		for (Earring other : Earring.values())
-		{
-			builtIn.put(pieceModel(other.getNpcId(), other.getPiece()), other.getColours());
-		}
 		boolean bodyB = head.isBodyTypeB();
 		ModelData fitted = moved(worn[0],
 			bodyB ? glasses.getDownB() : glasses.getDownA(),
@@ -281,8 +264,7 @@ class HeadBuilder
 		ModelData fittedPipe = moved(worn[3],
 			bodyB ? pipe.getDownB() : pipe.getDownA(),
 			bodyB ? pipe.getBackB() : pipe.getBackA());
-		boolean[] hidden = own ? new boolean[Arrays.stream(parts).mapToInt(ModelData::getFaceCount).sum()]
-			: earringFaces(models, parts, builtIn);
+		boolean[] hidden = builtIn(models, parts, false);
 		boolean[] hiddenBefore = null;
 		ModelData before = null;
 		if (elf)
@@ -579,7 +561,7 @@ class HeadBuilder
 			models = withFace(PLAYER_CHATHEAD, models);
 		}
 		int beardAt = models == null ? 0 : models.length;
-		if (takesBeard(look.getHead()))
+		if (own == null)
 		{
 			models = withFace(models, beardChatheads(look));
 		}
@@ -630,18 +612,12 @@ class HeadBuilder
 		ModelData[] hat = from.hat;
 		boolean own = look.getHead() instanceof OwnHead;
 		boolean fromWorld = look.getEarring().getChatPiece() == -1;
-		Map<Integer, short[]> builtIn = new HashMap<>(BUILT_INTO_CHATHEADS);
-		for (Earring other : Earring.values())
-		{
-			builtIn.put(chatheadModel(other.getNpcId(), other.getChatPiece()), other.getColours());
-		}
 		if (look.getHead().getNpcId() == LOOSE_TAIL)
 		{
 			parts[PLAYER_CHATHEAD.length] = withTemples(parts[PLAYER_CHATHEAD.length]);
 		}
 		// Chathead faces are all shaped alike, so glasses and pipes fit any of them where they are.
-		// The player's own head has nothing to hide.
-		boolean[] hidden = earringFaces(models, parts, own ? new HashMap<>() : builtIn);
+		boolean[] hidden = builtIn(models, parts, true);
 		if (onPlayerFace(look.getHead()))
 		{
 			hideFace(parts, PLAYER_CHATHEAD.length, from.beardAt,
@@ -703,13 +679,7 @@ class HeadBuilder
 		return new Chathead(model, mouth);
 	}
 
-	/** Whether a head goes with a beard from elsewhere: all but the player's own. */
-	private static boolean takesBeard(Head head)
-	{
-		return !head.isNone();
-	}
-
-	/** The model of the players' jaw without a beard for a head, or -1 if it's their own. */
+	/** The model of the players' jaw without a beard for a head's body type. */
 	private static int plainJaw(Head head)
 	{
 		return head.isBodyTypeB() ? PLAIN_JAW_B : PLAIN_JAW_A;
@@ -969,25 +939,20 @@ class HeadBuilder
 	/**
 	 * Joins a head and what it wears, in the colours of its look.
 	 *
-	 * @param head the head, or null for only what it wears
 	 * @param hideFaces which faces of the head to hide
 	 * @param hat the player's hat in its colours, or null for none
 	 * @param pipe the pipe, or null for none
 	 * @param glasses the glasses, or null for none
 	 * @param earring the piece the earring comes with, or null for none
 	 */
-	private Unlit join(Look look, @Nullable ModelData head, boolean[] hideFaces, @Nullable ModelData hat,
+	private Unlit join(Look look, ModelData head, boolean[] hideFaces, @Nullable ModelData hat,
 		@Nullable ModelData pipe, @Nullable ModelData glasses, @Nullable ModelData earring)
 	{
 		List<ModelData> parts = new ArrayList<>();
-		boolean[] skin = new boolean[0];
 		boolean[] hidden = hideFaces;
-		if (head != null)
-		{
-			ModelData coloured = head.cloneColors();
-			skin = recolour(coloured, look.getHead().isNone() ? null : client.getNpcDefinition(look.getHead().getNpcId()), look);
-			parts.add(coloured);
-		}
+		ModelData coloured = head.cloneColors();
+		boolean[] skin = recolour(coloured, look.getHead().isNone() ? null : client.getNpcDefinition(look.getHead().getNpcId()), look);
+		parts.add(coloured);
 		// Added after the head's colour swaps so they can't change the hat or the glasses.
 		int hatStart = hidden.length;
 		if (hat != null)
@@ -1631,33 +1596,17 @@ class HeadBuilder
 	}
 
 	/**
-	 * A copy of the earring's piece in the chosen colour (each of its NPC's shades keeping its lightness
-	 * relative to the others), mirrored across the face if asked.
+	 * A copy of the earring's piece in the chosen colour, mirrored across the face if asked.
 	 *
 	 * @param own which of the piece's faces are the earring's
 	 */
-	private ModelData earringCopy(ModelData source, boolean[] own, Look look, boolean mirror)
+	private static ModelData earringCopy(ModelData source, boolean[] own, Look look, boolean mirror)
 	{
 		Earring earring = look.getEarring();
 		ModelData copy = source.shallowCopy().cloneColors().cloneVertices();
 		gatherOthers(copy, own);
 		float[] x = copy.getVerticesX();
-		NPCComposition npc = client.getNpcDefinition(earring.getNpcId());
-		short[] find = npc == null ? null : npc.getColorToReplace();
-		short[] replace = npc == null ? null : npc.getColorToReplaceWith();
-		short[] worn = earring.getColours().clone();
-		for (int i = 0; i < worn.length; i++)
-		{
-			for (int k = 0; find != null && replace != null && k < find.length && k < replace.length; k++)
-			{
-				if (find[k] == worn[i])
-				{
-					worn[i] = replace[k];
-				}
-			}
-			copy.recolor(earring.getColours()[i], worn[i]);
-		}
-		inShades(copy, worn, look.getEarringColour());
+		inShades(copy, earring.getColours(), look.getEarringColour());
 		if (mirror)
 		{
 			for (int i = 0; i < copy.getVerticesCount(); i++)
@@ -1748,8 +1697,19 @@ class HeadBuilder
 		int[] a = head.getFaceIndices1();
 		int[] b = head.getFaceIndices2();
 		int[] c = head.getFaceIndices3();
-		return IntStream.range(0, head.getFaceCount()).anyMatch(face -> IntStream.of(a[face], b[face], c[face])
-			.allMatch(point -> z[point] <= back && (y[point] == down || y[point] == tipDown)));
+		for (int face = 0; face < head.getFaceCount(); face++)
+		{
+			boolean all = true;
+			for (int point : new int[]{a[face], b[face], c[face]})
+			{
+				all &= z[point] <= back && (y[point] == down || y[point] == tipDown);
+			}
+			if (all)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Makes the underside of the nose darker, which is the two faces from this one on. */
@@ -1786,9 +1746,15 @@ class HeadBuilder
 		piece.getVerticesZ()[point] = z;
 	}
 
-	/** Which faces, across all of a head's pieces, are earrings built into them: by model id, their colours. */
-	private static boolean[] earringFaces(int[] models, ModelData[] parts, Map<Integer, short[]> builtIn)
+	/** Which faces, across all of a head's pieces, are earrings and the like built into them, which it's worn without. */
+	private boolean[] builtIn(int[] models, ModelData[] parts, boolean chathead)
 	{
+		Map<Integer, short[]> builtIn = new HashMap<>(chathead ? BUILT_INTO_CHATHEADS : BUILT_INTO_HEADS);
+		for (Earring earring : Earring.values())
+		{
+			builtIn.put(chathead ? chatheadModel(earring.getNpcId(), earring.getChatPiece())
+				: pieceModel(earring.getNpcId(), earring.getPiece()), earring.getColours());
+		}
 		boolean[] all = new boolean[0];
 		for (int i = 0; i < parts.length; i++)
 		{
@@ -1809,9 +1775,8 @@ class HeadBuilder
 		int[] a = data.getFaceIndices1();
 		int[] b = data.getFaceIndices2();
 		int[] c = data.getFaceIndices3();
-		int faces = Math.min(hidden.length, Math.min(a.length, data.getFaceCount()));
 		boolean[] used = new boolean[data.getVerticesCount()];
-		for (int face = 0; face < faces; face++)
+		for (int face = 0; face < hidden.length; face++)
 		{
 			if (!hidden[face])
 			{
@@ -1825,7 +1790,7 @@ class HeadBuilder
 		{
 			spare++;
 		}
-		for (int face = 0; face < faces; face++)
+		for (int face = 0; face < hidden.length; face++)
 		{
 			if (hidden[face])
 			{

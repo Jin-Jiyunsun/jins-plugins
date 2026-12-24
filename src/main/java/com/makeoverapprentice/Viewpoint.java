@@ -16,22 +16,16 @@ final class Viewpoint
 	// How much nearer than it is a hat is drawn.
 	private static final double HAT_NEARER = 3;
 
-	private final Client client;
-
-	// Where the camera is among the points of the player's model.
-	private double[] camera;
-
-	Viewpoint(Client client)
+	private Viewpoint()
 	{
-		this.client = client;
 	}
 
 	/**
-	 * Looks at the player from where the camera is on this frame.
+	 * Where the camera is on this frame, among the points of an object's model.
 	 *
-	 * @param object stands where the player does and is turned as they are
+	 * @param view the world the object is in
 	 */
-	void look(WorldView view, RuneLiteObject object)
+	static double[] camera(Client client, WorldView view, RuneLiteObject object)
 	{
 		double sin = Perspective.SINEF[object.getOrientation()];
 		double cos = Perspective.COSINEF[object.getOrientation()];
@@ -56,17 +50,11 @@ final class Viewpoint
 			}
 		}
 		// Turned to how the model is before the game turns it with the player.
-		camera = new double[]{way[0] * cos - way[2] * sin, way[1], way[2] * cos + way[0] * sin};
-	}
-
-	/** Where the camera is among the points of the model that's looked at. */
-	double[] getCamera()
-	{
-		return camera;
+		return new double[]{way[0] * cos - way[2] * sin, way[1], way[2] * cos + way[0] * sin};
 	}
 
 	/** Brings the points of a hat nearer to the camera along the lines they're seen by, so it looks the same. */
-	void bringForward(Model head, int[] hat)
+	static void bringForward(Model head, int[] hat, double[] camera)
 	{
 		float[] x = head.getVerticesX();
 		float[] y = head.getVerticesY();

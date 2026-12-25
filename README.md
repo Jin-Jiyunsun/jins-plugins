@@ -12,9 +12,10 @@ Wear the hairstyles of NPCs from around Gielinor. Only you can see it.
 - Hair takes your own colour or one you pick. Glasses, earrings and pipes have their own colours, and your eye colour can be changed in dialogue.
 - Your hats go over the hair. Headgear that hides your hair looks as it always does.
 
-Fully support dialogue chat heads too!
 <p align="center">
 <img width="234" height="181" alt="java_vPi38BzFbA" src="https://github.com/user-attachments/assets/e0ce40b9-63c1-47da-8426-bd8250991b4c" />
+</p><p align="center">
+Fully supports dialogue chat heads too!
 </p>
 
 ## Disclaimer on AI & License

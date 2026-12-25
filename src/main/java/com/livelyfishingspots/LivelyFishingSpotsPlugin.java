@@ -169,6 +169,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		{
 			// Splashes are brief, and their scene coordinates change: just gone.
 			actionSplashes.clear();
+			riverSpotFish.bobber = null;
 		}
 		if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.HOPPING)
 		{
@@ -319,6 +320,7 @@ public class LivelyFishingSpotsPlugin extends Plugin
 		riverSpotFish.swim();
 		probe.add(Probe.RIVERS, started);
 		actionSplashes.tick();
+		riverSpotFish.bobber = actionSplashes.bobber();
 		probe.endTick();
 	}
 

@@ -470,6 +470,10 @@ final class RiverSpotFish
 	private static final double ROUND_STEP = 8;
 	private static final int ROUND_STEPS = 48;
 	private static final double ROUND_MOST = 384;
+	// The fished ring glides out to the rod's bobber, and back once its spot isn't fished: the share of the way left it
+	// goes a client tick, at most so far (local units; tuned live by the debug plugin).
+	static double GLIDE_EASE = 0.04;
+	static double GLIDE_MOST = 1.2;
 	// Cos and sin of the 16 directions looked in for open water.
 	private static final double[][] LOOK_WAYS = ways(16);
 	// Angles round a circle its lanes' shapes are kept at, and their cos and sin.
@@ -1071,8 +1075,15 @@ final class RiverSpotFish
 		// Whether lane 0 is for shrimps and anchovies only.
 		private final boolean krillLane;
 		// Centre's offset across the path (left positive) and the room either side there.
-		private final double across;
-		private final double room;
+		private double across;
+		private double room;
+		// How far its middle is from its own place by its spot, and how far it's to be: out at the bobber while its spot
+		// is fished with a rod; and the bobber that was worked out for, or null.
+		private double outX;
+		private double outY;
+		private double wantX;
+		private double wantY;
+		private LocalPoint bobber;
 		// Client tick it started waiting for a passing fish while fished and not full, or -1; the next filler
 		// fish's client tick once it's waited too long, or -1; and the client tick it was last fished.
 		private int waitingSince = -1;
@@ -1110,8 +1121,16 @@ final class RiverSpotFish
 				return;
 			}
 			along = river.nearest(x, y);
+			place(river, along);
+		}
+
+		/**
+		 * Works out where its middle is across the path, at a distance along it.
+		 */
+		private void place(River river, double s)
+		{
 			double[] at = new double[5];
-			river.at(along, at);
+			river.at(s, at);
 			across = (x - at[0]) * -at[3] + (y - at[1]) * at[2];
 			room = at[4];
 		}
@@ -1385,6 +1404,8 @@ final class RiverSpotFish
 	private final Map<Circle, Integer> circling = new LinkedHashMap<>();
 	// What the local player is interacting with this tick.
 	private Actor fishingNow;
+	// Where the player's bobber floats, or null while it's not out.
+	LocalPoint bobber;
 	// The body model at each grow step, made when first needed.
 	private final Model[] bodyModels = new Model[GROW_STEPS + 1];
 	// Scratch for River.at.
@@ -2639,6 +2660,50 @@ final class RiverSpotFish
 			{
 				swimmer.decided.add(circle);
 			}
+		}
+	}
+
+	/**
+	 * Glides the fished ring's middle to the bobber, or as near it as the banks let a whole ring, and stays there
+	 * between casts; back to its own place once its spot isn't fished.
+	 */
+	private void glide(Shoal shoal, Circle circle, boolean fished, int ticks)
+	{
+		River river = shoal.river;
+		if (!fished)
+		{
+			circle.bobber = null;
+			circle.wantX = 0;
+			circle.wantY = 0;
+		}
+		else if (bobber != null && !bobber.equals(circle.bobber))
+		{
+			circle.bobber = bobber;
+			double ownX = circle.x - circle.outX;
+			double ownY = circle.y - circle.outY;
+			double[] round = roundRing(river, bobber.getX(), bobber.getY());
+			// Never nearer the banks than its own place, unless a whole ring fits.
+			boolean fits = river.clearanceAt(round[0], round[1])
+				>= Math.min(CIRCLE_SIZE, river.clearanceAt(ownX, ownY));
+			circle.wantX = fits ? round[0] - ownX : 0;
+			circle.wantY = fits ? round[1] - ownY : 0;
+		}
+		double dx = circle.wantX - circle.outX;
+		double dy = circle.wantY - circle.outY;
+		double left = hypot(dx, dy);
+		if (left == 0)
+		{
+			return;
+		}
+		double share = left < 0.5 ? 1 : Math.min(1, Math.min(GLIDE_EASE, GLIDE_MOST / left) * ticks);
+		circle.x += dx * share;
+		circle.y += dy * share;
+		circle.outX = share == 1 ? circle.wantX : circle.outX + dx * share;
+		circle.outY = share == 1 ? circle.wantY : circle.outY + dy * share;
+		// Rivers' passing fish keep clear of it where it is now.
+		if (river.pathX != null && (shoal.deciding || share == 1))
+		{
+			circle.place(river, river.nearest(circle.x, circle.y));
 		}
 	}
 
@@ -5360,6 +5425,10 @@ final class RiverSpotFish
 			if (ticks <= 0)
 			{
 				continue;
+			}
+			for (Circle circle : shoal.circles.values())
+			{
+				glide(shoal, circle, circle.npc == fishing, ticks);
 			}
 			long started = System.nanoTime();
 			shoal.ready = shoal.ready || smallestMade(shoal);

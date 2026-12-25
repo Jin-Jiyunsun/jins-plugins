@@ -28,7 +28,7 @@ swimming along the shore.
 - **Shore fish**: at coastal and island fishing spots, the sea's fish swim around the shore and join the rings as
   you fish. Includes: Tuna, Sharks, Anglerfish, Karambwan and more!
 - **Fishing splashes**: your harpoon, lobster pot, nets, fishing line and karambwan vessel splash as they
-  meet the water, and a bobber floats on your line while you fish with a rod.
+  meet the water, and a bobber floats on your line while you fish with a rod, with the fish circling it.
 - **Sailing shoals**: each trawling shoal has a school of its own fish (giant krill, haddock, yellowfin,
   halibut, bluefin or marlin, and a mix in the special shoals), streaming round it at its stops and
   following it as it swims, at its depth.

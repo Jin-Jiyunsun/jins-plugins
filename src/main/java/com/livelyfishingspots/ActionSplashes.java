@@ -133,7 +133,7 @@ class ActionSplashes
 	private final boolean[] wasOn = new boolean[STRIKES.length];
 	private final int[] waiting = new int[STRIKES.length];
 	// The bobber, its model and what that was made from; whether it's out, where the player stood when it went out,
-	// when a rod was last out, and the client ticks counted.
+	// where it floats (null while it's not out), when a rod was last out, and the client ticks counted.
 	private RuneLiteObject bobber;
 	private Model bobberModel;
 	private int bobberMadeFrom;
@@ -141,6 +141,7 @@ class ActionSplashes
 	private float bobberDown;
 	private boolean bobberOut;
 	private LocalPoint bobberFrom;
+	private LocalPoint bobberAt;
 	private int rodSeen;
 	private int ticks;
 
@@ -210,6 +211,14 @@ class ActionSplashes
 	}
 
 	/**
+	 * Where the bobber floats in the top-level world, or null while it's not out.
+	 */
+	LocalPoint bobber()
+	{
+		return bobberAt;
+	}
+
+	/**
 	 * Floats the bobber where the line is, bobbing, while a rod is out; takes it away once none has been for
 	 * BOBBER_GRACE client ticks, the player has moved, or splashes are off.
 	 */
@@ -221,6 +230,7 @@ class ActionSplashes
 			bobberOut = false;
 		}
 		LocalPoint place = bobberOut ? place(player, top, BOBBER_AHEAD, BOBBER_SIDE) : null;
+		bobberAt = place;
 		Model model = place == null ? null : bobberModel();
 		if (model == null)
 		{
@@ -407,6 +417,7 @@ class ActionSplashes
 			bobber.setActive(false);
 		}
 		bobberOut = false;
+		bobberAt = null;
 		bobberModel = null;
 	}
 }

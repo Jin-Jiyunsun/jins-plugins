@@ -146,6 +146,9 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 			TUNING.put("bobberbottomsaturation" + end, v -> ActionSplashes.BOBBER_BOTTOM_SATURATION[r] = v & 7);
 			TUNING.put("bobberbottomlightness" + end, v -> ActionSplashes.BOBBER_BOTTOM_LIGHTNESS[r] = v & 127);
 		}
+		// The fished ring gliding out to the bobber: how quickly, and the most a client tick (both in hundredths).
+		TUNING.put("ringglide", v -> RiverSpotFish.GLIDE_EASE = v / 100.0);
+		TUNING.put("ringglidemost", v -> RiverSpotFish.GLIDE_MOST = v / 100.0);
 		// Each action splash's values, as its name and the value's: harpoonahead, potinframe and so on.
 		for (ActionSplashes.Strike strike : ActionSplashes.STRIKES)
 		{

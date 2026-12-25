@@ -8,11 +8,15 @@ body:
     attributes:
       label: Which plugin?
       options:
+        - Animated Cooking
+        - Falling Trees
         - Gear Effects Display
-        - Immersive Cooking
         - Keybind Tile Highlight
         - Lively Fishing Spots
+        - Makeover Apprentice
+        - Music & Jingle Muter
         - Poison Ring
+        - Potion Tags
         - Skill Bubbles
         - Tab Keybind Display
         - Trawling Plus

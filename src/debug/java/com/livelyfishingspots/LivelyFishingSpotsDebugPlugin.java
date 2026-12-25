@@ -149,6 +149,21 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		// The fished ring gliding out to the bobber: how quickly, and the most a client tick (both in hundredths).
 		TUNING.put("ringglide", v -> RiverSpotFish.GLIDE_EASE = v / 100.0);
 		TUNING.put("ringglidemost", v -> RiverSpotFish.GLIDE_MOST = v / 100.0);
+		// Fish flocking round rings fished with a rod: on (1) or in the old lanes (0); how far they drift in and out and how far off counts
+		// as there (local units); the pulls (percent of the sea's) and pace (percent). For lanes, their lean
+		// (degrees); for both, depth spread with 117 HD.
+		TUNING.put("ringflock", v -> RiverSpotFish.RING_FLOCK = v != 0);
+		TUNING.put("ringspread", v -> RiverSpotFish.RING_SPREAD = v);
+		TUNING.put("ringband", v -> RiverSpotFish.RING_BAND = v);
+		TUNING.put("ringorbit", v -> RiverSpotFish.RING_ORBIT = v / 100.0);
+		TUNING.put("ringseparate", v -> RiverSpotFish.RING_SEPARATE = v / 100.0);
+		TUNING.put("ringspace", v -> RiverSpotFish.RING_SPACE = v / 100.0);
+		TUNING.put("ringalign", v -> RiverSpotFish.RING_ALIGN = v / 100.0);
+		TUNING.put("ringcohere", v -> RiverSpotFish.RING_COHERE = v / 100.0);
+		TUNING.put("ringwander", v -> RiverSpotFish.RING_WANDER = v / 100.0);
+		TUNING.put("ringpace", v -> RiverSpotFish.RING_PACE = v / 100.0);
+		TUNING.put("ringlean", v -> RiverSpotFish.RING_LEAN = v);
+		TUNING.put("ringdepth", v -> RiverSpotFish.RING_DEPTH = v);
 		// Each action splash's values, as its name and the value's: harpoonahead, potinframe and so on.
 		for (ActionSplashes.Strike strike : ActionSplashes.STRIKES)
 		{

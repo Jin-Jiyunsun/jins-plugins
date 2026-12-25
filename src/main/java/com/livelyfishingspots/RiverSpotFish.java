@@ -458,6 +458,31 @@ final class RiverSpotFish
 	// Within LANE_ARRIVED of its lane a fish is in it; it eases to lane speed over LANE_ARRIVING.
 	private static final double LANE_ARRIVED = 16;
 	private static final double LANE_ARRIVING = 32;
+	// Fish round a ring fished with a rod flock, as at the sea spots, by their kinds' sea tuning (kinds that swim in
+	// lanes at sea keep to them here): each about its lane, drifting up to RING_SPREAD in and out of it, counted as
+	// there within RING_BAND more; the pull round the ring and shares of the kind's separate, space, align, cohere and
+	// wander; their pace against an outer lane's; and with 117 HD, up to how much deeper some swim, within a share of
+	// the bed (local units; tuned live by the debug plugin).
+	static boolean RING_FLOCK = true;
+	private static final Set<String> ROD_OPTIONS = Set.of("lure", "bait");
+	static double RING_SPREAD = 12;
+	static double RING_BAND = 14;
+	static double RING_ORBIT = 1.8;
+	static double RING_SEPARATE = 1.8;
+	static double RING_SPACE = 1;
+	static double RING_ALIGN = 1;
+	static double RING_COHERE = 0.3;
+	static double RING_WANDER = 0.8;
+	static double RING_PACE = 0.8;
+	static double RING_DEPTH = 25;
+	private static final double RING_BED_SHARE = 0.5;
+	// Fish in a ring's lanes lean into it about this much (degrees), from RING_LEAN_LEAST of it to that and
+	// RING_LEAN_SPREAD more, each its own: by their usual tuning, slow small circles hardly show it.
+	static double RING_LEAN = 7;
+	private static final double RING_LEAN_LEAST = 0.6;
+	private static final double RING_LEAN_SPREAD = 0.9;
+	private static final double RING_WHIM_TURN = 0.18;
+	private static final double RING_PUSH_MOST = 4;
 	// Circle centre offset from the spot away from the nearest bank, and how far round the spot the water is
 	// sampled to find which way that is (local units).
 	static int CIRCLE_OFFSET = 28;
@@ -1084,6 +1109,8 @@ final class RiverSpotFish
 		private double wantX;
 		private double wantY;
 		private LocalPoint bobber;
+		// Whether it was last fished with a rod, so its fish flock.
+		private boolean rod;
 		// Client tick it started waiting for a passing fish while fished and not full, or -1; the next filler
 		// fish's client tick once it's waited too long, or -1; and the client tick it was last fished.
 		private int waitingSince = -1;
@@ -1312,6 +1339,15 @@ final class RiverSpotFish
 		// along the river and shrink going out of it, then swim on unseen; apart from growing in and shrinking away.
 		boolean shown;
 		double inSight;
+		// Flocking round a ring: its whim's way, and as last decided, its push from fish too near, its school's way and
+		// the way to its middle (each 0 for none).
+		private double whim;
+		private double awayX;
+		private double awayY;
+		private double wayX;
+		private double wayY;
+		private double inX;
+		private double inY;
 		// Which way it circles: 1 with its ring, -1 against it (a few shrimps and anchovies).
 		int ringWay = 1;
 		private double wag;
@@ -1344,6 +1380,8 @@ final class RiverSpotFish
 	// Spot whose menu option the player last chose, and the fish that option draws (null for all).
 	private NPC chosenSpot;
 	private int[] chosenFish;
+	// Whether that option fishes with a rod.
+	private boolean chosenRod;
 	// Stretches mapped while the plugin starts, to warm the mapping code up: a fixed total shared out among the
 	// rivers, so more bakes don't make starting slower.
 	private static final int WARM_STRETCHES = 80;
@@ -1406,6 +1444,8 @@ final class RiverSpotFish
 	private Actor fishingNow;
 	// Where the player's bobber floats, or null while it's not out.
 	LocalPoint bobber;
+	// Kinds' lengths, as measured.
+	private final Map<Integer, Double> lengths = new HashMap<>();
 	// The body model at each grow step, made when first needed.
 	private final Model[] bodyModels = new Model[GROW_STEPS + 1];
 	// Scratch for River.at.
@@ -5429,6 +5469,7 @@ final class RiverSpotFish
 			for (Circle circle : shoal.circles.values())
 			{
 				glide(shoal, circle, circle.npc == fishing, ticks);
+				circle.rod = circle.npc == fishing && circle.npc == chosenSpot ? chosenRod : circle.rod;
 			}
 			long started = System.nanoTime();
 			shoal.ready = shoal.ready || smallestMade(shoal);
@@ -6019,6 +6060,14 @@ final class RiverSpotFish
 			// Plain text, lower case; the small net is "Net".
 			String picked = option == null ? null : Text.removeTags(option).toLowerCase().replace("small net", "net");
 			int[] fish = picked == null ? null : ShoreFish.options(spot.getId(), OPTION_FISH).get(picked);
+			// Barbarian fishing: every fish there.
+			if ("use-rod".equals(picked))
+			{
+				chosenSpot = spot;
+				chosenFish = null;
+				chosenRod = true;
+				return;
+			}
 			// Other options (Examine) leave the choice as it was, so they don't widen what a fished ring draws.
 			if (fish == null)
 			{
@@ -6026,6 +6075,7 @@ final class RiverSpotFish
 			}
 			chosenSpot = spot;
 			chosenFish = fish;
+			chosenRod = ROD_OPTIONS.contains(picked);
 			if ("lure".equals(picked))
 			{
 				ItemContainer inventory = client.getItemContainer(InventoryID.INV);
@@ -6140,12 +6190,21 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * How far a circling fish is from its lane.
+	 * Whether a circling fish flocks round its ring, rather than keeping to its lane.
+	 */
+	private static boolean flocks(Swimmer swimmer)
+	{
+		return RING_FLOCK && swimmer.circle.rod && swimmer.tune.flock;
+	}
+
+	/**
+	 * How far a circling fish is from its lane; flocking, from the band about it.
 	 */
 	private static double offLane(Swimmer swimmer)
 	{
 		Circle circle = swimmer.circle;
-		return Math.abs(hypot(swimmer.x - circle.x, swimmer.y - circle.y) - circle.lanes[swimmer.circleLane]);
+		double off = Math.abs(hypot(swimmer.x - circle.x, swimmer.y - circle.y) - circle.lanes[swimmer.circleLane]);
+		return flocks(swimmer) ? Math.max(0, off - RING_BAND) : off;
 	}
 
 	/**
@@ -6974,11 +7033,16 @@ final class RiverSpotFish
 		{
 			// Inner lanes are slower, and gaps are evened out, but only once the fish has reached its lane.
 			Circle circle = swimmer.circle;
-			double lane = laneSpeed(circle, swimmer.circleLane);
+			boolean flocking = flocks(swimmer);
+			double lane = flocking ? RING_PACE : laneSpeed(circle, swimmer.circleLane);
 			if (shoal.deciding)
 			{
-				// Shrimps and anchovies don't make room for each other.
-				swimmer.evening = ShoreFish.isKrill(swimmer.item) ? 1 : spacing(shoal, swimmer);
+				// Flocking fish, and shrimps and anchovies, don't even out their gaps.
+				swimmer.evening = flocking || ShoreFish.isKrill(swimmer.item) ? 1 : spacing(shoal, swimmer);
+				if (flocking)
+				{
+					ringNeighbours(shoal, swimmer);
+				}
 			}
 			want *= (1 - in * (1 - lane)) * (1 + in * (swimmer.evening - 1));
 		}
@@ -7018,7 +7082,7 @@ final class RiverSpotFish
 				int lane = swimmer.circleLane + (FishRandom.SHARED.nextBoolean() ? 1 : -1);
 				swimmer.circleLane = lane < 0 || lane >= swimmer.circle.lanes.length ? swimmer.circleLane * 2 - lane : lane;
 			}
-			toward = circleAim(swimmer);
+			toward = flocks(swimmer) ? ringAim(swimmer, in, cycle) : circleAim(swimmer);
 			// Filler fish grown in near a ring swim in as circling fish do, over land too (lanes can cross it).
 			boolean filler = grows(shoal, swimmer.item);
 			if (shoal.lake && off > LANE_ARRIVED && !filler)
@@ -7055,7 +7119,16 @@ final class RiverSpotFish
 			double share = Math.max(-1, Math.min(1, swimmer.turning / turnRate));
 			share = Math.abs(share) < TURN_DEAD ? 0 : (share - Math.signum(share) * TURN_DEAD) / (1 - TURN_DEAD);
 			swimmer.headBend += (-kindTune.inlandHead * share - swimmer.headBend) * turnEase;
-			swimmer.lean = FishModels.lean(swimmer.lean, swimmer.swimming, swimmer.turning, kindTune.lean);
+			// Sharks stay level round a ring.
+			double lean = swimmer.circle != null && swimmer.item == ItemID.RAW_SHARK ? 0 : kindTune.lean;
+			if (in > 0 && lean > 0 && !flocks(swimmer))
+			{
+				// What leans it so far at its speed round its lane.
+				double leaning = RING_LEAN * (RING_LEAN_LEAST + RING_LEAN_SPREAD * swimmer.height);
+				lean += in * (leaning * swimmer.circle.lanes[swimmer.circleLane]
+					/ Math.max(0.2, swimmer.swimming * swimmer.swimming) - lean);
+			}
+			swimmer.lean = FishModels.lean(swimmer.lean, swimmer.swimming, swimmer.turning, lean);
 		}
 		swimmer.headX = Math.cos(swimmer.facing);
 		swimmer.headY = Math.sin(swimmer.facing);
@@ -7124,6 +7197,8 @@ final class RiverSpotFish
 			? krillCircleDepth(river, swimmer, x, y)
 			: ShoreFish.isLobster(swimmer.item)
 				? swimmer.height * ShoreFish.LOBSTER_CIRCLE_SPREAD - ShoreFish.CIRCLE_RISE
+			: seeThrough && swimmer.tuned && !kindTune.surface
+				? Math.max(0, Math.min(RING_DEPTH * swimmer.height, river.bedAt(x, y) * RING_BED_SHARE - look.sink))
 			: 0)
 			: diving ? DIVE_DEPTH
 			: swimmer.deep == 0 || swimmer.surfacing ? 0
@@ -7365,13 +7440,122 @@ final class RiverSpotFish
 	 */
 	private double circleAim(Swimmer swimmer)
 	{
+		return circleAim(swimmer, swimmer.circle.lanes[swimmer.circleLane]);
+	}
+
+	/**
+	 * The same, for a circle so far out from the ring's middle.
+	 */
+	private double circleAim(Swimmer swimmer, double out)
+	{
 		Circle circle = swimmer.circle;
-		double out = circle.lanes[swimmer.circleLane];
 		double angle = Math.atan2(swimmer.y - circle.y, swimmer.x - circle.x)
 			+ circle.way * swimmer.ringWay * CIRCLE_LEAD / out;
 		circlePoint[0] = circle.x + out * Math.cos(angle);
 		circlePoint[1] = circle.y + out * Math.sin(angle);
 		return Math.atan2(circlePoint[1] - swimmer.y, circlePoint[0] - swimmer.x);
+	}
+
+	/**
+	 * The heading of a fish flocking round its ring: on round it, drifting in and out about its lane, and as much as
+	 * it's got there (in, 0 to 1), off fish too near, along with and towards its school, and by its own whim (a point
+	 * that way left in circlePoint).
+	 */
+	private double ringAim(Swimmer swimmer, double in, int cycle)
+	{
+		SeaTuning.Tune tune = swimmer.tune;
+		// Its own size of circle, slowly changing, each fish at its own rate.
+		double drift = 0.5 * (2 * swimmer.height - 1)
+			+ 0.5 * Math.sin(2 * Math.PI * (cycle + swimmer.surgePhase) / (300 + 300 * swimmer.height));
+		double round = circleAim(swimmer, Math.max(8, swimmer.circle.lanes[swimmer.circleLane] + RING_SPREAD * drift));
+		double x = Math.cos(round) * RING_ORBIT;
+		double y = Math.sin(round) * RING_ORBIT;
+		double wander = tune.wander * RING_WANDER;
+		x += in * (swimmer.awayX * tune.separate * RING_SEPARATE + swimmer.wayX * tune.align * RING_ALIGN
+			+ swimmer.inX * tune.cohere * RING_COHERE + Math.cos(swimmer.whim) * wander);
+		y += in * (swimmer.awayY * tune.separate * RING_SEPARATE + swimmer.wayY * tune.align * RING_ALIGN
+			+ swimmer.inY * tune.cohere * RING_COHERE + Math.sin(swimmer.whim) * wander);
+		double length = Math.max(1e-6, hypot(x, y));
+		circlePoint[0] = swimmer.x + x / length * CIRCLE_LEAD;
+		circlePoint[1] = swimmer.y + y / length * CIRCLE_LEAD;
+		return Math.atan2(y, x);
+	}
+
+	/**
+	 * What the fish round a ring near a flocking one do to it: pushed off any too near, and the way and middle of its
+	 * own kind near it, if they school. Each time its shoal decides.
+	 */
+	private void ringNeighbours(Shoal shoal, Swimmer swimmer)
+	{
+		SeaTuning.Tune tune = swimmer.tune;
+		double own = bodyLength(swimmer.item);
+		double view = tune.view * own;
+		double awayX = 0;
+		double awayY = 0;
+		double wayX = 0;
+		double wayY = 0;
+		double middleX = 0;
+		double middleY = 0;
+		int seen = 0;
+		for (Swimmer other : shoal.fish)
+		{
+			if (other == swimmer || other.circle != swimmer.circle)
+			{
+				continue;
+			}
+			double dx = other.x - swimmer.x;
+			double dy = other.y - swimmer.y;
+			double dz = other.depthNow - swimmer.depthNow;
+			double squared = Math.max(1, dx * dx + dy * dy + dz * dz);
+			if (tune.schools && other.item == swimmer.item && squared < view * view)
+			{
+				wayX += other.headX;
+				wayY += other.headY;
+				middleX += dx;
+				middleY += dy;
+				seen++;
+			}
+			double space = (tune.space + other.tune.space) / 2 * RING_SPACE * (own + bodyLength(other.item)) / 2;
+			if (squared < space * space)
+			{
+				double distance = Math.sqrt(squared);
+				double push = (1 - distance / space) / distance;
+				awayX -= dx * push;
+				awayY -= dy * push;
+			}
+		}
+		double away = hypot(awayX, awayY);
+		double most = away > RING_PUSH_MOST ? RING_PUSH_MOST / away : 1;
+		swimmer.awayX = awayX * most;
+		swimmer.awayY = awayY * most;
+		double way = seen > 0 ? Math.max(1e-6, hypot(wayX, wayY)) : 1;
+		swimmer.wayX = wayX / way;
+		swimmer.wayY = wayY / way;
+		double middle = seen > 0 ? Math.max(1e-6, hypot(middleX, middleY)) : 1;
+		swimmer.inX = middleX / middle;
+		swimmer.inY = middleY / middle;
+		swimmer.whim += FishRandom.SHARED.nextDouble(-RING_WHIM_TURN, RING_WHIM_TURN);
+	}
+
+	/**
+	 * A kind's full-size length (local units), measured once its model's made; a guess until then.
+	 */
+	private double bodyLength(int item)
+	{
+		Double length = lengths.get(item);
+		if (length == null)
+		{
+			Model full = models.made(item, size(item, growSteps(item)), 0, 0, 0);
+			if (full == null)
+			{
+				return 40;
+			}
+			int points = full.getVerticesCount();
+			length = (double) Math.max(FishModels.spread(full.getVerticesX(), points),
+				FishModels.spread(full.getVerticesZ(), points));
+			lengths.put(item, length);
+		}
+		return length;
 	}
 
 	/**

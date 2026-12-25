@@ -4,11 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import net.runelite.api.gameval.NpcID;
 
-/**
- * Heads made for body type A, mostly men. Pieces are indexes into the NPC's model list, picked from
- * the cache by their head bones. Hats with hair modelled underneath are left out, and so are glasses. The jaw and beard
- * are too, as those come from Beard.
- */
+/** Heads for body type A. Pieces are indexes into the NPC's model list, without hats, glasses, jaws and beards. */
 @Getter
 @RequiredArgsConstructor
 public enum BodyTypeAHead implements Head
@@ -53,7 +49,7 @@ public enum BodyTypeAHead implements Head
 	private final int npcId;
 	private final int[] pieces;
 
-	/** How it's shown in the settings. */
+	/** The name shown in the settings. */
 	@Override
 	public String toString()
 	{

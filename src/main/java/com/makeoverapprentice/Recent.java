@@ -3,7 +3,7 @@ package com.makeoverapprentice;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Remembers only what was used last, up to so many entries, so it never takes up much memory. */
+/** A map of the most recently used entries, up to a limit. */
 final class Recent<K, V> extends LinkedHashMap<K, V>
 {
 	private final int most;

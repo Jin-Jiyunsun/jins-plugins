@@ -1,6 +1,6 @@
 package com.makeoverapprentice;
 
-/** Which ear the earring goes on; the left one is a mirrored copy. RuneLite shows these names as Right, Left and Both. */
+/** Which ear the earring goes on. The left one is a mirrored copy. */
 public enum EarringSide
 {
 	RIGHT,

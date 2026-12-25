@@ -3,12 +3,12 @@ package com.makeoverapprentice;
 import javax.annotation.Nullable;
 import lombok.Value;
 
-/** The player's own headgear on top of the worn head's hair. */
+/** The player's own headgear, worn over the head's hair. */
 @Value
 class Hat
 {
 	int equipmentId;
-	/** The colours it has instead of its usual ones, or null. */
+	/** Colours in place of the item's own, or null. */
 	@Nullable
 	short[] colours;
 }

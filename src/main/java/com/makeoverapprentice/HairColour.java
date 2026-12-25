@@ -2,7 +2,7 @@ package com.makeoverapprentice;
 
 import lombok.RequiredArgsConstructor;
 
-/** Where the head's hair colour comes from. */
+/** Where the hair colour comes from. */
 @RequiredArgsConstructor
 public enum HairColour
 {

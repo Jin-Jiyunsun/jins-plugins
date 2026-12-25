@@ -5,8 +5,8 @@ import lombok.RequiredArgsConstructor;
 import net.runelite.api.gameval.NpcID;
 
 /**
- * Beards that can go on any head made for body type A, and the player's own, which goes on all: the NPC who has it, and
- * which of its model pieces and chathead models it is. In the world the jaw comes with it.
+ * Beards for body type A heads, and the player's own: the NPC with it, its model piece and its chathead model. In the
+ * world the jaw is part of the piece.
  */
 @Getter
 @RequiredArgsConstructor
@@ -36,7 +36,7 @@ public enum Beard
 	private final int piece;
 	private final int chatPiece;
 
-	/** How it's shown in the settings. */
+	/** The name shown in the settings. */
 	@Override
 	public String toString()
 	{

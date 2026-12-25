@@ -1,19 +1,19 @@
 package com.makeoverapprentice;
 
-/** A head that can be worn: an NPC and which of its model pieces make up its head and hair. */
+/** A head to wear: an NPC and the model pieces of its head and hair. */
 interface Head
 {
 	int getNpcId();
 
 	int[] getPieces();
 
-	/** Which body type it's for, as those heads differ in size and in where the eyes and ears are. */
+	/** Which body type it's for. They differ in size and in where the eyes and ears are. */
 	default boolean isBodyTypeB()
 	{
 		return false;
 	}
 
-	/** Whether this is the "Your own" choice, a copy of the player's own head. */
+	/** Whether this is the "Your own" choice. */
 	default boolean isNone()
 	{
 		return getNpcId() == -1;

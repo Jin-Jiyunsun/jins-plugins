@@ -5,29 +5,29 @@ import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
 import net.runelite.api.Model;
 
-/** Finds the best place inside the worn head for a small triangle that mustn't be seen, between points of the player's own. */
+/** Finds the best place inside the worn head to hide a small triangle, between points of the player's own head. */
 class InsideHead
 {
-	// Sides to look from: all around at three heights, and from above. The camera is never much below a head.
+	// Heights to look from, in degrees, all around the head. One more side is from above.
 	private static final int[] TILTS = {-10, 20, 50};
 	private static final int TURNS = 8;
-	// Of each, the way to it, and the ways to the right and up as seen from there.
+	// For each side: the direction to it, and right and up as seen from there.
 	private static final double[][][] SIDES = new double[TILTS.length * TURNS + 1][][];
-	// From how many of those a corner can be seen at most, and if that leaves too few of them.
+	// The most sides a corner can be seen from, and the most if that leaves too few corners.
 	private static final int MOST_SEEN = 2;
 	private static final int MOST_SEEN_AT_ALL = 12;
 	private static final int ENOUGH = 8;
-	// What being seen from a side counts for, as units of size.
+	// The penalty for each side a corner or the middle is seen from, in units of size.
 	private static final int CORNER_SEEN = 6;
 	private static final int MIDDLE_SEEN = 12;
-	// What a unit away from the middle of the head counts for.
+	// The penalty per unit away from the middle of the head.
 	private static final double AWAY = 0.2;
 	private static final int MIDDLE_HEIGHT = 181;
-	// Closer than this in front of a point doesn't count as covering it.
+	// Faces closer than this in front of a point don't cover it.
 	private static final double NEAR = 0.3;
-	// How large the triangle is at least: the square of twice its size.
+	// The least size of the triangle, as the square of twice its area.
 	private static final double LEAST_SIZE = 1;
-	// How many of the best triangles have their middle checked as well.
+	// How many of the best triangles get their middle checked.
 	private static final int TRIES = 8;
 
 	static
@@ -48,12 +48,12 @@ class InsideHead
 	private final float[] x;
 	private final float[] y;
 	private final float[] z;
-	// The points as seen from a side: how far right, how far up and how near.
+	// The points as seen from a side: right, up and near.
 	private final float[] seenAt;
-	// The same of the corners of the faces that face it: a, b and c after each other.
+	// The corners of the faces that face that side: a, b and c in turn.
 	private final float[] flat;
 
-	/** Takes the faces of the worn head that show, and where its points are at rest. */
+	/** Takes the worn head's visible faces and its rest positions. */
 	InsideHead(Model head, IntPredicate shows, float[] x, float[] y, float[] z)
 	{
 		corners = HeadBuilder.corners(head);
@@ -65,7 +65,7 @@ class InsideHead
 		this.z = z;
 	}
 
-	/** The three of these points that a triangle between is seen least of, or null if all can be seen. */
+	/** The three points whose triangle is seen the least, or null if all can be seen. */
 	int[] find(int[] points, float[] pointX, float[] pointY, float[] pointZ)
 	{
 		double[][] places = new double[points.length][];
@@ -138,7 +138,7 @@ class InsideHead
 		return count == 0 ? null : Arrays.stream(best[least]).map(i -> points[i]).toArray();
 	}
 
-	/** From how many sides each of these places can be seen; those over the most that's wanted aren't looked at any further. */
+	/** How many sides each place is seen from. Stops counting past the most that's wanted. */
 	private int[] seen(double[][] places, int most)
 	{
 		int[] seen = new int[places.length];
@@ -156,7 +156,7 @@ class InsideHead
 		return seen;
 	}
 
-	/** Lays out the faces as they look from a side. Returns how many face it, as the game doesn't draw others. */
+	/** Lays out the faces as seen from a side. Returns how many face it. */
 	private int flatten(double[][] side)
 	{
 		double[] near = side[0];
@@ -202,7 +202,7 @@ class InsideHead
 			double ay = flat[at + 1] - up;
 			double by = flat[at + 4] - up;
 			double cy = flat[at + 7] - up;
-			// How much of the face is across from each corner.
+			// The part of the face across from each corner.
 			double a = bx * cy - cx * by;
 			double b = cx * ay - ax * cy;
 			double c = ax * by - bx * ay;

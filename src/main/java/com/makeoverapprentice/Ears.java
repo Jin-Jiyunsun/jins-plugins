@@ -3,7 +3,7 @@ package com.makeoverapprentice;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-/** Which ears to have, on a chosen head or the player's own. */
+/** The shape of the ears, on a chosen head or the player's own. */
 @Getter
 @RequiredArgsConstructor
 public enum Ears
@@ -13,7 +13,7 @@ public enum Ears
 
 	private final String name;
 
-	/** How it's shown in the settings. */
+	/** The name shown in the settings. */
 	@Override
 	public String toString()
 	{

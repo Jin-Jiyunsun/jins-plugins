@@ -18,42 +18,40 @@ import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
 
 /**
- * Shows the worn head in the player's dialogue. The game makes the head in there itself and can't be handed another
- * one, so its own is taken out and the worn one is drawn in its place, just as the game would: seen from the same
- * side, playing the same animation, cut off at the same edges and behind the words.
+ * Shows the worn head in the player's dialogue: takes the game's own head out of the widget and draws the worn one in
+ * its place, with the same angle, animation and edges, behind the words.
  */
 class DialogueHead extends Overlay
 {
-	// How far to either side of its middle a head can reach, in pixels; the widest mask comes to about 150.
+	// The furthest a head reaches to either side of its middle, in pixels.
 	private static final int REACH = 176;
-	// The dialogue's words, which the game draws after the head.
+	// The widgets with the dialogue's words.
 	private static final int[] WORDS = {InterfaceID.ChatRight.NAME, InterfaceID.ChatRight.TEXT, InterfaceID.ChatRight.CONTINUE};
 
-	// How long a look has to last for its head to be made ahead of a dialogue, in client cycles of 20 ms. Until then it
-	// may be one of many that are being tried on.
+	// How long a look has to last before its head is made ahead of a dialogue, in client cycles of 20 ms.
 	private static final int SETTLED = 25;
 
 	private final Client client;
 	private final HeadBuilder headBuilder;
 
-	// The look shown and its head, which is null to leave the player's own.
+	// The look shown and its head, or null for the player's own.
 	private Look look;
 	private Chathead head;
-	// The last look a head was wanted for, and since when.
+	// The last look asked for, and since when.
 	private Look next;
 	private int since;
 
-	// The dialogue's head widget while the game's own head is out of it, and the id that head goes by.
+	// The widget the game's own head was taken out of, and that head's id.
 	private Widget emptied;
 	private int ownHead;
 
-	// Follows the widget's animation, which the game still sets, from its start.
+	// Plays the widget's animation from its start.
 	private final AnimationController animation;
 	private int animationId = -1;
 	private boolean restart;
 	private int lastCycle;
 
-	// What was on screen before the head was drawn over it, row by row.
+	// The pixels under the drawn head, row by row.
 	private int[] covered = new int[0];
 
 	@Inject
@@ -67,7 +65,7 @@ class DialogueHead extends Overlay
 		drawAfterLayer(InterfaceID.ChatRight.SAFEZONE);
 	}
 
-	/** Sets the look to show from this frame on, or null for the player's own head. Runs before each frame is drawn. */
+	/** Sets the look to show, or null for the player's own head. Runs before each frame. */
 	void show(@Nullable Look wanted)
 	{
 		Widget widget = client.getWidget(InterfaceID.ChatRight.HEAD);
@@ -79,12 +77,12 @@ class DialogueHead extends Overlay
 		}
 		else if (!wanted.equals(look) || restart && head != null && head.getMouth() == null)
 		{
-			// Tried again while it's loading, and for each dialogue if it came without a mouth.
+			// Made again while its models are loading, and on each new dialogue if the mouth is missing.
 			make(wanted, widget != null);
 		}
 		if (emptied != null && (emptied != widget || emptied.getModelType() != WidgetModelType.NULL))
 		{
-			// The dialogue closed, or the game has put something else in it.
+			// The dialogue closed, or the widget has something else in it.
 			emptied = null;
 			covered = new int[0];
 		}
@@ -101,14 +99,14 @@ class DialogueHead extends Overlay
 		}
 	}
 
-	/** Makes the head for a look, right now for a dialogue that's open or else once it has lasted a while. */
+	/** Makes the head for a look: right away in an open dialogue, else once the look has lasted a while. */
 	private void make(Look wanted, boolean open)
 	{
 		if (!wanted.equals(next))
 		{
 			next = wanted;
 			since = client.getGameCycle();
-			// Has the game load its models, so they're there by then.
+			// Starts loading its models.
 			headBuilder.loadChathead(wanted);
 		}
 		if (open || client.getGameCycle() - since >= SETTLED)
@@ -130,7 +128,7 @@ class DialogueHead extends Overlay
 		}
 	}
 
-	/** Starts the animation over, as the game does each time it opens a dialogue. */
+	/** Starts the animation over, as the game does when a dialogue opens. */
 	void restart()
 	{
 		restart = true;
@@ -147,7 +145,7 @@ class DialogueHead extends Overlay
 		return null;
 	}
 
-	/** The head as it is in the animation right now. It's a shared model, so it has to be drawn before anything else. */
+	/** The head in its current pose. It's a shared model, so draw it before asking for another. */
 	private Model pose()
 	{
 		int cycle = client.getGameCycle();
@@ -176,14 +174,14 @@ class DialogueHead extends Overlay
 		return posed;
 	}
 
-	/** Draws a model as the game draws it in a widget, inside the given edges. */
+	/** Draws a model like the game does in a widget, inside the given edges. */
 	private void draw(Model model, Widget widget, Rectangle edges)
 	{
 		Rectangle box = widget.getBounds();
 		int x = box.x + box.width / 2;
 		int y = box.y + box.height / 2;
-		// Models are drawn round the middle of the region that's set, but the widget isn't in the middle of the
-		// edges. So the region reaches past the nearer ones, and what's covered there is put back afterwards.
+		// Models are drawn around the middle of the region, which has to be the widget's middle. So the region reaches
+		// past the nearer edges, and what's covered there is put back.
 		Rasterizer rasterizer = client.getRasterizer();
 		int across = Math.min(REACH, Math.min(x, rasterizer.getWidth() - x));
 		int up = Math.max(y - edges.y, edges.y + edges.height - y);
@@ -212,7 +210,7 @@ class DialogueHead extends Overlay
 		model.drawFrustum(0, widget.getRotationZ(), widget.getRotationY(), tilt,
 			0, zoom * Perspective.SINE[tilt] >> 16, zoom * Perspective.COSINE[tilt] >> 16);
 
-		// How much of each row is to the left of the edges, and where the part to the right of them starts.
+		// The width of each row left of the edges, and where the part right of them starts.
 		int left = Math.max(0, Math.min(region.width, edges.x - region.x));
 		int right = Math.max(left, Math.min(region.width, edges.x + edges.width - region.x));
 		for (int row = 0; row < region.height; row++)
@@ -236,7 +234,7 @@ class DialogueHead extends Overlay
 		}
 	}
 
-	/** Puts words back on top of the head: every pixel in their colour that it covered. */
+	/** Puts words back on top of the head: every covered pixel in their colour. */
 	private void uncover(Rectangle area, int colour, Rectangle region, int[] pixels, int width)
 	{
 		for (int y = area.y; y < area.y + area.height; y++)

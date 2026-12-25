@@ -2,14 +2,14 @@ package com.makeoverapprentice;
 
 import lombok.Value;
 
-/** The player's own head, of which a copy is drawn. */
+/** The player's own head, to make a copy of. */
 @Value
 class OwnHead implements Head
 {
 	boolean bodyTypeB;
 	/** The equipment ids of the headgear, hair and beard. */
 	int[] worn;
-	/** For each of those, the colours an item has instead of its usual ones, or null. */
+	/** For each of those, colours in place of the item's own, or null. */
 	short[][] colours;
 
 	@Override

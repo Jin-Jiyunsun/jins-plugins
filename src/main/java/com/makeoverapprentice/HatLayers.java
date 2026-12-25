@@ -6,29 +6,30 @@ import net.runelite.api.Model;
 import net.runelite.api.ModelData;
 
 /**
- * Has a hat on the player's own hair look as the game paints it, also with a graphics plugin. The game goes by the order
- * its faces have: higher ones than the head's go over all of the head, lower ones, such as a lining, before it. A
- * graphics plugin goes by how far away they are for all but players. So each order is a layer that's moved in front of
- * or behind the rest, along the lines it's seen by, which changes nothing else in the picture.
+ * Orders a hat on the player's own hair as the game does with face priorities. Graphics plugins go by depth, so each
+ * priority is a layer that's moved in front of or behind the rest along the lines of sight.
  */
 @RequiredArgsConstructor
 class HatLayers
 {
-	/** How far down each next copy of the hat is while it's joined to the head, clear of all else. */
+	/** How far down each copy of the hat is while it's joined to the head. */
 	static final int APART = 3000;
-	// From here on orders go in between the others by how far away they are, as the head's own does.
+	// Priorities from here on are ordered by distance.
 	static final int BY_DISTANCE = 10;
-	// How far apart layers are, and how thin one can get.
+	// The space between layers, and the least thickness of one.
 	private static final double GAP = 1;
 	private static final double THICKNESS = 4;
 
-	/** The points of each layer: those over the head from the lowest order up, and those before it from the highest down. */
+	/**
+	 * The points of each layer: those over the head from the lowest priority up, and those behind it from the highest
+	 * down.
+	 */
 	private final int[][] over;
 	private final int[][] under;
-	/** The points of all else that shows. */
+	/** The points of everything else that shows. */
 	private final int[] rest;
 
-	/** How many layers a hat has. It takes a copy for each, as their faces have corners in common. */
+	/** How many layers a hat has, which is how many copies it takes. */
 	static int count(ModelData hat)
 	{
 		byte[] orders = hat.shallowCopy().light().getFaceRenderPriorities();
@@ -36,12 +37,11 @@ class HatLayers
 	}
 
 	/**
-	 * Brings the copies of a hat back up onto the head and leaves each with the faces of one layer. Only once it's lit,
-	 * as all of them count for the shades.
+	 * Brings the copies of a hat back up onto a lit head, each with only the faces of one layer.
 	 *
 	 * @param start the first face of the first copy
-	 * @param end the first after the last
-	 * @param faces how many a copy has
+	 * @param end the face after the last copy
+	 * @param faces how many faces a copy has
 	 */
 	static HatLayers find(Model model, int start, int end, int faces)
 	{
@@ -53,7 +53,7 @@ class HatLayers
 				y[point] -= y[point] > APART ? APART : HatFit.APART;
 			}
 		}
-		// Forgets how large it was before.
+		// Clears the measured bounds.
 		model.translate(0, 0, 0);
 		int[] shown = model.getFaceColors3();
 		byte[] orders = model.getFaceRenderPriorities();
@@ -91,7 +91,7 @@ class HatLayers
 		return faces.flatMap(face -> IntStream.of(a[face], b[face], c[face])).distinct().toArray();
 	}
 
-	/** Moves the layers to where they're painted right, seen from here. */
+	/** Moves the layers into place for this camera position. */
 	void place(Model head, double[] camera)
 	{
 		float[][] places = {head.getVerticesX(), head.getVerticesY(), head.getVerticesZ()};
@@ -132,7 +132,7 @@ class HatLayers
 		}
 	}
 
-	/** How far away the nearest and the furthest of these points are. */
+	/** The distances to the nearest and furthest of these points. */
 	private static double[] reach(float[][] places, int[] points, double[] camera, double[] ahead)
 	{
 		double near = Double.MAX_VALUE;
@@ -157,8 +157,8 @@ class HatLayers
 	}
 
 	/**
-	 * Moves points along the lines they're seen by, from one stretch of distances to another. Evenly by one over the
-	 * distance, as that keeps flat faces flat, so those right behind each other stay in order.
+	 * Moves points along the lines of sight, from one range of distances to another. It's even in one over the
+	 * distance, which keeps flat faces flat.
 	 */
 	private static void move(float[][] places, int[] points, double[] camera, double[] ahead, double[] from, double near, double far)
 	{

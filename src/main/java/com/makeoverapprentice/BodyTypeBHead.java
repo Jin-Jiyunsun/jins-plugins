@@ -4,11 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import net.runelite.api.gameval.NpcID;
 
-/**
- * Heads made for body type B, mostly women. Pieces are indexes into the NPC's model list, picked from
- * the cache by their head bones. Hats with hair modelled underneath are left out, and so are glasses. A jaw
- * of its own is too, as that comes with the player's beard.
- */
+/** Heads for body type B. Pieces are indexes into the NPC's model list, without hats, glasses and separate jaws. */
 @Getter
 @RequiredArgsConstructor
 public enum BodyTypeBHead implements Head
@@ -77,7 +73,7 @@ public enum BodyTypeBHead implements Head
 		return true;
 	}
 
-	/** How it's shown in the settings. */
+	/** The name shown in the settings. */
 	@Override
 	public String toString()
 	{

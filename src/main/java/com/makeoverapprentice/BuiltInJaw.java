@@ -5,20 +5,17 @@ import java.util.Set;
 import javax.annotation.Nullable;
 import net.runelite.api.ModelData;
 
-/**
- * Takes the jaw out of heads that have it built into their hair's model, for one with a beard to go in. It's the players'
- * plain jaw on all of them, but cut up differently or a little off on some, as hair hangs over it.
- */
+/** Finds and cuts out the jaw of heads that have it built into their hair's model, to make room for a beard. */
 final class BuiltInJaw
 {
-	// How far from the plain jaw the corners and the middle of a built-in one's faces are at most.
+	// The most a built-in jaw's corners and face middles can be away from the plain jaw.
 	private static final double CORNERS = 2;
 	private static final double MIDDLE = 1.2;
-	// How far a corner can be from the point of the plain jaw it stands for, if the three make one of its faces.
+	// The most a corner can be away from its point of the plain jaw, if all three make one of its faces.
 	private static final double SNAP = 5;
-	// Fewer faces than this aren't a jaw, only skin next to where one goes.
+	// The fewest faces that count as a jaw.
 	private static final int FEWEST = 6;
-	// How many places along the side of a face of the plain jaw to measure from.
+	// Steps along the side of a plain jaw's face to measure from.
 	private static final int STEPS = 12;
 
 	private BuiltInJaw()
@@ -26,10 +23,10 @@ final class BuiltInJaw
 	}
 
 	/**
-	 * Which faces of a head are its jaw.
+	 * Finds which faces of a head are its jaw.
 	 *
-	 * @param skin which of them can be
-	 * @return null if it has none
+	 * @param skin which faces can be part of it
+	 * @return null if there's no jaw
 	 */
 	@Nullable
 	static boolean[] find(ModelData head, boolean[] skin, ModelData plain)
@@ -77,7 +74,7 @@ final class BuiltInJaw
 		return count < FEWEST ? null : jaw;
 	}
 
-	/** A copy of a head for its jaw to be hidden in, with what's round that moved to where all other jaws join on. */
+	/** A copy of a head to hide its jaw in, with the points around it moved to where separate jaws join on. */
 	static ModelData cut(ModelData head, boolean[] jaw, ModelData plain)
 	{
 		ModelData copy = head.shallowCopy().cloneVertices();
@@ -97,7 +94,7 @@ final class BuiltInJaw
 		float[] toX = plain.getVerticesX();
 		float[] toY = plain.getVerticesY();
 		float[] toZ = plain.getVerticesZ();
-		// All of the plain jaw's points are on its edge but the tip of the chin, the only one in the middle.
+		// The tip of the chin is the only point that isn't on the jaw's edge.
 		int tip = 0;
 		for (int point = 0; point < plain.getVerticesCount(); point++)
 		{
@@ -117,7 +114,7 @@ final class BuiltInJaw
 		return copy;
 	}
 
-	/** The point of a model nearest to a place, but for one that doesn't count; -1 if none is within so far. */
+	/** The model's nearest point to a place, leaving out one, or -1 if none is close enough. */
 	private static int nearest(ModelData model, float x, float y, float z, double within, int not)
 	{
 		double least = within * within;
@@ -134,7 +131,7 @@ final class BuiltInJaw
 		return nearest;
 	}
 
-	/** Places all over a model's faces, close together, by axis. */
+	/** Closely spaced places all over a model's faces, by axis. */
 	private static float[][] placesOn(ModelData model)
 	{
 		float[][] places = {model.getVerticesX(), model.getVerticesY(), model.getVerticesZ()};
@@ -179,7 +176,7 @@ final class BuiltInJaw
 		return x * x + y * y + z * z;
 	}
 
-	/** One number for where a point is. Unmoved models have all of theirs at whole units. */
+	/** A key for a point's position. Unmoved models only have whole units. */
 	private static long place(float[] x, float[] y, float[] z, int point)
 	{
 		return (long) x[point] << 40 ^ ((long) y[point] & 0xFFFFF) << 20 ^ (long) z[point] & 0xFFFFF;

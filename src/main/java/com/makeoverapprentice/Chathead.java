@@ -8,10 +8,10 @@ import net.runelite.api.Model;
 @Value
 class Chathead
 {
-	/** Null if the game's own looks the same. */
+	/** Null if it would look the same as the game's own. */
 	@Nullable
 	Model model;
-	/** How its mouth moves, or null if that isn't known. */
+	/** How the mouth moves, or null if unknown. */
 	@Nullable
 	Mouth mouth;
 }

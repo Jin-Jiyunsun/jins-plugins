@@ -52,9 +52,8 @@ import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 /**
- * Hides the player's own head and draws an NPC's head that copies its every move: the game
- * still animates the real head with the real body and gear, and each frame the NPC head is
- * moved the way the hidden head moved. Without one chosen it's a copy of the player's own head.
+ * Hides the player's own head and draws an NPC's in its place, or a copy of their own, moved each frame the way the
+ * hidden head moves.
  */
 @PluginDescriptor(
 	name = "Makeover Apprentice",
@@ -63,18 +62,17 @@ import net.runelite.client.ui.overlay.OverlayManager;
 )
 public class MakeoverApprenticePlugin extends Plugin
 {
-	// The standing pose puts the player's head this far below where it's modelled, so NPC heads go down too.
+	// How far below its modelled height the standing pose puts the player's head, in model units.
 	private static final int HEAD_DROP = 2;
 
-	// The game's skin tones, in the order of the player's skin colour setting (from the client).
+	// The game's skin tones, in the order of the player's skin colour setting.
 	private static final short[] SKIN_TONES = {
 		4550, 4537, 5681, 5673, 5790, 6806, 8076, 4574, 17050, 0, 127, -31821, -17991, 918
 	};
-	// Which of the player's colour settings is skin.
+	// The index of skin in the player's colour settings.
 	private static final int SKIN_SLOT = 4;
 
-	// What the game turns the two colours hair is modelled in into (main colour and shade, see HeadBuilder), in
-	// the order of the player's hair colour setting (from the client's two player colour tables).
+	// The game's hair colours, main colour and shade, in the order of the player's hair colour setting.
 	private static final short[] HAIR_TONES = {
 		6798, 107, 10283, 16, 4797, 7744, 5799, 4634, -31839, 22433, 2983, -11343, 8, 5281, 10438, 3650,
 		-27322, -21845, 200, 571, 908, 21830, 28946, -15701, -14010, -22122, 937, 8130, -13422, 30385
@@ -83,54 +81,55 @@ public class MakeoverApprenticePlugin extends Plugin
 		6554, 115, 10304, 28, 5702, 7756, 5681, 4510, -31835, 22437, 2859, -11339, 16, 5157, 10446, 3658,
 		-27314, -21965, 472, 580, 784, 21966, 28950, -15697, -14002, -22116, 945, 8144, -13414, 30389
 	};
-	// Which of the player's colour settings is hair.
+	// The index of hair in the player's colour settings.
 	private static final int HAIR_SLOT = 0;
-	// How the second hair shade differs from the main colour, as in nearly all of the game's own pairs.
+	// How the second hair shade differs from a custom main colour.
 	private static final int SHADE_SATURATION = -1;
 	private static final int SHADE_LUMINANCE = 10;
-	// How light picked colours are taken to be drawn, see gameColour.
+	// The light at which picked colours match, see gameColour.
 	private static final float HALF_SHADE = 0.75f;
 
-	// How long the last hat stays on while another is loading, in client cycles of 20 ms. Also how many frames the player's own
-	// hair gets to load.
+	// How long the last hat stays on while another is loading, in client cycles of 20 ms, and how many frames the
+	// player's own hair gets to load.
 	private static final int HAT_LOADING = 50;
 
-	// How far down the player's neck goes in the standing pose on each body type, whatever their hair and beard.
+	// The bottom of the player's neck in the standing pose, by body type.
 	private static final int NECK_BOTTOM_A = -162;
 	private static final int NECK_BOTTOM_B = -159;
 	// How far above that the head's skin starts being hidden.
 	private static final int NECK_CUT = 10;
-	// The neck's faces all reach down to within this of the bottom of the skin. The chin's underside stays above it.
+	// Neck faces all reach down to within this of the bottom of the skin. The chin's underside doesn't.
 	private static final float NECK_END = 4.5f;
-	// How far above the bottom of the neck the back of the jaw is, up to the ears, and how far to the front (less is further).
+	// Where the back of the jaw is: its lowest and highest points above the bottom of the neck, and how far to the
+	// front (less is further).
 	private static final float JAW_BOTTOM = 7;
 	private static final float JAW_TOP = 15.5f;
 	private static final float JAW_FRONT = -12;
-	// How many faces of the player's own head are kept at most, so they outweigh those of the neck.
+	// The most faces of the player's own head to keep, more than the neck has.
 	private static final int KEPT = 12;
 	// How far behind the player's neck its copy is.
 	private static final double NECK_BEHIND = 0.5;
-	// How large the underside of a head's chin is at least. Some beards have hardly any, and the player's own stays there.
+	// The least size of a chin's underside. Heads with less keep the player's own there.
 	private static final int CHIN_SIZE = 20;
-	// How far apart points of the head and the player's neck can be and still be where the two meet.
+	// How far apart points of the head and the player's neck can be where the two meet.
 	private static final float NECK_JOIN = 2;
-	// How far apart those can be without a slit where the two can't be joined.
+	// The most two points can be apart without a visible slit.
 	private static final float NECK_GAP = 0.5f;
-	// How far above the bottom of the player's neck the bottom corners of a neck that a head keeps are at most, and how far
-	// from its corners. Some of the players' hairstyles have those a little lower at the back.
+	// How far above the bottom of the player's neck, and how far from its corners, the bottom corners of a head's own
+	// neck can be.
 	private static final float SCARF_BOTTOM = 2;
 	private static final float SCARF_JOIN = 3;
-	// Heads with a neck of their own to keep, such as with a scarf on, so the player's stays hidden: by NPC id.
+	// NPC ids of heads that keep their own neck, such as with a scarf.
 	private static final Set<Integer> NO_NECK_CUT = new HashSet<>(Arrays.asList(
 		NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP
 	));
 
-	// How long the game hasn't put the player in the scene before they count as hidden, in client cycles of 20 ms: once it has
-	// since the last loading, and before that, as 117 HD draws them without telling for about a second after logging in.
+	// How long the player can be missing from the scene before they count as hidden, in client cycles of 20 ms, and the
+	// same right after loading.
 	private static final int GONE = 5;
 	private static final int GONE_LOADING = 150;
 
-	// Where interfaces show the player's own model.
+	// Interfaces that show the player's own model.
 	private static final int[] PLAYER_MODELS = {
 		InterfaceID.Equipment.CONTENTS_MODEL2,
 		InterfaceID.Bankmain.WORNITEMS_CONTAINER_MODEL0,
@@ -164,7 +163,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	@Inject
 	private PlayerBody body;
 
-	// Whether the head is set up and shown this frame, so the draw hook may move it.
+	// Whether the head is shown this frame, so the draw hook can move it.
 	private boolean tracking;
 	private final RenderCallback drawCallback = new RenderCallback()
 	{
@@ -184,36 +183,36 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	};
 
-	// What the head was last built to look like, or null if the game's own shows.
+	// The look the head was last built for, or null if the game's own shows.
 	private Look built;
-	// The neck cut for that head, or 0 if it keeps its own neck.
+	// The height of that head's neck cut, or 0 if it keeps its own neck.
 	private int cutAt;
-	// Whether it uses its own neck anyway, as the player's has a gap where their hair covers it.
+	// Whether it uses its own neck because the player's has a gap.
 	private boolean gap;
-	// Which faces of the player's model are the skin of their own head, and which their neck; and for how many frames it has
-	// gone by colour, as the models that tell for sure are still loading, or 0 once it's known.
+	// The skin faces of the player's own head, how many frames those have gone by colour while models load (0 once
+	// known), and the neck's faces.
 	private BitSet ownSkin = new BitSet();
 	private int skinTries;
 	private List<Integer> ownNeck = new ArrayList<>();
-	// Points of the head's neck, each with the point of the player's own neck it goes along with, and the one of the head it's
-	// joined to instead, or -1.
+	// Points of the head's neck, each with the player's neck point it follows, and the head point it's joined to
+	// instead or -1.
 	private final List<int[]> neckPairs = new ArrayList<>();
-	// How far from that point each of them is, for a neck that's used in place of the player's.
+	// The offset of each from the point it follows, for a neck used in place of the player's.
 	private final List<float[]> neckOffsets = new ArrayList<>();
 	// The faces of the player's own neck that are drawn with the head instead.
 	private final List<Integer> neckFaces = new ArrayList<>();
-	// The points of that copy, if the player's own still shows in front of it.
+	// The points of the neck's copy, if the player's own still shows in front of it.
 	private int[] neckCopy = new int[0];
-	// Corners of the player's faces that are lit again: the face, which corner, its shade, the point there and which way that faces.
+	// Player face corners with changed light: the face, the corner, the shade, the point and its normal.
 	private final List<int[]> relit = new ArrayList<>();
-	// Some of their head's that stay, turned to go where the worn head covers them, and the points they go to. See findKept.
+	// Faces of the player's own head that stay, and the points they're moved to. See findKept.
 	private final List<Integer> keptFaces = new ArrayList<>();
 	private int[] keptPoints;
-	// Where that is while standing, for as long as the same head is worn; null if it hasn't been looked for yet.
+	// The standing positions of those points while the same head is worn, or null if not found yet.
 	private float[][] keptPlace;
-	// The head's colours as it was lit, before the neck is joined to it, and whether that's done.
-	// What colour each of its faces has without light.
+	// The unlit colour of each of the head's faces.
 	private short[] headUnlit;
+	// The head's lit colours before its neck is joined to the body.
 	private int[] headBase1;
 	private int[] headBase2;
 	private int[] headBase3;
@@ -224,44 +223,45 @@ public class MakeoverApprenticePlugin extends Plugin
 	// A hat that's still loading, and since when.
 	private Hat loadingHat;
 	private int loadingSince;
-	// The points of the player's hat on it.
+	// The hat's points on a chosen head.
 	private int[] hatPoints = new int[0];
-	// Or its layers if it's on their own hair.
+	// The hat's layers on the player's own hair.
 	private HatLayers hatLayers;
-	// The worn head: a still copy moved every frame, its unmoved positions kept apart.
+	// The worn head, moved every frame, and its rest positions.
 	private RuneLiteObject headObject;
-	// The world it was put in: the main one, or a boat's own.
+	// The world it's in: the main one, or a boat's own.
 	private WorldView headView;
 	private Model headModel;
 	private float[] headRestX;
 	private float[] headRestY;
 	private float[] headRestZ;
-	// The head's own see-through values, and the fade last copied from the player's head on top.
+	// The head's own transparency, and the fade last copied from the player.
 	private byte[] headAlpha;
 	private int headFade;
 
-	// Which of the game's models of the player it follows.
+	// The model of the player that the head follows.
 	private PlayerBody.Found followed;
 	// The graphics plugin that drew the last frame, or null.
 	private DrawCallbacks renderer;
-	// The tint on the head, as the four numbers of the game's, and its colours without.
+	// The tint on the head, packed into one int, and its colours without it.
 	private int headTint;
 	private int[][] headShades;
-	// Whether the game has put the player in the scene in the last frame, and since the last loading; and when it last had.
+	// Whether the player was put in the scene in the last frame, whether they have been since the last loading, when
+	// they last were, and whether they count as hidden.
 	private boolean added;
 	private boolean everAdded;
 	private int lastAdded;
 	private boolean gone;
-	// Whether there's an NPC that's a copy of the player.
+	// Whether an NPC is a copy of the player.
 	private boolean copied;
-	// The choices for which everything has been loaded ahead of time, see preload.
+	// The choices everything has been preloaded for, see preload.
 	private List<Object> preloaded;
 
-	// Whether an interface shows the player as well, and whether the last scene was drawn.
+	// Whether an interface shows the player's model, and whether the last scene was drawn.
 	private boolean inInterface;
 	private boolean sceneDrawn;
 	private final Overlay afterScene = new AfterScene(this::showPlayer);
-	// The colours another plugin or the server has given the headgear, and the equipment id of what they're for.
+	// The headgear's replaced colours, and the equipment id they're for.
 	private ColorTextureOverride headgearColours;
 	private int colouredHeadgear;
 
@@ -290,9 +290,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
-		// A scene load drops the drawn head, so it's added again afterwards; the player's own head stays
-		// hidden meanwhile, as the scene is still drawn while loading. That can be some frames after loading
-		// starts, so it's added again at the end too. Hopping and logging out start over.
+		// Loading a scene drops the drawn head, so it's added again when loading starts and ends. The player's own head
+		// stays hidden meanwhile. Hopping and logging out start over.
 		GameState state = event.getGameState();
 		added = false;
 		everAdded = false;
@@ -323,7 +322,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		copied = hasCopy(client.getTopLevelWorldView());
 	}
 
-	/** Whether there's an NPC in a world, or on a boat there, that has the player's own model, as in some cutscenes. */
+	/** Whether a world, or a boat in it, has an NPC that uses the player's own model. */
 	private static boolean hasCopy(@Nullable WorldView view)
 	{
 		if (view == null)
@@ -349,10 +348,9 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * Takes note of whether the game puts the player in the scene. It doesn't while the server hides them, but the worn head
-	 * is an object of its own.
+	 * Keeps track of whether the game puts the player in the scene, as the server can hide them.
 	 *
-	 * @param drawn whether the last scene was drawn at all
+	 * @param drawn whether the last scene was drawn
 	 */
 	private void lookForPlayer(boolean drawn)
 	{
@@ -373,14 +371,14 @@ public class MakeoverApprenticePlugin extends Plugin
 		dialogueHead.show(transformed() ? null : built == null || isBare(built) ? ownEyes() : built);
 	}
 
-	/** Whether a look is the player's own head with nothing added. In dialogue the game's then stays, but for its eyes. */
+	/** Whether a look is the player's own head with nothing added. */
 	private static boolean isBare(Look look)
 	{
 		return look.getHead().isNone() && look.getGlasses() == Glasses.NONE && look.getEarring() == Earring.NONE
 			&& look.getPipe() == Pipe.NONE && !look.isElfEars();
 	}
 
-	/** Whether the player has been turned into something else, such as a monkey, whose head dialogue shows then. */
+	/** Whether the player is transformed into an NPC. */
 	private boolean transformed()
 	{
 		Player player = client.getLocalPlayer();
@@ -388,10 +386,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return composition != null && composition.getTransformedNpcId() != -1;
 	}
 
-	/**
-	 * Once the scene is drawn, puts the headgear back, so other plugins never find it gone. If an interface shows the player,
-	 * it gets their own head too.
-	 */
+	/** Puts the headgear back once the scene is drawn, and the player's own head if an interface shows it. */
 	private void showPlayer()
 	{
 		sceneDrawn = true;
@@ -402,7 +397,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
-	/** Whether an interface shows the player's own model, such as the one with their equipment bonuses. */
+	/** Whether an interface shows the player's own model. */
 	private boolean isInInterface()
 	{
 		for (int component : PLAYER_MODELS)
@@ -424,7 +419,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		lookForPlayer(drawn);
 		inInterface = isInInterface();
 		tracking = false;
-		// If the last scene hasn't been drawn, such as while it's loading.
+		// In case the last scene wasn't drawn.
 		body.putGearBack();
 
 		Player player = client.getLocalPlayer();
@@ -436,17 +431,16 @@ public class MakeoverApprenticePlugin extends Plugin
 			return;
 		}
 		rememberColours(composition);
-		// A copy has the player's own model, so without a head too if that's hidden.
+		// A copy of the player shares their model, so it would have no head.
 		Look look = gone || copied ? null : wantedLook(composition);
 		if (look == null || renderer != client.getDrawCallbacks()
 			|| built != null && built.getHead().isBodyTypeB() != look.getHead().isBodyTypeB())
 		{
-			// Between the two body types it starts over, and for another graphics plugin, as 117 HD lights models by what
-			// the game only keeps of those made while it's on.
+			// Starts over on another body type or graphics plugin, as 117 HD needs models lit while it's on.
 			clear();
 		}
 		renderer = client.getDrawCallbacks();
-		// The last one stays on while another is still loading.
+		// The last head stays on while another is loading.
 		if (look == null || !look.equals(built) && !build(look) && built == null)
 		{
 			return;
@@ -454,7 +448,7 @@ public class MakeoverApprenticePlugin extends Plugin
 
 		if (inInterface && !drawn)
 		{
-			// It covers the scene, so there's nothing to hide.
+			// The scene is covered, so there's nothing to hide.
 			body.showHead();
 			return;
 		}
@@ -470,7 +464,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		{
 			skinTries = found == followed ? skinTries : 0;
 			followed = found;
-			// The neck is copied as the game has it.
+			// The neck is copied with the game's own light.
 			found.restore();
 			findSkin(model, composition);
 			gap = cutAt > 0 && hasGap(model);
@@ -488,13 +482,13 @@ public class MakeoverApprenticePlugin extends Plugin
 		found.relight(model, relit);
 		for (int i = 0; i < keptFaces.size(); i++)
 		{
-			// Every other one faces the other way.
+			// Every other face is turned the other way.
 			found.turn(model, keptFaces.get(i), keptPoints[0], keptPoints[1 + i % 2], keptPoints[2 - i % 2]);
 		}
 		track(player, model);
 		if (view != headView)
 		{
-			// Still registered then, but in the old world.
+			// The object is still in the old world.
 			hideObject();
 		}
 		if (!client.isRuneLiteObjectRegistered(headObject))
@@ -505,9 +499,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		tracking = true;
 	}
 
-	/**
-	 * What the player's head is to look like: a chosen one, or a copy of their own. Null leaves the game's.
-	 */
+	/** The look the player should have: a chosen head or a copy of their own, or null for the game's. */
 	@Nullable
 	private Look wantedLook(PlayerComposition composition)
 	{
@@ -518,15 +510,13 @@ public class MakeoverApprenticePlugin extends Plugin
 		boolean own = head.isNone();
 		if (PlayerBody.hidesHair(composition) || PlayerBody.isInvisible(composition))
 		{
-			// Such headgear covers most of the head, and without a body there's nothing to put one on, so it stays as the
-			// game shows it.
+			// Headgear that hides the hair, and players without a body, stay as the game shows them.
 			return null;
 		}
 		boolean elfEars = config.ears() == Ears.ELVEN;
 		if (own)
 		{
-			// A copy of it can only be made with known hair and colours. A transmog plugin can hide a helmet that hides
-			// the hair, and then there's none.
+			// A copy needs known hair and colours. A transmogged helmet can leave the hair slot empty.
 			if (composition.getTransformedNpcId() != -1 || PlayerBody.worn(composition, KitType.HAIR) == 0
 				|| playerSkin(composition) == -1 || playerHair(composition) == -1)
 			{
@@ -537,15 +527,15 @@ public class MakeoverApprenticePlugin extends Plugin
 		Hat hat = hat(composition);
 		if (hat == null && loadingHat != null && client.getGameCycle() - loadingSince >= HAT_LOADING)
 		{
-			// Its models can't be told, such as after a game update, so all stays as the game shows it.
+			// The headgear's models can't be read.
 			return null;
 		}
 		int ownBeard = PlayerBody.worn(composition, KitType.JAW);
 		ownBeard = headBuilder.beardFaces(ownBeard, composition.getGender() == 1) == 0 ? 0 : ownBeard;
-		// Masks and the like leave no beard, as in the game.
+		// Masks hide the beard.
 		boolean covered = ownBeard == 0 && PlayerBody.headgear(composition) != 0;
 		Beard beard = covered ? Beard.NONE : own || head.isBodyTypeB() ? Beard.OWN : config.beardBodyTypeA();
-		// A chosen head always takes the player's skin colour, or the NPC's own if the player's isn't a known tone.
+		// A chosen head always has the player's skin colour if it's known.
 		return new Look(head, playerSkin(composition), hairColours(composition, own ? HairColour.OWN : config.hairColour()),
 			beard, beard == Beard.OWN ? ownBeard : 0,
 			glasses, gameColour(config.glassesColour()) & 0xFFFF,
@@ -554,10 +544,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			gameColour(config.eyeColour()) & 0xFFFF, elfEars, hat);
 	}
 
-	/**
-	 * The player's own head with only its eyes in another colour, for dialogue while nothing is worn. Headgear that
-	 * hides the hair can still show the eyes. Null if there's nothing to change.
-	 */
+	/** The player's own head with only its eye colour changed, for dialogue. Null if there's nothing to change. */
 	@Nullable
 	private Look ownEyes()
 	{
@@ -573,16 +560,13 @@ public class MakeoverApprenticePlugin extends Plugin
 			Beard.NONE, 0, Glasses.NONE, 0, Earring.NONE, EarringSide.BOTH, 0, Pipe.NONE, 0, colour & 0xFFFF, false, null);
 	}
 
-	/** The head chosen for the player's body type. Each has its own list, as heads made for the other one don't fit. */
+	/** The head chosen for the player's body type. */
 	private Head chosenHead(PlayerComposition composition)
 	{
 		return composition.getGender() == 0 ? config.headBodyTypeA() : config.headBodyTypeB();
 	}
 
-	/**
-	 * The headgear the player has on, or null. While it's still loading the last one stays
-	 * on for a moment, as in the game.
-	 */
+	/** The player's headgear, or null. The last one stays on for a moment while another is loading. */
 	@Nullable
 	private Hat hat(PlayerComposition composition)
 	{
@@ -607,7 +591,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return client.getGameCycle() - loadingSince < HAT_LOADING ? last : null;
 	}
 
-	/** The colours that what's in a slot has instead of its own, or null. */
+	/** The replaced colours of a slot, or null. */
 	@Nullable
 	private short[] colours(PlayerComposition composition, KitType slot)
 	{
@@ -618,8 +602,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * Remembers which headgear the colours in its place are for, which is what was there when they came. A transmog
-	 * plugin can swap it for another, and one that colours items then leaves them there for a while.
+	 * Remembers which headgear the replaced colours came with, as a transmog plugin can swap the item and leave the
+	 * colours.
 	 */
 	private void rememberColours(PlayerComposition composition)
 	{
@@ -631,7 +615,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
-	/** The player's own head, with all that shows on it in dialogue in the game's order: headgear, hair and beard. */
+	/** The player's own head, with its parts in the game's order for dialogue: headgear, hair and beard. */
 	private OwnHead ownHead(PlayerComposition composition)
 	{
 		KitType[] slots = {KitType.HEAD, KitType.HAIR, KitType.JAW};
@@ -646,9 +630,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * Moves the head to match the player's own and puts it where the player stands. Done at the
-	 * start of the frame. The draw hook then only places it again, as the player's position can still
-	 * move in between (smoothed movement while walking) but their pose can't.
+	 * Moves the head to match the player's own and places it. The draw hook places it again, as the player's position
+	 * can still change during the frame.
 	 */
 	private void track(Player player, Model model)
 	{
@@ -682,12 +665,12 @@ public class MakeoverApprenticePlugin extends Plugin
 				Viewpoint.bringForward(headModel, hatPoints, camera, Viewpoint.HAT_NEARER);
 			}
 		}
-		// A measured model keeps its bounds until it's moved this way, so they'd stay as on the first frame.
+		// Clears the measured bounds, so they're worked out again.
 		headModel.translate(0, 0, 0);
 		headModel.calculateBoundsCylinder();
 	}
 
-	/** Makes the worn head and the player's own neck pass for one. */
+	/** Joins the worn head and the player's own neck. */
 	private void joinNeck(Model model)
 	{
 		if (neckJoined)
@@ -706,10 +689,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		neckJoined = true;
 	}
 
-	/**
-	 * Hides the skin faces of the head's neck, below the neck line, where the player's own neck shows
-	 * instead. NPC necks face mostly down, away from the light, and come out a flat dark colour.
-	 */
+	/** Hides the skin faces of the head's neck where the player's own neck shows instead. */
 	private void hideNeckStub()
 	{
 		if (cutAt <= 0 || gap)
@@ -731,7 +711,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			.boxed().collect(Collectors.toList());
 	}
 
-	/** Finds out which faces of the player's own head are skin, and which of those their neck. */
+	/** Finds the skin faces of the player's own head, and which of those are the neck. */
 	private void findSkin(Model player, PlayerComposition composition)
 	{
 		HeadFaces.Ranges ranges = followed.getRanges();
@@ -749,18 +729,18 @@ public class MakeoverApprenticePlugin extends Plugin
 			.boxed().collect(Collectors.toList());
 	}
 
-	/** Whether the player's own neck leaves a gap that the head's own doesn't, as some hairstyles leave out what they cover. */
+	/** Whether the player's own neck leaves a gap that the head's own neck would close. */
 	private boolean hasGap(Model player)
 	{
 		List<Integer> other = headNeck();
 		int[][] corners = HeadBuilder.corners(player);
 		int[][] headCorners = HeadBuilder.corners(headModel);
-		// Without a graphics plugin, the head's own would be drawn over hair that hangs round it, which covers the gap anyway.
+		// Without a graphics plugin, the head's own neck would be drawn over hair that hangs around it.
 		if (other.isEmpty() || !client.isGpu() && (hangsLow() || !isWhole(other, headCorners, headRestY)))
 		{
 			return false;
 		}
-		// It can also end too low to reach the head, or have another shape there.
+		// The player's neck can also end too low, or have another shape at the top.
 		float middle = neckBottom() - NECK_END;
 		float most = client.isGpu() ? NECK_JOIN : NECK_GAP;
 		Set<Integer> points = points(player, ownNeck);
@@ -768,7 +748,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			|| points(headModel, other).stream().anyMatch(point -> headRestY[point] < middle && nearest(point, points, most) == -1);
 	}
 
-	/** Whether each edge that the head's neck shares with the rest of it is one of the player's own neck too. */
+	/** Whether each edge the head's neck shares with the rest of the head is also on the player's own neck. */
 	private boolean meetsAllRound(Model player, List<Integer> headNeck, float most)
 	{
 		Map<Integer, Integer> own = new HashMap<>();
@@ -790,13 +770,13 @@ public class MakeoverApprenticePlugin extends Plugin
 			.mapToObj(i -> edge(corners[i][face], corners[(i + 1) % corners.length][face]))).collect(Collectors.toSet());
 	}
 
-	/** Two points as one number, whichever comes first. */
+	/** A key for an edge between two points, in either order. */
 	private static long edge(int one, int other)
 	{
 		return (long) Math.min(one, other) << 32 | Math.max(one, other);
 	}
 
-	/** The faces of the head, hair and all, that have a point in common with its neck. */
+	/** The head's faces that share a point with its neck. */
 	private List<Integer> roundNeck(List<Integer> headNeck)
 	{
 		int[][] corners = HeadBuilder.corners(headModel);
@@ -819,7 +799,9 @@ public class MakeoverApprenticePlugin extends Plugin
 		return points;
 	}
 
-	/** The faces of the player's own head that show with the worn one: their neck, and what's under their chin if the head has nothing there. */
+	/**
+	 * The faces of the player's own head that stay visible: the neck, and the chin's underside if the head has none.
+	 */
 	private List<Integer> shownNeck(Model player)
 	{
 		float[] restY = followed.getRestY();
@@ -831,13 +813,13 @@ public class MakeoverApprenticePlugin extends Plugin
 			.boxed().collect(Collectors.toList());
 	}
 
-	/** Whether the head has hair that hangs down to the bottom of the neck. */
+	/** Whether the head has hair that reaches the bottom of the neck. */
 	private boolean hangsLow()
 	{
 		return !below(headModel, face -> face < headExtras && headBase3[face] != -2 && !headSkin[face], headRestY, neckBottom() - NECK_END).isEmpty();
 	}
 
-	/** Whether these faces of a neck go all the way round: each edge from its top to its bottom is in two of them. */
+	/** Whether a neck goes all the way around: each edge from top to bottom is in two of its faces. */
 	private boolean isWhole(List<Integer> neck, int[][] corners, float[] restY)
 	{
 		float middle = neckBottom() - NECK_END;
@@ -858,9 +840,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * Has the player's own neck drawn with the head: its faces are copied into ones of the head that never show. With a collar
-	 * on it's hidden on the player, so graphics plugins fit the copy into that. Else it stays, and the game paints it over
-	 * strings and capes. Without a graphics plugin there's no copy, as the head is drawn over all of the player.
+	 * Copies the player's own neck into spare faces of the head, for graphics plugins. With a collar the copy replaces
+	 * the player's neck; without one it's just behind it to close the seam.
 	 */
 	private void takeNeck(Model player)
 	{
@@ -929,14 +910,14 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 		if (!hasCollar(player))
 		{
-			// Theirs stays, so the game paints it over strings and capes, and the copy goes right behind it to close the seam.
+			// The player's own neck stays in front, and the copy goes right behind it.
 			neckFaces.clear();
 			neckCopy = points.values().stream().mapToInt(point -> point).toArray();
 		}
 		neckFaces.forEach(followed::hide);
 	}
 
-	/** Whether the player has something on that the game draws as late as the head, such as a skillcape's collar. */
+	/** Whether the player wears something that's drawn as late as the head, such as a skillcape's collar. */
 	private boolean hasCollar(Model player)
 	{
 		byte[] orders = player.getFaceRenderPriorities();
@@ -945,7 +926,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			&& orders[face] < HatLayers.BY_DISTANCE && shown[face] != -2 && !followed.getRanges().contains(face));
 	}
 
-	/** The points of the player's neck that meet the head, no further off than this, with the head's own there. */
+	/** The player's neck points that meet the head within this distance, each with the head's point there. */
 	private Map<Integer, Integer> neckTop(Model player, List<Integer> headNeck, float most)
 	{
 		Set<Integer> edge = points(headModel, headNeck);
@@ -954,7 +935,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		Map<Integer, Integer> joined = new HashMap<>();
 		for (int point : edge)
 		{
-			// The bottom goes along with the body.
+			// The bottom follows the body.
 			int own = nearest(point, neck, headRestY[point] < neckBottom() - NECK_END ? most : NECK_GAP);
 			if (own != -1)
 			{
@@ -964,7 +945,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return joined;
 	}
 
-	/** Where the head's points are at rest along each axis, those of the neck included. */
+	/** The head's rest positions by axis, with the neck's joined points in place. */
 	private float[][] restWithNeck()
 	{
 		float[][] head = {headRestX, headRestY, headRestZ};
@@ -981,10 +962,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return at;
 	}
 
-	/**
-	 * Has the head lit along with the body where the two meet, and the neck, as in the game, where they're one model. The body
-	 * is lit again there as well, as it has the light of the player's own hair.
-	 */
+	/** Lights the neck, and the places where head and body meet, as if they were one model, like the game does. */
 	private void lightWithBody(Model player)
 	{
 		relit.clear();
@@ -1038,7 +1016,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			int neckFace = face;
 			if (neckCopy.length == 0 && isShown(face, colours[2]))
 			{
-				// Their neck, if there's no copy of it.
+				// The player's neck, if it isn't copied.
 				light.add(SharedLight.Part.WORN_HEAD, ownAt, corners[0][face], corners[1][face], corners[2][face]);
 				Arrays.stream(corners).forEach(corner -> light.addNeck(ownAt, corner[neckFace]));
 			}
@@ -1060,7 +1038,7 @@ public class MakeoverApprenticePlugin extends Plugin
 				{
 					continue;
 				}
-				// For faces with a texture the game has the light only.
+				// Textured faces only have a brightness.
 				boolean textured = textures != null && textures[face] != -1;
 				int bright = SharedLight.brightness(way);
 				headColours[i][face] = textured ? lightness(bright) : headUnlit[face] & 0xFF80 | lightness((headUnlit[face] & 127) * bright >> 7);
@@ -1070,7 +1048,7 @@ public class MakeoverApprenticePlugin extends Plugin
 				}
 			}
 		}
-		// Where the player's own neck meets the head, it gets the light that has there.
+		// Where the player's own neck meets the head, it gets the head's light.
 		Map<Integer, Integer> meets = new HashMap<>();
 		neckPairs.stream().filter(pair -> pair[2] != -1).forEach(pair -> meets.put(pair[1], pair[2]));
 		for (int face = 0; face < player.getFaceCount(); face++)
@@ -1089,7 +1067,7 @@ public class MakeoverApprenticePlugin extends Plugin
 				int before = SharedLight.brightness(was);
 				int bright = SharedLight.brightness(now);
 				int skin = built.getSkin();
-				// What colour it has without light is only known for skin. Else it's told from the light it had.
+				// The unlit colour is only known for skin. For the rest it's worked out from the old light.
 				boolean isSkin = shade >> 7 == skin >> 7 && (shade & 127) == lightness((skin & 127) * before >> 7);
 				int lightness = isSkin ? (skin & 127) * bright >> 7 : Math.round((shade & 127) * (float) bright / Math.max(1, before));
 				relit.add(new int[]{face, i, shade & ~127 | lightness(lightness), point, now[0], now[1], now[2]});
@@ -1097,19 +1075,19 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
-	/** Whether a face of the player's own head shows, not counting the two that are kept. */
+	/** Whether a face of the player's own head shows, not counting the kept ones. */
 	private boolean isShown(int face, int[] shown)
 	{
 		return followed.getRanges().contains(face) && shown[face] >= 0 && !keptFaces.contains(face);
 	}
 
-	/** What the game makes of a lightness. */
+	/** Limits a lightness like the game does. */
 	private static int lightness(int lightness)
 	{
 		return Math.max(2, Math.min(126, lightness));
 	}
 
-	/** Moves the faces that are kept to where the worn head covers them best, if it does anywhere. */
+	/** Moves the kept faces to where the worn head covers them best, if there's such a place. */
 	private void coverKept(Model player)
 	{
 		if (keptFaces.isEmpty() || !client.isGpu())
@@ -1119,7 +1097,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		float[] restX = followed.getRestX();
 		float[] restY = followed.getRestY();
 		float[] restZ = followed.getRestZ();
-		// The neck goes along with the body, not with the head.
+		// The neck follows the body, not the head.
 		int[] points = below(player, followed.getRanges()::contains, restY, -Float.MAX_VALUE).stream()
 			.mapToInt(point -> point).filter(point -> restY[point] < neckBottom() - JAW_BOTTOM).toArray();
 		int[] same = keptPlace == null ? new int[0] : Arrays.stream(keptPlace).flatMapToInt(place -> Arrays.stream(points)
@@ -1139,11 +1117,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
-	/**
-	 * Fades the NPC head as the player's hidden head is faded: some animations, such as teleports,
-	 * fade the player out by making their faces see-through rather than by moving them. The game can also have all of the
-	 * player see-through.
-	 */
+	/** Fades the head like the player's hidden one, as some animations do, or like the whole player. */
 	private void copyFade(Model player)
 	{
 		int fade = player.getTransparency() & 0xFF;
@@ -1175,13 +1149,13 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
-	/** How see-through two such values are together, where 255 is fully. */
+	/** Two transparency values combined, where 255 is invisible. */
 	private static int stack(int a, int b)
 	{
 		return 255 - (255 - a) * (255 - b) / 255;
 	}
 
-	/** Gives the head the tint that the game has put over the player, mixed in as graphics plugins do. */
+	/** Gives the head the player's tint, mixed in like graphics plugins do. */
 	private void copyTint(Model player)
 	{
 		int amount = player.getOverrideAmount();
@@ -1205,7 +1179,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			for (int face = 0; face < colours[i].length; face++)
 			{
 				int shade = headShades[i][face];
-				// Numbers below 0 are marks, such as for faces that aren't drawn.
+				// Negative values are marks, such as for hidden faces.
 				boolean plain = tint == 0 || shade < 0 || textures != null && textures[face] != -1;
 				colours[i][face] = plain ? shade : mixed(shade >> 10 & 63, hue, amount) << 10
 					| mixed(shade >> 7 & 7, saturation, amount) << 7 | mixed(shade & 127, lightness, amount);
@@ -1213,17 +1187,13 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
-	/** Part of the way from one to another, in 128ths; -1 for the other leaves it. */
+	/** A value this part of the way to another, in 128ths; -1 for the other leaves it unchanged. */
 	private static int mixed(int from, int to, int part)
 	{
 		return to == -1 ? from : from + (part * (to - from) >> 7);
 	}
 
-	/**
-	 * Asks for the chosen heads' and add-ons' models and the standing pose before the player appears, such
-	 * as on the login screen. loadModelData gives nothing while a model is still loading, so a head first
-	 * built at login would otherwise leave the player's own head showing for a moment.
-	 */
+	/** Loads the chosen models and the standing pose before the player appears, so the head is there right at login. */
 	private void preload()
 	{
 		List<Object> wanted = Arrays.asList(config.headBodyTypeA(), config.headBodyTypeB(), config.beardBodyTypeA(), config.glasses(),
@@ -1249,7 +1219,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		ready &= earring == Earring.NONE || loaded(earring.getNpcId(), earring.getPiece());
 		Pipe pipe = config.pipe();
 		ready &= pipe == Pipe.NONE || loaded(pipe.getNpcId(), pipe.getPiece());
-		// For elf ears.
+		// The elf ears' models.
 		ready &= loaded(HeadBuilder.ELF, 0);
 		if (ready)
 		{
@@ -1257,7 +1227,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
-	/** Whether an NPC's model piece is there, and the standing pose to put it in; asking makes them load. */
+	/** Whether an NPC's model piece and the standing pose are loaded. Asking starts loading them. */
 	private boolean loaded(int npcId, int piece)
 	{
 		ModelData part = headBuilder.loadPiece(npcId, piece);
@@ -1265,10 +1235,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return lit != null && PlayerBody.standingLoaded(client, lit);
 	}
 
-	/**
-	 * The hair colours to give the head, main colour and shade packed into one int, or -1 if the player's
-	 * aren't known.
-	 */
+	/** The hair's main colour and shade packed into one int, or -1 if the player's aren't known. */
 	private int hairColours(PlayerComposition composition, HairColour from)
 	{
 		if (from == HairColour.CUSTOM)
@@ -1284,8 +1251,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * The game's colour that looks most like a picked one. JagexColor.rgbToHSL rounds up, which turns each hue by a step.
-	 * The game shades by lightness alone, which makes pale colours garish, so the saturation is the one in half shade.
+	 * The game colour closest to a picked one, with hue and saturation rounded to the middle of the game's steps. The
+	 * game shades by lightness alone, so the saturation is the one at HALF_SHADE.
 	 */
 	private static short gameColour(Color colour)
 	{
@@ -1303,7 +1270,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return (main & 0xFFFF) << 16 | shade & 0xFFFF;
 	}
 
-	/** The player's hair colour setting, or -1 for one outside the game's hair colour lists. */
+	/** The player's hair colour setting, or -1 if it isn't in the game's list. */
 	private static int playerHair(PlayerComposition composition)
 	{
 		int[] colours = composition.getColors();
@@ -1311,7 +1278,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return setting >= 0 && setting < HAIR_TONES.length && setting < HAIR_SHADES.length ? setting : -1;
 	}
 
-	/** The player's skin colour, or -1 for one outside the game's skin tone list. */
+	/** The player's skin colour, or -1 if it isn't in the game's list. */
 	private static int playerSkin(PlayerComposition composition)
 	{
 		int[] colours = composition.getColors();
@@ -1319,7 +1286,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return tone >= 0 && tone < SKIN_TONES.length ? SKIN_TONES[tone] & 0xFFFF : -1;
 	}
 
-	/** Builds the head and takes its unmoved positions and colours. Returns false if it isn't available (yet). */
+	/** Builds the head and takes its rest positions and colours. Returns false if it isn't available (yet). */
 	private boolean build(Look look)
 	{
 		WornHead worn = headBuilder.build(look);
@@ -1362,9 +1329,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * Finds some faces of the player's own head to keep, half of them facing each way, and where to have them: across the back of the
-	 * jaw, inside it, unless coverKept finds a better place. The game and graphics plugins draw arms and what's held before or
-	 * after a cape by how far away the faces of the head are, and with none of those, capes would cover them.
+	 * Picks faces of the player's own head to keep, hidden at the back of the jaw or by coverKept. Without any, arms
+	 * and held items would be drawn in the wrong order with capes.
 	 */
 	private void findKept(Model player)
 	{
@@ -1396,7 +1362,7 @@ public class MakeoverApprenticePlugin extends Plugin
 				}
 			}
 		}
-		// The largest triangle there is between those points, seen from above; of two mirrored ones always the same.
+		// The largest triangle between those points, seen from above, always the same one of two mirrored ones.
 		int[] jaw = points.stream().mapToInt(point -> point).toArray();
 		float size = 0;
 		for (int a : jaw)
@@ -1421,10 +1387,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
-	/**
-	 * Hides the player's own head, except their neck: its skin faces below the neck line stay, as the
-	 * game shades them and keeps them on the body; the new head's skin is hidden there instead.
-	 */
+	/** Hides the player's own head except the neck. */
 	private void hideOwnHead(Model model, PlayerComposition composition)
 	{
 		HeadFaces.Ranges ranges = followed.getRanges();
@@ -1437,7 +1400,7 @@ public class MakeoverApprenticePlugin extends Plugin
 				followed.hide(face);
 			}
 		}
-		// If headgear is left on, the model starts with it.
+		// Headgear that's left on comes first in the model.
 		int hat = headBuilder.hatFaces(PlayerBody.headgear(composition), built.getHead().isBodyTypeB());
 		for (int face = 0; face < hat && face < ranges.getHairStart(); face++)
 		{
@@ -1445,10 +1408,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
-	/**
-	 * Has the bottom of a neck that the head keeps go along with the player's own, which is in the same place while
-	 * standing. That stays on the body, while the head turns and nods.
-	 */
+	/** Makes the bottom of a head's own neck follow the player's, so it stays on the body. */
 	private void attachNeck(Model player)
 	{
 		neckPairs.clear();
@@ -1457,7 +1417,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		{
 			return;
 		}
-		// Hair can hang near the bottom of the neck, so that's only for corners that some hairstyles leave out.
+		// Hair can hang near the bottom of the neck, so this is only for corners that some hairstyles leave out.
 		Set<Integer> neck = below(player, ownNeck::contains, followed.getRestY(), neckBottom() - NECK_END);
 		Set<Integer> bottom = below(player, followed.getRanges()::contains, followed.getRestY(), neckBottom() - NECK_END);
 		for (int point : below(headModel, face -> face < headExtras, headRestY, neckBottom() - SCARF_BOTTOM))
@@ -1473,7 +1433,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
-	/** The points of a model's wanted faces that are below a height while standing (y points down). */
+	/** The points of a model's wanted faces below a height while standing (y points down). */
 	private static Set<Integer> below(Model model, IntPredicate wanted, float[] restY, float height)
 	{
 		Set<Integer> points = new HashSet<>();
@@ -1491,7 +1451,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return points;
 	}
 
-	/** Which of these points of the player's is nearest to a point of the head while standing, or -1 if none is this near. */
+	/** The nearest of the player's points to a point of the head while standing, or -1 if none is close enough. */
 	private int nearest(int point, Set<Integer> others, float most)
 	{
 		int nearest = -1;
@@ -1508,7 +1468,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return nearest;
 	}
 
-	/** The square of how far a point of the head is from one of the player's while standing. */
+	/** The squared distance between a point of the head and one of the player's while standing. */
 	private double away(int point, int other)
 	{
 		double x = headRestX[point] - followed.getRestX()[other];
@@ -1523,7 +1483,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return Math.min(a, Math.min(b, c)) > line && Math.max(a, Math.max(b, c)) > end;
 	}
 
-	/** How far down the head's skin goes. */
+	/** The bottom of the head's skin. */
 	private float headBottom()
 	{
 		float bottom = -Float.MAX_VALUE;
@@ -1538,7 +1498,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return bottom;
 	}
 
-	/** Whether the head's chin has an underside of its own among the skin below the neck line. */
+	/** Whether the head's chin has an underside of its own. */
 	private boolean hasChin()
 	{
 		float line = neckLine();
@@ -1554,14 +1514,14 @@ public class MakeoverApprenticePlugin extends Plugin
 			{
 				continue;
 			}
-			// Seen from below.
+			// The area seen from below.
 			size += Math.abs((headRestX[b] - headRestX[a]) * (headRestZ[c] - headRestZ[a])
 				- (headRestX[c] - headRestX[a]) * (headRestZ[b] - headRestZ[a])) / 2;
 		}
 		return size >= CHIN_SIZE;
 	}
 
-	/** Below this height (y points down) the player's own neck shows instead of the new head's. */
+	/** Below this height (y points down) the player's own neck shows instead of the head's. */
 	private float neckLine()
 	{
 		return neckBottom() - cutAt;
@@ -1578,19 +1538,18 @@ public class MakeoverApprenticePlugin extends Plugin
 		LocalPoint location = player.getLocalLocation();
 		if (view == null || location == null)
 		{
-			// Taken out of the scene at the start of the next frame; not here, as this may run while it's drawn.
+			// Removed at the start of the next frame, as the scene may be drawing now.
 			return;
 		}
 		headObject.setLocation(location, view.getPlane());
-		// setLocation leaves the height alone. Actors stand at their footprint's height, lifted by any
-		// animation height offset, as RuneLite's own model outlines place them.
+		// setLocation doesn't set the height. Actors stand at their footprint's height plus any animation offset.
 		headObject.setZ(footprintHeight(view, location, player.getFootprintSize()) - player.getAnimationHeightOffset());
 		headObject.setOrientation(player.getCurrentOrientation());
 	}
 
 	/**
-	 * The highest ground under an actor's footprint, as Perspective.getFootprintTileHeight works it out,
-	 * but moving up a level only at the points that are on a bridge tile themselves, as the game does.
+	 * The highest ground under an actor's footprint, moving up a level only at points on a bridge tile, unlike
+	 * Perspective.getFootprintTileHeight.
 	 */
 	private static int footprintHeight(WorldView view, LocalPoint location, int size)
 	{
@@ -1621,9 +1580,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		return height;
 	}
 
-	/**
-	 * The ground height at one point. A bridge's surface is stored one level above the level it's walked on.
-	 */
+	/** The ground height at one point. A bridge's surface is stored one level above the level it's walked on. */
 	private static int groundHeight(WorldView view, int x, int y, int plane)
 	{
 		int tileX = x >> Perspective.LOCAL_COORD_BITS;

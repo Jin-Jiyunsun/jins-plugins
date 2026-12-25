@@ -1,9 +1,8 @@
 package com.makeoverapprentice;
 
 /**
- * Follows how the player's own head moves: from where its vertices sit in the standing pose to
- * where they are this frame, fits the best matching affine transform (least squares), so another
- * head can be moved the same way.
+ * Follows the player's own head: fits an affine transform (least squares) from its vertices in the standing pose to
+ * this frame's, to move another head the same way.
  */
 final class HeadFit
 {
@@ -11,10 +10,10 @@ final class HeadFit
 	private final float[] restX;
 	private final float[] restY;
 	private final float[] restZ;
-	// Inverse of the sum of p p^T over the rest points p = (x, y, z, 1); fixed once taken.
+	// Inverse of the sum of p p^T over the rest points p = (x, y, z, 1).
 	private final double[][] inverse;
 
-	// This frame's transform, rows x, y, z, each (a, b, c, d) for a*x + b*y + c*z + d.
+	// This frame's transform: rows x, y, z, each (a, b, c, d) for a*x + b*y + c*z + d.
 	private final double[][] transform = new double[3][4];
 
 	private HeadFit(int[] vertices, float[] restX, float[] restY, float[] restZ, double[][] inverse)
@@ -80,7 +79,7 @@ final class HeadFit
 		}
 	}
 
-	/** Adds a place to a sum, so many times over. Runs for every point on every frame, so it makes nothing new. */
+	/** Adds a weighted point to a sum. Runs for every point on every frame, so it allocates nothing. */
 	private static void add(double[] sum, double times, double x, double y, double z)
 	{
 		sum[0] += times * x;

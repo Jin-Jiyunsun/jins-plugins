@@ -9,18 +9,17 @@ import net.runelite.api.Client;
 import net.runelite.api.PlayerComposition;
 
 /**
- * Finds which models the player's own hairstyle, beard and headgear have, in dialogue and in the world.
- * The API only has those of NPCs, so they're read from the game's settings files. Those are lists of numbered properties, each with a value whose size
- * goes by the number, and end with a zero.
+ * Finds the models of the player's own hair, beard and headgear, in dialogue and in the world. Reads the game's
+ * settings files: numbered properties with values, up to a zero.
  */
 final class OwnChathead
 {
-	// Where the game keeps the settings of hairstyles and beards, and those of items.
+	// Where the settings of hairstyles and beards are, and those of items.
 	private static final int KITS = 3;
 	private static final int ITEMS = 10;
 
 	private final Client client;
-	// What's been read so far: null for a file that doesn't tell.
+	// What's been read so far, with null for unreadable files.
 	private final Map<Integer, int[]> known = new Recent<>(20);
 	private final Map<Integer, ItemModels> knownItems = new Recent<>(100);
 
@@ -30,9 +29,9 @@ final class OwnChathead
 	}
 
 	/**
-	 * The models of something the player has on, by its equipment id.
+	 * The dialogue models of something the player has on, by equipment id.
 	 *
-	 * @return none if it doesn't show in dialogue; null if that can't be told
+	 * @return empty if it doesn't show in dialogue; null if unknown
 	 */
 	@Nullable
 	int[] models(int equipmentId, boolean bodyB)
@@ -49,7 +48,7 @@ final class OwnChathead
 		return kitModels(equipmentId, false);
 	}
 
-	/** The models of a worn item, by its equipment id, or null if they can't be told. */
+	/** The models of a worn item, by equipment id, or null if unknown. */
 	@Nullable
 	ItemModels itemModels(int equipmentId, boolean bodyB)
 	{
@@ -70,15 +69,15 @@ final class OwnChathead
 		}
 		catch (BufferUnderflowException e)
 		{
-			// Laid out in another way than expected.
+			// The file has another layout.
 		}
 		knownItems.put(key, models);
 		return models;
 	}
 
 	/**
-	 * The models a hairstyle or beard has in the world, by its equipment id; the same as for dialogue otherwise. Of a team
-	 * icon, which goes in the beard's place, only the beard that comes with it.
+	 * The world models of a hairstyle or beard, by equipment id, or null if unknown. For a team icon it's only the
+	 * beard that comes with it.
 	 */
 	@Nullable
 	int[] worldModels(int equipmentId, boolean bodyB)
@@ -111,13 +110,15 @@ final class OwnChathead
 		}
 		catch (BufferUnderflowException e)
 		{
-			// Laid out in another way than expected.
+			// The file has another layout.
 		}
 		known.put(key, models);
 		return models;
 	}
 
-	/** @param world whether to give the models for the world rather than those for dialogue */
+	/**
+	 * @param world whether to give the world models rather than the dialogue ones
+	 */
 	@Nullable
 	private static int[] kitModels(ByteBuffer file, boolean world)
 	{
@@ -152,7 +153,7 @@ final class OwnChathead
 			}
 			else if (property != 3)
 			{
-				// Also other colours or textures, which no hairstyle or beard has.
+				// An unknown property.
 				return null;
 			}
 		}
@@ -174,7 +175,7 @@ final class OwnChathead
 			}
 			else if (property >= 45 && property <= 50)
 			{
-				// Three for body type A, then three for B. The first comes with how far down they go.
+				// Three for body type A, then three for B. The first is followed by how far down they go.
 				int which = (property - 45) % 3;
 				int model = file.getInt();
 				int down = which == 0 ? file.get() & 0xFF : worldDown;
@@ -200,7 +201,7 @@ final class OwnChathead
 		}
 	}
 
-	/** Moves past an item's property. Returns false for an unknown one, as the next can't be found then. */
+	/** Skips an item's property. Returns false for an unknown one. */
 	private static boolean skipItemProperty(ByteBuffer file, int property)
 	{
 		switch (property)
@@ -230,7 +231,7 @@ final class OwnChathead
 				skip(file, 4 * (file.get() & 0xFF));
 				break;
 			case 43:
-				// An option's own options: numbered texts up to a zero.
+				// A submenu: numbered texts up to a zero.
 				skip(file, 1);
 				while (file.get() != 0)
 				{

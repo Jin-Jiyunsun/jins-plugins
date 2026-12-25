@@ -5,18 +5,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Names for the entries of the settings' dropdowns, with a small picture in front. RuneLite shows an entry by its text,
- * and that can be HTML. In the small font, as there'd be no room left for the setting's own name otherwise.
- */
+/** Names for dropdown entries with a small picture in front, as HTML in the small font. */
 final class IconText
 {
 	private static final int SIZE = 42;
-	// On both sides of the picture.
+	// The space on both sides of the picture.
 	private static final int GAP = 1;
-	// Longer names than this go on two lines.
+	// Longer names go on two lines.
 	private static final int ONE_LINE = 9;
-	// How much closer together those are than usual, to fit in a closed dropdown.
+	// How much closer together two lines are than usual, to fit a closed dropdown.
 	private static final int CLOSER = 3;
 
 	private static final Map<Enum<?>, String> KNOWN = new ConcurrentHashMap<>();
@@ -25,13 +22,17 @@ final class IconText
 	{
 	}
 
-	/** @param folder where the picture is, by the entry's name in the code; if there's none it's only the text */
+	/**
+	 * @param folder the pictures' folder, with files by the entries' names in the code; without one it's only text
+	 */
 	static String of(String folder, Enum<?> entry, String name)
 	{
 		return of(folder, entry, name, 0);
 	}
 
-	/** @param space how much further from the picture the name is than usual */
+	/**
+	 * @param space extra room between the picture and the name
+	 */
 	static String of(String folder, Enum<?> entry, String name, int space)
 	{
 		return KNOWN.computeIfAbsent(entry, e -> make(folder, e, name, space));

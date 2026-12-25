@@ -13,15 +13,14 @@ import net.runelite.api.PlayerComposition;
 import net.runelite.api.kit.KitType;
 
 /**
- * Finds which faces of the player's model are their own hair and jaw. The game puts a model together slot by slot, with
- * the hair, hands, feet and jaw last, so once it's known how many faces those have it only takes counting back from the
- * end. That's found out by having it make the model with and without hair and jaw and seeing which faces go missing.
+ * Finds the player's own hair and jaw in their model. The game adds hair, hands, feet and jaw last, so the head is
+ * found by counting faces back from the end.
  */
 final class HeadFaces
 {
 	private static final KitType[] LAST_SLOTS = {KitType.HAIR, KitType.HANDS, KitType.BOOTS, KitType.JAW};
 
-	/** Face ranges [start, end) of the hair and the jaw in the player's model. Only a team icon can come after those. */
+	/** Face ranges [start, end) of the hair and jaw in the player's model. */
 	@Value
 	static class Ranges
 	{
@@ -41,7 +40,7 @@ final class HeadFaces
 			return hairEnd - hairStart + jawEnd - jawStart;
 		}
 
-		/** The vertices at these faces' corners, three per face, in the model's order. */
+		/** The vertices at these faces' corners, three per face, in order. */
 		int[] corners(Model model)
 		{
 			int[] a = model.getFaceIndices1();
@@ -61,7 +60,7 @@ final class HeadFaces
 			return corners;
 		}
 
-		/** The colours of these faces, whatever their shades, out of those of all. */
+		/** The hue and saturation of these faces. */
 		private int[] colours(int[] lit)
 		{
 			int[] colours = new int[size()];
@@ -77,7 +76,7 @@ final class HeadFaces
 		}
 	}
 
-	/** How many faces the hair, the hands and feet, the jaw and what's after it have, and which colours those of the head are in. */
+	/** Face counts of the hair, the hands and feet, the jaw and what's after it, and the head's colours. */
 	@RequiredArgsConstructor
 	private static class Sizes
 	{
@@ -91,7 +90,7 @@ final class HeadFaces
 	// By body type, colours and what's in those slots.
 	private final Map<List<Integer>, Sizes> known = new Recent<>(16);
 
-	/** Where the head is in the player's model, or null if that's to be found out first. */
+	/** Where the head is in the player's model, or null if its sizes aren't known yet. */
 	@Nullable
 	Ranges known(PlayerComposition composition, Model model)
 	{
@@ -109,10 +108,10 @@ final class HeadFaces
 	}
 
 	/**
-	 * Finds that out. The game drops its model for the player along the way. Must run on the client thread. Returns null
-	 * if the head can't be told apart.
+	 * Finds the sizes by having the game make the model without hair and without jaw, which drops its stored one. Must
+	 * run on the client thread. Returns null if the head can't be told apart.
 	 *
-	 * @param beard how many faces of what's in the jaw's place are the jaw at most, as team icons go there too
+	 * @param beard the most faces of the jaw slot that are the jaw, as team icons go there too
 	 */
 	@Nullable
 	Ranges search(Player player, PlayerComposition composition, int beard)
@@ -171,14 +170,14 @@ final class HeadFaces
 	}
 
 	/**
-	 * Where a block of faces was cut out of {@code with} to give {@code without}. Faces near the cut
-	 * can shade differently once it's gone, so this takes the spot where the fewest others disagree.
+	 * Where a block of faces was cut out of {@code with} to give {@code without}: the spot where the fewest other faces
+	 * differ, as those near the cut are shaded differently.
 	 */
 	private static int bestBlock(int[] with, int[] without)
 	{
 		int n = without.length;
 		int cut = with.length - n;
-		// before[x]: faces disagreeing in front of a block at x; after[x]: behind it.
+		// Differing faces in front of a block at x, and behind it.
 		int[] before = new int[n + 1];
 		for (int i = 0; i < n; i++)
 		{
@@ -200,7 +199,7 @@ final class HeadFaces
 		return best;
 	}
 
-	/** Each face's own colour, unlit if the model still has them, else lit. */
+	/** Each face's unlit colour if the model still has it, else the lit one. */
 	private static int[] faceKeys(@Nullable Model model)
 	{
 		if (model == null)

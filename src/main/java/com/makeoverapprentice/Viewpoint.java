@@ -8,12 +8,12 @@ import net.runelite.api.RuneLiteObject;
 import net.runelite.api.WorldView;
 
 /**
- * Where the player's head is seen from on this frame. Brings hats nearer to it while a graphics plugin is on, which goes
- * by how far away things are, so hair doesn't show through them.
+ * Where the camera is relative to the worn head, and moving points towards it, to put hats in front of hair for
+ * graphics plugins that draw by depth.
  */
 final class Viewpoint
 {
-	/** How much nearer than it is a hat is drawn. */
+	/** How much nearer to the camera hats are drawn. */
 	static final double HAT_NEARER = 3;
 
 	private Viewpoint()
@@ -21,7 +21,7 @@ final class Viewpoint
 	}
 
 	/**
-	 * Where the camera is on this frame, among the points of an object's model.
+	 * The camera's position in an object's model space.
 	 *
 	 * @param view the world the object is in
 	 */
@@ -36,7 +36,7 @@ final class Viewpoint
 		Projection boat = view.isTopLevel() ? null : view.getCanvasProjection();
 		if (boat != null)
 		{
-			// The camera isn't in a boat's own world, but the way things there go into its picture tells where it would be.
+			// Works out the camera's position in a boat's own world from how points there are projected.
 			int step = Perspective.LOCAL_TILE_SIZE;
 			float[] here = boat.project(x, z, y);
 			float[][] steps = {boat.project(x + step, z, y), boat.project(x, z + step, y), boat.project(x, z, y + step)};
@@ -49,11 +49,11 @@ final class Viewpoint
 				}
 			}
 		}
-		// Turned to how the model is before the game turns it with the player.
+		// Turned back by the object's orientation.
 		return new double[]{way[0] * cos - way[2] * sin, way[1], way[2] * cos + way[0] * sin};
 	}
 
-	/** Brings points nearer to the camera, or further away for less than 0, along the lines they're seen by, so it looks the same. */
+	/** Moves points towards the camera along the lines of sight, or away from it for negative distances. */
 	static void bringForward(Model head, int[] points, double[] camera, double nearer)
 	{
 		float[] x = head.getVerticesX();
@@ -62,7 +62,7 @@ final class Viewpoint
 		for (int point : points)
 		{
 			double[] way = {camera[0] - x[point], camera[1] - y[point], camera[2] - z[point]};
-			// Not past a camera that's right next to it.
+			// Keeps points from passing a camera that's right next to them.
 			double part = nearer / Math.max(2 * Math.abs(nearer), Math.sqrt(dot(way, way)));
 			x[point] += way[0] * part;
 			y[point] += way[1] * part;

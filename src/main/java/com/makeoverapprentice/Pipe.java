@@ -5,18 +5,17 @@ import lombok.RequiredArgsConstructor;
 import net.runelite.api.gameval.NpcID;
 
 /**
- * Pipes that can be added to any head: the NPC who smokes them, which of its model pieces and chathead models they are,
- * the colours they're modelled in but for the black inside, and how far to move them down and back (model units) on
- * each body type's heads in the world.
+ * Pipes for any head: the NPC with them, their model piece and chathead model, their colours without the black inside,
+ * and how far to move them down and back on each body type, in model units.
  */
 @Getter
 @RequiredArgsConstructor
 public enum Pipe
 {
 	NONE("None", -1, -1, -1, new short[0], 0, 0, 0, 0),
-	// Captain Campbell's, made for a body type A face like the other; on type B they hung in front of the mouth.
+	// Captain Campbell's, made for body type A
 	CURVED("Curved", NpcID.PORT_ROBERTS_CAMPBELL, 3, 2, new short[]{5652}, 0, 0, 3, 5),
-	// Holgart's.
+	// Holgart's, made for body type A
 	STRAIGHT("Straight", NpcID.HOLGARTNOLEGS, 2, 3, new short[]{5904, 6024}, 0, 0, 3, 5);
 
 	private final String name;
@@ -29,7 +28,7 @@ public enum Pipe
 	private final int downB;
 	private final int backB;
 
-	/** How it's shown in the settings. */
+	/** The name shown in the settings. */
 	@Override
 	public String toString()
 	{

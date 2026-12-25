@@ -6,7 +6,7 @@ import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
 
-/** Does something each time the scene has been drawn, for which there's no event. It draws nothing itself. */
+/** Runs something each time the scene has been drawn. Draws nothing itself. */
 class AfterScene extends Overlay
 {
 	private final Runnable action;

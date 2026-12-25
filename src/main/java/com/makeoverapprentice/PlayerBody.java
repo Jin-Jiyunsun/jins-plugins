@@ -23,23 +23,20 @@ import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.kit.KitType;
 
 /**
- * The player's own model, as the game makes it from what they have on, and where their own head is in it. Their
- * headgear comes off for each frame that's drawn and goes back on right after, so other plugins never find it
- * gone. Making a model takes the game a while, so it's asked for no more than needed: it keeps those it has made, by what
- * was on when it was last told of a change and by what an animation has them hold instead.
+ * The player's own model and where their head is in it. Headgear is taken off only while a frame is drawn, and models
+ * are asked for as little as possible, as the game takes a while to make them.
  */
 final class PlayerBody
 {
-	// In the standing pose, points of the player's own head below this height (y points down) can belong to the neck,
-	// which bends with the body.
+	// In the standing pose, points of the head below this height (y points down) can belong to the neck.
 	private static final int NECK_TOP = -174;
-	// Stand-in hairstyles (kit ids) per body type, used when the hair slot is empty.
+	// Stand-in hairstyles (kit ids) per body type, for an empty hair slot.
 	private static final int STAND_IN_HAIR_A = 0;
 	private static final int STAND_IN_HAIR_B = 45;
 	private static final int MOST_KNOWN = 4;
-	// How far down hair reaches at most in the standing pose, with room to spare.
+	// The lowest that hair reaches in the standing pose, with room to spare.
 	private static final int LOWEST_HAIR = -130;
-	// The game's mark for a face that isn't drawn, in place of its last colour.
+	// The game's mark for a face that isn't drawn, in place of its third colour.
 	private static final int HIDDEN = -2;
 
 	/** One of the game's models of the player, and their own head in it. */
@@ -49,27 +46,27 @@ final class PlayerBody
 	{
 		private final HeadFaces.Ranges ranges;
 		private final HeadFit fit;
-		/** Where the points of their own head are while standing, by point of the model. */
+		/** The standing positions of the head's points, by point of the model. */
 		private final float[] restX;
 		private final float[] restY;
 		private final float[] restZ;
-		/** Where the corners of the upper body's faces are then, one face after the other, along each axis. */
+		/** The standing positions of the upper body's face corners, by axis. */
 		private final float[][] body;
-		// The colours its faces are drawn in, which all copies of the model share.
+		// The model's third face colours, a list that all its copies share.
 		private final int[] colours;
-		// What those were of the faces that have been hidden, and the mark for hidden ones for all others.
+		// The original colours of hidden faces, and the hidden mark for all others.
 		private int[] shown;
-		// The last face that has been hidden, or -1 if none are.
+		// The last hidden face, or -1 for none.
 		private int hidden = -1;
-		// Which faces have been given other corners, with the ones they had, and the model's lists of those.
+		// The original corners of turned faces, and the model's corner lists.
 		private final Map<Integer, int[]> turned = new HashMap<>();
 		private int[][] corners;
-		// The model's lists that light goes by: the shades of each corner of its faces, then which way its points face along each
-		// axis; and what was in those where that has been changed, by place in the list and which list it is.
+		// The original values of changed light, by place and list, and the model's lists: three of corner shades, then
+		// three of point normals.
 		private final Map<Integer, Integer> relit = new HashMap<>();
 		private int[][] lights;
 
-		/** Hides a face. Other plugins can hide some of their own in the same list, so only this one is remembered. */
+		/** Hides a face and remembers its colour. Other plugins can hide faces in the same list. */
 		void hide(int face)
 		{
 			if (colours[face] == HIDDEN)
@@ -86,7 +83,7 @@ final class PlayerBody
 			colours[face] = HIDDEN;
 		}
 
-		/** Whether the head is hidden, and no other plugin has put back how it was. */
+		/** Whether the head is still hidden, as other plugins can undo it. */
 		boolean isHidden()
 		{
 			return hidden != -1 && colours[hidden] == HIDDEN;
@@ -112,8 +109,7 @@ final class PlayerBody
 		}
 
 		/**
-		 * Gives corners of its faces another light: for each the face, which corner of it, the shade, the point there and which
-		 * way that faces, which 117 HD lights by.
+		 * Changes the light of face corners. Each entry is the face, the corner, the shade, the point and its normal.
 		 */
 		void relight(Model model, List<int[]> corners)
 		{
@@ -143,13 +139,13 @@ final class PlayerBody
 			}
 		}
 
-		/** What the last colour of a face was before it was hidden. */
+		/** The third colour of a face before it was hidden. */
 		int original(int face)
 		{
 			return colours[face] == HIDDEN && hidden != -1 ? shown[face] : colours[face];
 		}
 
-		/** Puts the faces back that this has hidden or turned, and the light it has changed. */
+		/** Undoes all hiding, turning and lighting done here. */
 		void restore()
 		{
 			relit.forEach((number, was) ->
@@ -175,31 +171,30 @@ final class PlayerBody
 	private final HeadBuilder headBuilder;
 	private final HeadFaces faces = new HeadFaces();
 
-	// The game's list of what the player has on while it's changed for a frame, and what's really in it.
+	// The game's list of the player's equipment while it's changed for a frame, and its real contents.
 	private int[] changedLook;
 	private int[] realLook;
-	// What's in the headgear's place then: a number below those of hairstyles and items, so the game shows nothing for it.
-	// Another one has the game make all models again.
+	// The number in the headgear's slot meanwhile, for which the game shows nothing. A new number makes the game build
+	// all models again.
 	private int takenOff = 1;
-	// Whether the game has been told of that look, so it shows the player that way until it's told of another.
+	// Whether the game has been told of the changed look.
 	private boolean told;
 
-	// What the player really had on when their model was last looked at, what was left of that without headgear, and which
-	// animation they were in.
+	// Hashes of the player's real look and of the look without headgear, and their animation, when the model was last
+	// checked.
 	private int look;
 	private int bare;
 	private int animation;
-	// The game tick on which their own head couldn't be found, to try again on the next one.
+	// The game tick on which the head couldn't be found, to try again on the next one.
 	private int failedTick = -1;
 
-	// The models found out about for this look, by their colours, and prints of those known to be without the headgear.
+	// The known models of this look, by their colour list, and prints of those known to be without headgear.
 	private final Map<int[], Found> known = new IdentityHashMap<>();
 	private final Set<Integer> right = new HashSet<>();
-	// Where the corners of their own head are in the standing pose, and then those of the upper body, by axis and by what they
-	// have on.
+	// The standing positions of the head's corners, then the upper body's, by axis and equipment.
 	private final Map<List<Integer>, float[][]> standing = new Recent<>(6);
 
-	// This frame's model, which is the game's shared one, so only good until any other is asked for.
+	// This frame's model. It's shared by the game, so only valid until another is asked for.
 	@Getter
 	private Model model;
 	private Found found;
@@ -212,10 +207,9 @@ final class PlayerBody
 	}
 
 	/**
-	 * Gets the player ready for the frame that's about to be drawn, without headgear as the worn head comes with it, and
-	 * finds their own head in the model for it.
+	 * Takes headgear off for the frame about to be drawn, and finds the player's own head in the model.
 	 *
-	 * @return null if there's no head to follow, or not yet
+	 * @return null if there's no head to follow (yet)
 	 */
 	@Nullable
 	Found dress(Player player, PlayerComposition composition)
@@ -223,7 +217,7 @@ final class PlayerBody
 		putGearBack();
 		if (!told)
 		{
-			// What's known is of models with the headgear on, if anything.
+			// Known models have the headgear on.
 			clear();
 		}
 		int now = hash(composition);
@@ -237,7 +231,7 @@ final class PlayerBody
 		boolean unknown = false;
 		if (same && found != null)
 		{
-			// Before anything is taken off, as the game can make the model now and keep it.
+			// Asked for before anything is taken off, so the game stores it under the current look.
 			model = player.getModel();
 			Found seen = model == null ? null : known.get(model.getFaceColors3());
 			if (model == null || seen != null)
@@ -265,7 +259,7 @@ final class PlayerBody
 		found = model == null ? null : known.get(model.getFaceColors3());
 		if (model != null && found == null && differs && !anew && !right.contains(print(model)))
 		{
-			// Another plugin can have asked for it between two frames, while the headgear was on.
+			// Another plugin may have asked for this model while the headgear was on.
 			tell(composition, true);
 			model = player.getModel();
 		}
@@ -277,17 +271,14 @@ final class PlayerBody
 		return found;
 	}
 
-	/**
-	 * The same with the headgear left on, for while an interface shows the player as well. That's drawn after the scene, from
-	 * the same model.
-	 */
+	/** The same with headgear left on, for when an interface shows the player's model after the scene. */
 	@Nullable
 	Found dressFully(Player player, PlayerComposition composition)
 	{
 		if (worn(composition, KitType.HAIR) == 0 || headgear(composition) == 0)
 		{
-			// That needs the stand-in, or there's nothing to leave on. The number in its place also keeps the model from being
-			// shared with anyone who looks the same.
+			// An empty hair slot needs the stand-in, and without headgear there's nothing to leave on. The number in
+			// the head slot also keeps the model from being shared with other players.
 			return dress(player, composition);
 		}
 		if (told)
@@ -320,15 +311,12 @@ final class PlayerBody
 			takenOff = takenOff % (PlayerComposition.KIT_OFFSET - 1) + 1;
 			changedLook[KitType.HEAD.getIndex()] = takenOff;
 		}
-		// Not on every frame: the server can send a look for which the game then drops its model each time.
+		// Only on changes, as this can make the game drop its stored model.
 		composition.setHash();
 		told = true;
 	}
 
-	/**
-	 * Takes headgear off. If a transmog plugin has hidden a helmet, the hair slot can still be empty, so then a stand-in
-	 * hairstyle goes on to give the chosen head something to follow; it's hidden with the rest of the player's own head.
-	 */
+	/** Takes headgear off, and puts a stand-in hairstyle in an empty hair slot so there's a head to follow. */
 	private void takeOff(PlayerComposition composition)
 	{
 		changedLook = composition.getEquipmentIds();
@@ -341,10 +329,10 @@ final class PlayerBody
 		changedLook[KitType.HEAD.getIndex()] = takenOff;
 	}
 
-	/** Puts back what the player really has on, so other plugins never find it changed. */
+	/** Puts back what the player really has on. */
 	void putGearBack()
 	{
-		// Unless one has already put something else there.
+		// Unless another plugin has changed it since.
 		if (changedLook != null && changedLook[KitType.HEAD.getIndex()] == takenOff)
 		{
 			System.arraycopy(realLook, 0, changedLook, 0, realLook.length);
@@ -352,7 +340,7 @@ final class PlayerBody
 		changedLook = null;
 	}
 
-	/** Shows the player's own head again in all of the game's models of them. */
+	/** Shows the player's own head again in all known models. */
 	void showHead()
 	{
 		known.values().forEach(Found::restore);
@@ -365,7 +353,7 @@ final class PlayerBody
 		found = null;
 	}
 
-	/** Has the game show the player as they really are again. */
+	/** Shows the player as they really are and forgets all models. */
 	void clear()
 	{
 		putGearBack();
@@ -383,7 +371,7 @@ final class PlayerBody
 		told = false;
 	}
 
-	/** Finds the player's own head in this frame's model and how it's moved since the standing pose. */
+	/** Finds the player's own head in this frame's model and how it has moved since the standing pose. */
 	@Nullable
 	private Found find(Player player, PlayerComposition composition)
 	{
@@ -400,12 +388,12 @@ final class PlayerBody
 		{
 			if (!standingLoaded())
 			{
-				// Tried again next frame.
+				// Tries again next frame.
 				failedTick = -1;
 				return null;
 			}
 			places = stand(player, composition);
-			// That was in the same model.
+			// Finding it posed the same shared model.
 			model = player.getModel();
 			if (places == null || places[0].length != corners.length || model == null)
 			{
@@ -415,7 +403,7 @@ final class PlayerBody
 			standing.put(key, places);
 		}
 
-		// The head itself is the same in both, so its corners pair up in order.
+		// The head's corners are in the same order in both models.
 		int vertices = model.getVerticesCount();
 		float[] restX = new float[vertices];
 		float[] restY = new float[vertices];
@@ -426,7 +414,7 @@ final class PlayerBody
 			restY[corners[i]] = places[1][i];
 			restZ[corners[i]] = places[2][i];
 		}
-		// Only what's above the neck tells how the head itself moves.
+		// Without the neck, which bends with the body.
 		HeadFit fit = HeadFit.of(Arrays.stream(corners).distinct().filter(point -> restY[point] < NECK_TOP).toArray(), restX, restY, restZ);
 		if (fit == null)
 		{
@@ -443,7 +431,7 @@ final class PlayerBody
 		return found;
 	}
 
-	/** Where the player's own head is in this frame's model, or null if it can't be told. */
+	/** Where the player's own head is in this frame's model, or null if unknown. */
 	@Nullable
 	private HeadFaces.Ranges locate(Player player, PlayerComposition composition)
 	{
@@ -456,15 +444,15 @@ final class PlayerBody
 				return null;
 			}
 			ranges = faces.search(player, composition, beard);
-			// That had the game drop it.
+			// Finding it dropped the stored model.
 			model = player.getModel();
 		}
 		return ranges == null || model == null || model.getFaceCount() != ranges.getFaceCount() ? null : ranges;
 	}
 
 	/**
-	 * Whether the game has loaded the standing pose; asking makes it load. Until then it quietly poses the player in their
-	 * weapon's stance instead.
+	 * Whether the standing pose is loaded, which this also starts. Until then the game uses the weapon's stance
+	 * instead.
 	 */
 	private boolean standingLoaded()
 	{
@@ -479,7 +467,7 @@ final class PlayerBody
 		return !Arrays.equals(before, 0, count, posed.getVerticesY(), 0, count);
 	}
 
-	/** Takes where the corners of the player's own head and upper body are in the standing pose, by briefly putting them in it. */
+	/** Takes the standing positions of the head's and upper body's corners, by briefly posing the player. */
 	@Nullable
 	private float[][] stand(Player player, PlayerComposition composition)
 	{
@@ -490,15 +478,14 @@ final class PlayerBody
 		IntPredicate smoothing = client.getAnimationInterpolationFilter();
 		try
 		{
-			// Not the weapon's own stance, as some hold the head to one side.
+			// The standing pose replaces the weapon's stance, which can tilt the head.
 			player.setAnimation(-1);
 			player.setPoseAnimation(AnimationID.HUMAN_READY);
 			player.setPoseAnimationFrame(0);
-			// Animation smoothing would mix in some of the next frame.
+			// Animation smoothing would mix in the next frame.
 			client.setAnimationInterpolationFilter(null);
 			model = player.getModel();
-			// Many animations take held items out of the model or show others, which moves the head's faces to another
-			// place in it.
+			// Animations can add or remove held items, which moves the head's faces to another place in the model.
 			HeadFaces.Ranges ranges = model == null ? null : locate(player, composition);
 			if (ranges == null)
 			{
@@ -525,39 +512,39 @@ final class PlayerBody
 		}
 	}
 
-	/** Whether the player wears headgear that hides their hair: the game then sends their look with the hair slot empty. */
+	/** Whether the player wears headgear that hides their hair, which leaves the hair slot empty. */
 	static boolean hidesHair(PlayerComposition composition)
 	{
 		return headgear(composition) != 0 && worn(composition, KitType.HAIR) == 0;
 	}
 
-	/** Whether the player is sent without hair, top and legs, so there's nothing for a head to go on. */
+	/** Whether the player is sent without hair, top and legs. */
 	static boolean isInvisible(PlayerComposition composition)
 	{
 		return worn(composition, KitType.HAIR) == 0 && worn(composition, KitType.TORSO) == 0 && worn(composition, KitType.LEGS) == 0;
 	}
 
-	/** The equipment id of the headgear the player has on, or 0 for none. */
+	/** The equipment id of the player's headgear, or 0 for none. */
 	static int headgear(PlayerComposition composition)
 	{
 		int id = worn(composition, KitType.HEAD);
 		return id > PlayerComposition.ITEM_OFFSET ? id : 0;
 	}
 
-	/** The equipment id of what's in a slot, or 0 for nothing. Transmog plugins can leave item 0 there for that. */
+	/** The equipment id in a slot, or 0 for none. Transmog plugins can use item 0 for an empty slot. */
 	static int worn(PlayerComposition composition, KitType slot)
 	{
 		int id = composition.getEquipmentIds()[slot.getIndex()];
 		return id == PlayerComposition.ITEM_OFFSET ? 0 : id;
 	}
 
-	/** Whether the game shows anything for an equipment id. */
+	/** Whether an equipment id shows anything. */
 	private static boolean shows(int id)
 	{
 		return id >= PlayerComposition.KIT_OFFSET && id != PlayerComposition.ITEM_OFFSET;
 	}
 
-	/** A number for all that the game makes the player's model from. Each look from the server comes in a list of its own. */
+	/** A hash of everything the player's model is made from, including which equipment list it is. */
 	private static int hash(PlayerComposition composition)
 	{
 		int[] ids = composition.getEquipmentIds();
@@ -569,7 +556,7 @@ final class PlayerBody
 		return hash;
 	}
 
-	/** The same for what's left without headgear, in whichever list. */
+	/** The same without headgear, for any equipment list. */
 	private static int bareHash(PlayerComposition composition)
 	{
 		int hash = composition.getGender() * 31 + Arrays.hashCode(composition.getColors());
@@ -581,13 +568,13 @@ final class PlayerBody
 		return hash;
 	}
 
-	/** A number for the colours another plugin or the server has given what's in a slot. */
+	/** A hash of a slot's replaced colours. */
 	static int hash(@Nullable ColorTextureOverride override)
 	{
 		return override == null ? 0 : Arrays.hashCode(override.getColorToReplaceWith()) + Arrays.hashCode(override.getTextureToReplaceWith());
 	}
 
-	/** The corners of those faces of the model that hair can touch, but for the head's and those of a hat, which come first. */
+	/** The corners of the smooth body faces that hair can reach, without the head and the hat, which comes first. */
 	private int[] bodyCorners(HeadFaces.Ranges ranges, int hat)
 	{
 		int[] shown = model.getFaceColors3();
@@ -609,7 +596,7 @@ final class PlayerBody
 		return places;
 	}
 
-	/** What the standing pose of the player's own head depends on. */
+	/** A key for what the standing pose of the head depends on. */
 	private static List<Integer> standingKey(PlayerComposition composition)
 	{
 		List<Integer> key = new ArrayList<>();
@@ -625,7 +612,7 @@ final class PlayerBody
 		return key;
 	}
 
-	/** A number for the colours a model's faces are in, whatever their shades, which no model with other gear has. */
+	/** A hash of a model's face colours without shades, to tell models with other equipment apart. */
 	private static int print(Model model)
 	{
 		int[] colours = model.getFaceColors1();

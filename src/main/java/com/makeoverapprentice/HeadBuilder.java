@@ -27,7 +27,7 @@ import net.runelite.api.NPCComposition;
 import net.runelite.api.PlayerComposition;
 import net.runelite.api.gameval.NpcID;
 
-/** Puts a head's model together from its NPC's pieces, with everything its look changes. */
+/** Builds a head's model from its NPC's pieces, with everything its look changes. */
 @Slf4j
 @Singleton
 class HeadBuilder
@@ -39,17 +39,16 @@ class HeadBuilder
 	static final int LIGHT_Y = -50;
 	static final int LIGHT_Z = -30;
 
-	// The colour skin is modelled in; the game swaps it for a skin tone.
+	// The colour skin is modelled in, which the game swaps for a skin tone.
 	static final short BASE_SKIN = 4550;
-	// The two colours hair (and beards) are modelled in.
+	// The two colours hair and beards are modelled in.
 	static final short BASE_HAIR = 6798;
 	static final short BASE_HAIR_SHADE = -10304;
-	// The colour of all players' eyes, in dialogue.
+	// The colour of all players' eyes in dialogue.
 	static final short BASE_EYES = -22233;
-	// The colours eyes are modelled in there: also some of the heads on offer, and the faces in the Trailblazer hoods
-	// and the Witch hat.
+	// The colours eyes are modelled in on chatheads, including headgear with a face.
 	private static final short[] IRISES = {BASE_EYES, 3470, 3604, 4506, -25146, 11160, 28077};
-	// Where the eyes are on chatheads: how far out to either side, how high (y points down) and how deep.
+	// The bounds of the eyes on chatheads (y points down).
 	private static final int EYE_IN = 6;
 	private static final int EYE_OUT = 22;
 	private static final int EYE_TOP = -36;
@@ -57,112 +56,112 @@ class HeadBuilder
 	private static final int EYE_FRONT = -56;
 	private static final int EYE_BACK = -36;
 
-	// Other colours that some of the NPCs' beards are modelled in.
+	// Other colours that NPCs' beards are modelled in.
 	private static final short[] BEARD_HAIR = {6674, 5662};
 
-	// What else is built into models of heads and hidden, so they're worn without it: by model, the colours only that has.
+	// Hidden parts that are built into head models, as their unique colours by model id.
 	private static final Map<Integer, short[]> BUILT_INTO_HEADS = Map.of(
 		57190, new short[]{2733}, // Auburn citizen (rich woman)'s earrings, the same as Gem
 		57187, new short[]{14775, 15907, 16819, 16916, 16929} // Aub's hat of leaves
 	);
 
-	// Aub, without whose hat there's a gap between the hair and the ponytail, and how far that goes in to close it.
+	// The NPC with a loose ponytail behind the hair, and how far it moves in to close the gap.
 	private static final int LOOSE_TAIL = NpcID.FARMING_GARDENER_TREE_7;
 	private static final int TAIL_IN = 3;
+	// The dialogue model of the Hairdresser's ponytail, which that NPC's chathead lacks. It's one of Reldo's.
+	private static final int HAIRDRESSER_TAIL = 77;
 
-	// Elf ears come from the port master of Prifddinas in the world and from Gwyna in dialogue, whose left and right
-	// ears are alike there. They're all of the skin that reaches further out to the side than this, in the world's units.
+	// The NPCs elf ears come from, in the world and in dialogue, and how far out to the side the skin of the ears
+	// starts.
 	static final int ELF = NpcID.PORT_TASK_MASTER_PRIFDDINAS;
 	private static final int ELF_CHATHEAD = NpcID.SAILING_BT_TRIAL_MASTER_3_1OP;
 	private static final int ELF_EAR_REACH = 10;
-	// The same for chatheads, in their own units: less far, so the earlobes and what joins them to the cheeks count too.
+	// The same for chatheads, in their own units, with the earlobes included.
 	private static final int CHATHEAD_EAR_REACH = 42;
-	// How far a chathead's ears may be from the face's own points and still be joined to them.
+	// How far a chathead's ears can be from the face's points to be joined to them.
 	private static final int EAR_GAP = 15;
-	// How far out the side of their heads is, where the ears start.
+	// How far out the side of the head is, where the ears start.
 	private static final int EAR_ROOT = 8;
-	// From how much further out there are only the elf ears' tips.
+	// How much further out only the tips of elf ears reach.
 	private static final int EAR_TIPS = 2;
-	// How far the points at the ears' roots can be from the head's that they're moved onto.
+	// How far the points at the ears' roots can be moved to join the head's.
 	private static final float ROOT_GAP = 1.5f;
-	// How much further in the player's own ears are pressed, as some hair lies right at the side of the head.
+	// How much further in the player's own ears are pressed, to stay under hair.
 	private static final float UNDER_HAIR = 0.25f;
-	// How far from elf ears the skin they're on can be, on average. It's further if there's hair in between.
+	// The most skin can be away from the elf ears on it, on average. With hair in between it's further.
 	private static final double ON_SKIN = 2.25;
-	// The ears of body type A's heads in the world are this much further out, down and back than those of type B's,
-	// which these ears and all earrings are made for.
+	// How much further out, down and back ears are on body type A than on B, in the world.
 	private static final int EARS_OUT_A = 2;
 	private static final int EARS_DOWN_A = -3;
 	private static final int EARS_BACK_A = -5;
-	// Where the bottom of the ears is on body type B's heads, and on all chatheads in their own units. Earrings hang from there.
+	// Where hanging earrings attach on body type B and on chatheads, with the height for body type A.
 	private static final float LOBE_OUT = 9;
 	private static final float LOBE_DOWN = -176.5f;
 	private static final float LOBE_DOWN_A = -178.25f;
 	private static final float LOBE_BACK = -1;
 	// How much further down elf ears reach there.
 	private static final float ELF_LOBE = 1.5f;
-	// How far down hanging earrings are while they're joined to a head, clear of all else, as points in the same place
-	// become one.
+	// How far down hanging earrings are while they're joined to a head, to keep their points apart.
 	private static final int EARRINGS_APART = 2000;
-	// How many copies of the plain jaw there are on a head, hidden, whose faces and points the player's neck takes, and how
-	// far up from it and each other they are while they're joined.
+	// How many hidden copies of the plain jaw a head has, as spare faces for the player's neck, and how far apart they
+	// are while they're joined.
 	private static final int NECK_COPIES = 2;
 	private static final int NECK_APART = 3000;
 
-	// Chathead models of players, bald and with short hair, that some hats come with in dialogue, such as the Cavalier mask.
+	// Chathead models of players that come with some hats in dialogue.
 	private static final int[] HAT_HEADS = {63, 53, 120, 114};
 
-	// Elves whose hair goes on a player's face instead of their own, so they only have elf ears if that's chosen.
+	// Elves whose hair goes on a player's face instead of their own.
 	private static final Set<Integer> ELVES = new HashSet<>(Arrays.asList(
 		NpcID.PORT_TASK_MASTER_PRIFDDINAS,
 		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP
 	));
 	// The colours of their skin, eyes, mouth and collar, which are left out.
 	private static final short[] ELF_FACE = {BASE_SKIN, 0, 127, 2454, 2469, 2489, 30922, -22464};
-	// The same for Aub's chathead, whose hair goes on a player's face too.
+	// The same for Aub's chathead.
 	private static final short[] AUB_FACE = {BASE_SKIN, 0, 127, 1944, 4661, 5648, -22233};
-	// The band of that chathead's hat is also the hair at its temples: its faces that reach this far up. That stands off
-	// the head, so it's brought in to this far out, and under the rest of the hair at the top.
+	// The hat band on Aub's chathead that's used as hair at the temples: how high up those faces reach at least, how
+	// far out they go, and how far out at the top.
 	private static final short AUB_BAND = 14775;
 	private static final int TEMPLE_TOP = -50;
 	private static final int TEMPLE_OUT = 46;
 	private static final int TEMPLE_TOP_OUT = 39;
-	// The models of the bald hairstyle and the plain jaw of body type B, and the chathead both have.
+	// The world models of the bald hairstyle and plain jaw for body type B, then A.
 	private static final int PLAIN_JAW_A = 246;
 	private static final int PLAIN_JAW_B = 437;
 	private static final int[] PLAYER_FACE = {403, PLAIN_JAW_B};
 	private static final int[] PLAYER_FACE_A = {230, PLAIN_JAW_A};
-	// The underside of the nose is missing from all of the heads. How far out, down and back its back corners are for
-	// each body type; the tip is one higher and further forward.
+	// The back corners of the underside of the nose, which the heads lack: how far out, down and back for each body
+	// type. The tip is one higher and further forward.
 	private static final int[] NOSE_A = {2, -177, -17};
 	private static final int[] NOSE_B = {1, -174, -13};
-	// How light it is compared to the nose round it, as it's in the shade.
+	// The nose's underside is this light compared to the nose around it.
 	private static final float NOSE_SHADE = 0.85f;
-	// How far up it is while the head is lit. It faces down, so it would darken the nose and cheeks as well.
+	// How far up it is while the head is lit, so it doesn't darken the nose and cheeks.
 	private static final int NOSE_APART = 1500;
-	// All models of the jaws and beards players of each body type can have in the world.
+	// All world models of player jaws and beards, by body type.
 	private static final int[] PLAYER_BEARDS_A = {
 		246, 247, 248, 249, 250, 251, 252, 253, 28327, 28328, 28329, 28330, 28331, 28332, 28333
 	};
 	private static final int[] PLAYER_BEARDS_B = {
 		346, 348, 351, 419, 421, 428, 431, 437, 438, 456, 460, 469, 470, 471, 474
 	};
-	// The colour of Prince Itzla Arkan's scar, some of which is on his jaw.
+	// The colour of Prince Itzla Arkan's scar, which is partly on his jaw.
 	private static final short SCAR = 4430;
 	private static final int[] PLAYER_CHATHEAD = {120};
-	// Elves have a smaller skull, so the crown of that face is brought closer to its middle, by this much of the way:
-	// all that's above this height (y points down) and behind the forehead, in the world's units.
+	// How far the crown of the player's face is brought in for an elf's hair, and where it starts: above this height (y
+	// points down) and behind the forehead, in world units.
 	private static final float CROWN_IN = 0.35f;
 	private static final float CROWN_BOTTOM = -183.5f;
 	private static final float FOREHEAD = -9;
-	// Also what's between and behind the ears, but not the ears themselves.
+	// The area between and behind the ears that's brought in too, and the point it all moves towards.
 	private static final float EARS_BOTTOM = -177.5f;
 	private static final float EARS_FRONT = -3;
 	private static final float EARS_OUT = 8.5f;
 	private static final float CROWN_MIDDLE_Y = -179;
 	private static final float CROWN_MIDDLE_Z = -3;
 
-	// Chathead models of the glasses, hats, pipe and beards the heads are worn without, left out in dialogue too.
+	// Chathead models of the glasses, hats, pipe and beards that the heads are worn without.
 	private static final Set<Integer> CHATHEAD_EXTRAS = new HashSet<>(Arrays.asList(
 		25637, // Record Keeper's glasses
 		59025, // Crew Registrar's monocle
@@ -190,24 +189,23 @@ class HeadBuilder
 		56374, new short[]{-26073, -26063, -25049, -25039, 3870, 4527, 4535, 4787, 5648, 5815}
 	);
 
-	// The draw order most faces of heads in the world have; hats and glasses come after.
+	// The draw order of most head faces in the world. Hats and glasses come after.
 	static final byte HEAD_PRIORITY = 6;
 
-	// Chatheads are modelled this many times larger than heads in the world, round a point further down and back.
+	// The size of chatheads relative to world heads, and how far down and back they are.
 	static final int CHATHEAD_SIZE = 5;
 	static final int CHATHEAD_DOWN = 877;
 	static final int CHATHEAD_BACK = 8;
-	// The draw order most chathead faces have; that of heads in the world would put them on top of everything.
+	// The draw order of most chathead faces.
 	static final byte CHATHEAD_PRIORITY = 1;
 	// ModelData.scale's value for the size a model already has.
 	private static final int SAME_SIZE = 128;
 
 	private final Client client;
 	private final OwnChathead ownChathead;
-	// The client only remembers a few models, fewer than a head with all it can wear has, and reads others from disk
-	// again. They take about 5 KB each.
+	// The client only remembers 16 models, fewer than a head with everything on uses. Each takes about 5 KB.
 	private final Map<Integer, ModelData> loaded = new Recent<>(50);
-	// A number for each face of the heads some hats come with, in order.
+	// A sorted key for each face of the heads that come with some hats.
 	private long[] hatHeadFaces;
 	private final Mouth.Labels labels;
 
@@ -220,9 +218,9 @@ class HeadBuilder
 	}
 
 	/**
-	 * The head as worn in the world. The player's own is a copy, for which its colours have to be known.
+	 * The head as worn in the world. The player's own is a copy, which needs known colours.
 	 *
-	 * @return null if one of its models isn't available (yet)
+	 * @return null if a model isn't available (yet)
 	 */
 	@Nullable
 	WornHead build(Look look)
@@ -259,7 +257,7 @@ class HeadBuilder
 		boolean[] ownJaw = own ? null : BuiltInJaw.find(parts[0], facesIn(parts[0], BASE_SKIN, SCAR), plainJaw[0]);
 		if (ownJaw != null && models[beardAt] == plainJaw(head))
 		{
-			// It's as good as the plain one.
+			// The player's own jaw is the plain one.
 			ownJaw = null;
 			models = Arrays.copyOf(models, beardAt);
 			parts = Arrays.copyOf(parts, beardAt);
@@ -312,7 +310,7 @@ class HeadBuilder
 			ModelData earsFrom = bodyB ? worn[2].shallowCopy().cloneVertices() : toEarsA(worn[2]);
 			int side = bodyB ? EAR_ROOT : EAR_ROOT + EARS_OUT_A;
 			float flat = own ? side - UNDER_HAIR : side;
-			// Pressing moves the points of the model it's given.
+			// Pressing the ears moves the points of the given model.
 			before = joined.shallowCopy();
 			hiddenBefore = hidden;
 			joined = pressEars(joined, hidden, earsFrom, ears, side, flat);
@@ -334,8 +332,8 @@ class HeadBuilder
 		{
 			closeNose(model, noseAt, unlit.skin);
 		}
-		// Some NPCs have hair that's drawn before the rest, so it falls behind their body. On just a head, that would
-		// only make its far side and what it wears show through the hair. HatFit goes by a hat's own order.
+		// Hair that's drawn before the rest would show the head's far side through it. HatFit goes by a hat's own
+		// order.
 		byte[] priorities = model.getFaceRenderPriorities();
 		for (int face = 0; priorities != null && face < model.getFaceCount(); face++)
 		{
@@ -344,7 +342,7 @@ class HeadBuilder
 				priorities[face] = (byte) Math.max(HEAD_PRIORITY, priorities[face]);
 			}
 		}
-		// Once it's lit, so the hair keeps its shades.
+		// Done after lighting, so the hair keeps its shades.
 		int[] hatPoints = hat.length == 0 || own ? new int[0]
 			: HatFit.putOn(model, before == null ? unlit.hatStart : before.getFaceCount(), unlit.hatStart, unlit.hatEnd, false, unlit.skin, unlit.hair);
 		HatLayers layers = hat.length == 0 || !own ? null : HatLayers.find(model, unlit.hatStart, unlit.hatEnd,
@@ -353,7 +351,7 @@ class HeadBuilder
 		return new WornHead(model, unlit.skin, unlit.data.getFaceColors().clone(), extras, hatPoints, layers);
 	}
 
-	/** Lets go of the models it has kept. */
+	/** Forgets the loaded models. */
 	void forget()
 	{
 		loaded.clear();
@@ -361,14 +359,14 @@ class HeadBuilder
 		hatHeadFaces = null;
 	}
 
-	/** Whether the models of a hat are there; asking makes them load. */
+	/** Whether a hat's models are available. Asking starts loading them. */
 	boolean loadHat(Hat hat, boolean bodyB)
 	{
 		ItemModels models = ownChathead.itemModels(hat.getEquipmentId(), bodyB);
 		return models != null && load(models.getWorld()) != null;
 	}
 
-	/** The models of a look's hat, or null if it has none or they can't be told. */
+	/** The models of a look's hat, or null if it has none or they're unknown. */
 	@Nullable
 	private ItemModels hatModels(Look look)
 	{
@@ -377,8 +375,8 @@ class HeadBuilder
 	}
 
 	/**
-	 * A hat's models as one, moved down and kept apart from the head for HatFit. It's in its own colours, with any hair
-	 * and skin on it in those of the look, as the game does.
+	 * A hat's models as one, moved down to keep it apart from the head, with any skin and hair on it in the look's
+	 * colours.
 	 */
 	private ModelData hat(Look look, ModelData[] models, int down)
 	{
@@ -393,7 +391,7 @@ class HeadBuilder
 		return look.getSkin() == -1 ? hat : hat.recolor(BASE_SKIN, (short) look.getSkin());
 	}
 
-	/** Takes note of the faces of the heads some hats come with. Returns false if they aren't available (yet). */
+	/** Reads the faces of the heads that come with some hats. Returns false if they aren't available (yet). */
 	private boolean loadHatHeads()
 	{
 		ModelData[] heads = hatHeadFaces == null ? load(HAT_HEADS) : null;
@@ -407,8 +405,8 @@ class HeadBuilder
 	}
 
 	/**
-	 * Hides the faces of a joined hat's models that are one of those heads', as the chosen head goes there. Some are a
-	 * little different, so then all skin and hair on them is hidden.
+	 * Hides the faces of a hat's models that belong to such a head. If the heads differ slightly, all skin and hair on
+	 * them is hidden.
 	 */
 	private void hideHeads(Unlit unlit, ModelData[] hat)
 	{
@@ -436,7 +434,7 @@ class HeadBuilder
 		}
 	}
 
-	/** A number for where a face's corners are and its colour, which no other face has. */
+	/** A key for a face's position and colour. */
 	private static long placeAndColour(ModelData model, int face)
 	{
 		long number = model.getFaceColors()[face];
@@ -444,7 +442,7 @@ class HeadBuilder
 		{
 			for (float[] axis : new float[][]{model.getVerticesX(), model.getVerticesY(), model.getVerticesZ()})
 			{
-				// Spreads each over all of the number, so they don't cancel each other out.
+				// Spreads each value over all bits, so they don't cancel each other out.
 				number = (number ^ Float.floatToIntBits(axis[corners[face]])) * 0x9E3779B97F4A7C15L;
 				number ^= number >>> 32;
 			}
@@ -452,13 +450,13 @@ class HeadBuilder
 		return number;
 	}
 
-	/** Lit as the game lights characters, not as items on the ground or icons. */
+	/** Lit like the game's characters. */
 	private static Model lit(Unlit unlit)
 	{
 		return hide(unlit.data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), unlit.hidden);
 	}
 
-	/** Puts the points that nothing shown uses in one that does, as the client also goes by them for how large it is. */
+	/** Moves points that no shown face uses onto one that's used, so they don't count towards the model's size. */
 	private static void gatherSpare(Model model)
 	{
 		int[] shown = model.getFaceColors3();
@@ -483,11 +481,10 @@ class HeadBuilder
 	}
 
 	/**
-	 * Hangs earrings from the ears and gives them their size. Once they're lit, as joining models only keeps whole
-	 * units.
+	 * Hangs earrings from the ears at their own size. Done after lighting, as joining models only keeps whole units.
 	 *
-	 * @param start the first of their faces, with nothing else after it
-	 * @param earsA whether the ears are where body type A has them, which chatheads don't
+	 * @param start the first earring face, with nothing else after them
+	 * @param earsA whether the ears are where body type A has them in the world
 	 */
 	private static void hang(Model model, int start, Look look, boolean earsA, boolean chathead)
 	{
@@ -531,7 +528,7 @@ class HeadBuilder
 			{
 				continue;
 			}
-			// The middle of its top, which can be more than one point.
+			// The middle of its top, which can be several points.
 			float top = Float.MAX_VALUE;
 			for (int point : points)
 			{
@@ -560,34 +557,34 @@ class HeadBuilder
 		}
 	}
 
-	/** The models of a head for dialogue, and of what it wears. */
+	/** The dialogue models of a head and what it wears. */
 	@RequiredArgsConstructor
 	private static class ChatheadParts
 	{
 		private final int[] models;
 		private final ModelData[] parts;
-		// Which of those is the first of the beard.
+		// The index of the beard's first model.
 		private final int beardAt;
-		// Glasses, earring, elf ears and pipe, null for those it hasn't.
+		// Glasses, earring, elf ears and pipe, each null if there's none.
 		private final ModelData[] worn;
 		private final int[] hatModels;
 		private final ModelData[] hat;
 	}
 
-	/** Has the game load all that a look's head in dialogue is made of. */
+	/** Starts loading everything a look's dialogue head is made of. */
 	void loadChathead(Look look)
 	{
 		chatheadParts(look);
 	}
 
-	/** What a look's head in dialogue is made of, or null if one of its models isn't available (yet). */
+	/** What a look's dialogue head is made of, or null if a model isn't available (yet). */
 	@Nullable
 	private ChatheadParts chatheadParts(Look look)
 	{
 		OwnHead own = look.getHead() instanceof OwnHead ? (OwnHead) look.getHead() : null;
 		if (own != null && (look.getSkin() == -1 || look.getHair() == -1))
 		{
-			// Their colours aren't known.
+			// Its colours are unknown.
 			return null;
 		}
 		int[] models = own == null ? chatheadModels(look.getHead()) : ownModels(own);
@@ -609,11 +606,11 @@ class HeadBuilder
 				: chatheadModel(earring.getNpcId(), earring.getChatPiece()),
 			look.isElfEars() ? chatheadModel(ELF_CHATHEAD, 0) : -1,
 			chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece()));
-		// The player's own head comes with its headgear.
+		// The player's own head already has its headgear.
 		ItemModels hatModels = own == null ? hatModels(look) : null;
 		int[] hats = hatModels == null ? new int[0] : hatModels.getChathead();
 		ModelData[] hat = load(hats);
-		// For the mouth.
+		// The mouth needs the points' labels.
 		labels.load(models);
 		labels.load(hats);
 		labels.load(chatheadModel(ELF_CHATHEAD, 0), chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece()));
@@ -630,8 +627,8 @@ class HeadBuilder
 	}
 
 	/**
-	 * The head as shown in dialogue, or null if one of its models isn't available (yet). It has no model if it would
-	 * look like the game's: the player's own with nothing on, in headgear that hides the eyes.
+	 * The head as shown in dialogue, or null if a model isn't available (yet). It has no model if it would look the
+	 * same as the game's.
 	 */
 	@Nullable
 	Chathead buildChathead(Look look)
@@ -651,7 +648,7 @@ class HeadBuilder
 		{
 			parts[PLAYER_CHATHEAD.length] = withTemples(parts[PLAYER_CHATHEAD.length]);
 		}
-		// Chathead faces are all shaped alike, so glasses and pipes fit any of them where they are.
+		// All chathead faces have the same shape, so glasses and pipes need no moving.
 		boolean[] hidden = builtIn(models, parts, true);
 		if (onPlayerFace(look.getHead()))
 		{
@@ -672,7 +669,7 @@ class HeadBuilder
 			boolean[] ears = elfEars(worn[2], CHATHEAD_EAR_REACH);
 			joined = joinEars(joined, hidden, worn[2].shallowCopy().cloneVertices(), ears);
 			hidden = join(hidden, ears);
-			// The ears have points the jaw turns about as well.
+			// Some of the ears' points turn with the jaw.
 			models = IntStream.concat(Arrays.stream(models), IntStream.of(chatheadModel(ELF_CHATHEAD, 0))).toArray();
 			parts = Stream.concat(Arrays.stream(parts), Stream.of(worn[2])).toArray(ModelData[]::new);
 		}
@@ -687,19 +684,19 @@ class HeadBuilder
 		if (hat.length > 0)
 		{
 			hideHeads(unlit, hat);
-			// Masks have points that go along with the mouth.
+			// Some of a mask's points turn with the jaw.
 			models = IntStream.concat(Arrays.stream(models), Arrays.stream(from.hatModels)).toArray();
 			parts = Stream.concat(Arrays.stream(parts), Arrays.stream(hat)).toArray(ModelData[]::new);
 		}
 		if (worn[3] != null)
 		{
-			// So does a pipe.
+			// The pipe turns with the jaw.
 			models = IntStream.concat(Arrays.stream(models),
 				IntStream.of(chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece()))).toArray();
 			parts = Stream.concat(Arrays.stream(parts), Stream.of(worn[3])).toArray(ModelData[]::new);
 		}
 		Mouth mouth = Mouth.find(labels, models, parts, unlit.data, unlit.hidden);
-		// Lit as the game lights chatheads, which is the default.
+		// Chatheads use the default light.
 		Model model = hide(unlit.data.light(), unlit.hidden);
 		hang(model, unlit.earringStart, look, false, true);
 		if (hat.length > 0)
@@ -714,17 +711,17 @@ class HeadBuilder
 		return new Chathead(model, mouth);
 	}
 
-	/** The model of the players' jaw without a beard for a head's body type. */
+	/** The model of the plain jaw for a head's body type. */
 	private static int plainJaw(Head head)
 	{
 		return head.isBodyTypeB() ? PLAIN_JAW_B : PLAIN_JAW_A;
 	}
 
 	/**
-	 * How many faces of what's in the beard's place are the beard, by its equipment id: at most this many for one of the
-	 * players' own. Team icons go there too, with the beard as the first of their models. That's empty under a mask.
+	 * The most faces in the jaw slot that can be the player's own beard, by equipment id. Team icons go there too, with
+	 * the beard as their first model.
 	 *
-	 * @return -1 if it can't be told (yet)
+	 * @return -1 if unknown (yet)
 	 */
 	int beardFaces(int equipmentId, boolean bodyB)
 	{
@@ -742,11 +739,12 @@ class HeadBuilder
 	}
 
 	/**
-	 * Which faces of the player's model are the skin of their own head, by the colours their hair and beard are modelled in.
-	 * In the model itself, skin can have the hue and saturation of hair, such as white skin and black hair.
+	 * Which faces of the player's model are the skin of their own head, by the unlit colours of their hair and beard
+	 * models, as lit skin and hair can look alike.
 	 *
-	 * @param hair the equipment id in the hair's place, and jaw that in the beard's
-	 * @return null if one of their models isn't available (yet)
+	 * @param hair the equipment id in the hair slot
+	 * @param jaw the equipment id in the jaw slot
+	 * @return null if a model isn't available (yet)
 	 */
 	@Nullable
 	BitSet ownSkin(HeadFaces.Ranges ranges, int hair, int jaw, boolean bodyB)
@@ -774,7 +772,7 @@ class HeadBuilder
 		return skin;
 	}
 
-	/** How many faces headgear has in the world, by its equipment id, or 0 if that can't be told (yet). */
+	/** The number of faces of headgear in the world, by equipment id, or 0 if unknown (yet). */
 	int hatFaces(int equipmentId, boolean bodyB)
 	{
 		ItemModels models = equipmentId == 0 ? null : ownChathead.itemModels(equipmentId, bodyB);
@@ -782,7 +780,7 @@ class HeadBuilder
 		return parts == null ? 0 : Arrays.stream(parts).mapToInt(ModelData::getFaceCount).sum();
 	}
 
-	/** The models of a look's beard and jaw in the world, or null if they aren't available. */
+	/** The world models of a look's beard and jaw, or null if they aren't available. */
 	@Nullable
 	private int[] beardModels(Look look)
 	{
@@ -801,7 +799,7 @@ class HeadBuilder
 		return model == -1 ? null : new int[]{model};
 	}
 
-	/** The models of a look's beard in dialogue, where it goes over a whole face, or null if they aren't available. */
+	/** The dialogue models of a look's beard, which goes over a whole face, or null if they aren't available. */
 	@Nullable
 	private int[] beardChatheads(Look look)
 	{
@@ -819,7 +817,7 @@ class HeadBuilder
 		return model == -1 ? null : new int[]{model};
 	}
 
-	/** Puts beards that are modelled in another colour in that of hair: all parts from this one on. */
+	/** Recolours beards that aren't modelled in hair colour, from this part on. */
 	private static void inHairColour(ModelData[] parts, int from)
 	{
 		for (int i = from; i < parts.length; i++)
@@ -833,23 +831,20 @@ class HeadBuilder
 		}
 	}
 
-	/**
-	 * Whether only the hair of a head's chathead is used, on the players' own bald face: the elves', and Aub's, whose
-	 * hat of leaves is also the sides of the head there.
-	 */
+	/** Whether a head's chathead only provides hair, for a player's bald face. */
 	private static boolean onPlayerFace(Head head)
 	{
 		return ELVES.contains(head.getNpcId()) || head.getNpcId() == LOOSE_TAIL;
 	}
 
-	/** A face followed by the models that go on it, or null if either isn't available. */
+	/** A face followed by the models that go on it, or null if one isn't available. */
 	@Nullable
 	private static int[] withFace(@Nullable int[] face, @Nullable int[] models)
 	{
 		return face == null || models == null ? null : IntStream.concat(Arrays.stream(face), Arrays.stream(models)).toArray();
 	}
 
-	/** Leaves only the hair of a head's models, which are those between the face put in place of theirs and the beard. */
+	/** Hides everything but the hair of a head's models, which are between the replacement face and the beard. */
 	private static void hideFace(ModelData[] parts, int from, int to, short[] colours, boolean[] hidden)
 	{
 		int start = 0;
@@ -870,7 +865,7 @@ class HeadBuilder
 		}
 	}
 
-	/** A copy of Aub's chathead with the part of its hat's band at the temples made hair. */
+	/** A copy of Aub's chathead with the hat band at the temples made into hair. */
 	private static ModelData withTemples(ModelData head)
 	{
 		ModelData copy = head.shallowCopy().cloneColors().cloneVertices();
@@ -896,10 +891,10 @@ class HeadBuilder
 	}
 
 	/**
-	 * A copy of a head with the ponytail behind it moved up against it.
+	 * A copy of a head with its loose ponytail moved up against it.
 	 *
 	 * @param hidden which of its faces aren't shown
-	 * @param size how many times larger it is than in the world
+	 * @param size its size relative to the world's
 	 */
 	private static ModelData tailIn(ModelData head, boolean[] hidden, int size)
 	{
@@ -922,9 +917,11 @@ class HeadBuilder
 	}
 
 	/**
-	 * A copy of a player's face with the top and back of the head brought in, to stay under an elf's hair.
+	 * A copy of a player's face with the top and back of the head brought in, to fit under an elf's hair.
 	 *
-	 * @param size how many times larger it is than in the world, and how far down and back it is
+	 * @param size its size relative to the world's
+	 * @param down how far down it is
+	 * @param back how far back it is
 	 */
 	private static ModelData smallerCrown(ModelData face, int size, int down, int back)
 	{
@@ -948,8 +945,8 @@ class HeadBuilder
 	}
 
 	/**
-	 * Asks for the bald faces, for under elves' hair and the shades of elf ears, and for all beards the player can have
-	 * with a head for body type A, B or both. Returns whether they're there.
+	 * Loads the bald faces and all beards the player can have with heads for these body types. Returns whether they're
+	 * available.
 	 */
 	boolean loadFaces(boolean beardsA, boolean beardsB)
 	{
@@ -959,17 +956,21 @@ class HeadBuilder
 		return load(PLAYER_FACE) != null && faceA != null && forA != null && forB != null;
 	}
 
-	/** The chathead models of a head's NPC, without glasses and a hat; null if they aren't available. */
+	/** The chathead models of a head, without glasses and hats, or null if they aren't available. */
 	@Nullable
 	private int[] chatheadModels(Head head)
 	{
 		NPCComposition npc = client.getNpcDefinition(head.getNpcId());
 		int[] models = npc == null ? null : npc.getChatheadModels();
-		return models == null ? null
-			: Arrays.stream(models).filter(model -> !CHATHEAD_EXTRAS.contains(model)).toArray();
+		if (models == null)
+		{
+			return null;
+		}
+		IntStream own = Arrays.stream(models).filter(model -> !CHATHEAD_EXTRAS.contains(model));
+		return (head.getNpcId() == NpcID.HAIRDRESSER ? IntStream.concat(own, IntStream.of(HAIRDRESSER_TAIL)) : own).toArray();
 	}
 
-	/** The chathead models of the player's own headgear, hair and beard, or null if one can't be told. */
+	/** The chathead models of the player's own headgear, hair and beard, or null if one is unknown. */
 	@Nullable
 	private int[] ownModels(OwnHead own)
 	{
@@ -986,7 +987,7 @@ class HeadBuilder
 		return all.toArray();
 	}
 
-	/** Loads those models, with items in their colours; null if one isn't available (yet). */
+	/** Loads those models, with items in their colours, or null if one isn't available (yet). */
 	@Nullable
 	private ModelData[] loadOwn(OwnHead own)
 	{
@@ -1006,7 +1007,7 @@ class HeadBuilder
 		return ready ? all.toArray(new ModelData[0]) : null;
 	}
 
-	/** A copy of an item's model in the item's colours, or in the given ones instead. */
+	/** A copy of an item's model in the item's colours, or in the given ones. */
 	private static ModelData itemCopy(ModelData part, ItemComposition item, @Nullable short[] colours)
 	{
 		ModelData copy = part.shallowCopy().cloneColors();
@@ -1014,7 +1015,7 @@ class HeadBuilder
 		short[] replace = item.getColorToReplaceWith();
 		if (colours != null && replace != null && colours.length == replace.length)
 		{
-			// Those for another item don't count, as in the game.
+			// Colours for another item don't count.
 			replace = colours;
 		}
 		for (int i = 0; find != null && replace != null && i < find.length && i < replace.length; i++)
@@ -1024,7 +1025,7 @@ class HeadBuilder
 		return copy;
 	}
 
-	/** A piece modelled for the world, brought to the size and place of chatheads. */
+	/** A world piece at the size and place of chatheads. */
 	@Nullable
 	private static ModelData enlarged(@Nullable ModelData piece)
 	{
@@ -1034,13 +1035,13 @@ class HeadBuilder
 	}
 
 	/**
-	 * Joins a head and what it wears, in the colours of its look.
+	 * Joins a head and what it wears, in the look's colours.
 	 *
 	 * @param hideFaces which faces of the head to hide
-	 * @param hat the player's hat in its colours, or null for none
-	 * @param pipe the pipe, or null for none
-	 * @param glasses the glasses, or null for none
-	 * @param earring the piece the earring comes with, or null for none
+	 * @param hat the player's hat in its colours, or null
+	 * @param pipe the pipe, or null
+	 * @param glasses the glasses, or null
+	 * @param earring the piece the earring is part of, or null
 	 */
 	private Unlit join(Look look, ModelData head, boolean[] hideFaces, @Nullable ModelData hat,
 		@Nullable ModelData pipe, @Nullable ModelData glasses, @Nullable ModelData earring)
@@ -1051,11 +1052,11 @@ class HeadBuilder
 		boolean[] hair = new boolean[hidden.length];
 		boolean[] skin = recolour(coloured, look.getHead().isNone() ? null : client.getNpcDefinition(look.getHead().getNpcId()), look, hair);
 		parts.add(coloured);
-		// Added after the head's colour swaps so they can't change the hat or the glasses.
+		// Added after the head's colour swaps, so those don't change the hat or glasses.
 		int hatStart = hidden.length;
 		if (hat != null)
 		{
-			// On the player's own hair, which only comes here with one in the world, there's a copy for each layer.
+			// A hat on the player's own hair has a copy for each layer.
 			int copies = look.getHead() instanceof OwnHead ? HatLayers.count(hat) : 1;
 			for (int copy = 0; copy < copies; copy++)
 			{
@@ -1078,13 +1079,13 @@ class HeadBuilder
 		int mirroredStart = Integer.MAX_VALUE;
 		if (earring != null)
 		{
-			// The earring comes with the rest of its NPC's head, so all but its own faces are hidden.
+			// The earring is part of its NPC's head, so all other faces are hidden.
 			boolean[] own = facesIn(earring, look.getEarring().getColours());
 			EarringSide side = look.getSide();
 			boolean pair = look.getEarring().isPair();
 			if (pair && side != EarringSide.BOTH)
 			{
-				// One of the pair per side, by which side of the face each face is on.
+				// One of the pair, by side of the face.
 				own = onSide(earring, own, side == EarringSide.RIGHT);
 			}
 			if (pair || side != EarringSide.LEFT)
@@ -1094,16 +1095,15 @@ class HeadBuilder
 			}
 			if (!pair && side != EarringSide.RIGHT)
 			{
-				// A left one is a copy mirrored across the face.
+				// The left one is a mirrored copy.
 				mirroredStart = hidden.length;
 				parts.add(earringCopy(earring, own, look, true));
 				hidden = join(hidden, own);
 			}
 		}
-		// With a see-through value per face, made if the pieces have none, so animations can fade it.
+		// With a transparency value for each face, so animations can fade it.
 		ModelData data = client.mergeModels(parts.toArray(new ModelData[0])).cloneTransparencies(true);
-		// Mirroring turns faces inside out, so their corners are put back in drawing order, in the merged model's own
-		// face lists (the copy's are shared with the game's cached model).
+		// Mirroring turns faces inside out, so their corners are swapped, in the merged model's own lists.
 		int[] b = data.getFaceIndices2();
 		int[] c = data.getFaceIndices3();
 		for (int face = mirroredStart; face < hidden.length; face++)
@@ -1112,22 +1112,19 @@ class HeadBuilder
 			b[face] = c[face];
 			c[face] = corner;
 		}
-		// Faces to be hidden are first shrunk to a point: a hidden face still counts towards the shading of
-		// the vertices it shares, which darkened or flattened the visible faces around it.
+		// Hidden faces still count towards the shading of points they share, so they're shrunk to a point first.
 		shrinkFaces(data, hidden);
 		return new Unlit(data, hidden, Arrays.copyOf(skin, hidden.length), hair, hatStart, hatEnd, earringStart);
 	}
 
 	/**
-	 * Adds an elf's ears to a head, before its colour swaps so they'll be in its skin colour too. The head's own ears
-	 * are pressed flat, as they'd stick out of the elf's: they're all of its skin that's further out than its side, up
-	 * to the height of the elf ears' tips.
+	 * Adds an elf's ears to a head, before its colour swaps, and presses the head's own ears flat.
 	 *
 	 * @param hidden the head's faces that aren't shown
 	 * @param elf a copy of the elf's head, moved to fit
 	 * @param ears which of its faces are the ears
 	 * @param side how far out the side of the head is
-	 * @param flat how far out its own ears are to end up
+	 * @param flat how far out its own ears end up
 	 */
 	private ModelData pressEars(ModelData head, boolean[] hidden, ModelData elf, boolean[] ears, int side, float flat)
 	{
@@ -1144,7 +1141,7 @@ class HeadBuilder
 		for (int way : new int[]{-1, 1})
 		{
 			int[] roots = roots(elf, ears, way, side + EAR_TIPS);
-			// Not if there's hair in between.
+			// Only if there's no hair in between.
 			if (Arrays.stream(roots).mapToDouble(root -> Arrays.stream(all).mapToDouble(point -> distance(elf, root, pressed, point))
 				.min().orElse(Double.MAX_VALUE)).average().orElse(Double.MAX_VALUE) <= ON_SKIN)
 			{
@@ -1155,11 +1152,11 @@ class HeadBuilder
 	}
 
 	/**
-	 * Moves the points at the roots of elf ears onto the nearest of a head's, so there's nothing in between. They
-	 * only go away from the middle of the ear, as skin or hair it covers would show otherwise.
+	 * Moves the points at the roots of elf ears onto the head's nearest ones, only away from the middle of the ear, to
+	 * close gaps.
 	 *
 	 * @param roots the points at the root of one ear
-	 * @param others which of the head's points they can go to
+	 * @param others the head's points they can go to
 	 */
 	private static void ontoHead(ModelData elf, int[] roots, ModelData head, int[] others)
 	{
@@ -1209,11 +1206,9 @@ class HeadBuilder
 	}
 
 	/**
-	 * Does the same for a chathead, and joins the ears to it. All chatheads have the same few points round the ear, a
-	 * little apart, so the elf ears' are moved onto the head's: that leaves no gap, and they're shaded as one.
+	 * Does the same for a chathead, and moves the elf ears' edge points onto the head's, so they're shaded as one.
 	 *
-	 * @param hidden the head's faces that aren't shown. Those of its own ears that end up turned inwards are added, as
-	 *     they'd spoil the shading.
+	 * @param hidden the head's faces that aren't shown; own ear faces that end up turned inwards are added
 	 * @param elf a copy of the elf's head
 	 * @param ears which of its faces are the ears
 	 */
@@ -1233,7 +1228,7 @@ class HeadBuilder
 		{
 			if (before[a[face]] != x[a[face]] || before[b[face]] != x[b[face]] || before[c[face]] != x[c[face]])
 			{
-				// Has the sign of x if it's seen from outside.
+				// Has the sign of x if it faces outwards.
 				float turned = (y[b[face]] - y[a[face]]) * (z[c[face]] - z[a[face]]) - (z[b[face]] - z[a[face]]) * (y[c[face]] - y[a[face]]);
 				hidden[face] |= turned * (x[a[face]] + x[b[face]] + x[c[face]]) <= 0;
 			}
@@ -1274,13 +1269,12 @@ class HeadBuilder
 	}
 
 	/**
-	 * Keeps the shades of a head as they were without elf ears, and gives those the shades of the skin they're on. Also
-	 * does so for which way it all faces, which graphics plugins go by when they light it.
+	 * Gives a head the shades and normals it had without elf ears, and the ears those of the skin they're on.
 	 *
 	 * @param before the head without them, with the same faces first
-	 * @param start the first of the ears' faces
-	 * @param end the first face after them
-	 * @param tips how far out to the side only their tips are
+	 * @param start the first ear face
+	 * @param end the face after the last ear face
+	 * @param tips how far out only the ears' tips reach
 	 * @param bald a bald head, for ears that are on hair
 	 */
 	private static void followSkin(Model model, Model before, boolean[] skin, int start, int end, int tips, Model bald, boolean[] baldSkin)
@@ -1301,7 +1295,7 @@ class HeadBuilder
 				int point = corners[i][face];
 				int pointBefore = cornersBefore[i][face];
 				colours[i][face] = coloursBefore[i][face];
-				// Pressing the ears can put several points in one place, which then goes by the one that was there.
+				// Pressing the ears can join several points, which then go by the one that was there.
 				boolean stays = model.getVerticesX()[point] == before.getVerticesX()[pointBefore];
 				for (int axis = 0; axis < facing.length && known && (stays || !stayed[point]); axis++)
 				{
@@ -1340,7 +1334,7 @@ class HeadBuilder
 					}
 				}
 			}
-			// Which skin each point of the ear is on.
+			// The skin point each root of the ear is on.
 			Map<Integer, Integer> on = nearest(model, roots, model, shades.keySet());
 			boolean onHair = on.entrySet().stream().mapToDouble(pair -> distance(model, pair.getKey(), model, pair.getValue()))
 				.average().orElse(Double.MAX_VALUE) > ON_SKIN;
@@ -1377,7 +1371,7 @@ class HeadBuilder
 		}
 	}
 
-	/** For each of the given points of a model, the nearest of the others, which can be another model's. */
+	/** The nearest of the other points for each of the given ones. The others can be another model's. */
 	private static Map<Integer, Integer> nearest(Model model, Set<Integer> points, Model other, Set<Integer> others)
 	{
 		Map<Integer, Integer> nearest = new HashMap<>();
@@ -1407,13 +1401,13 @@ class HeadBuilder
 		return new int[][]{model.getFaceColors1(), model.getFaceColors2(), model.getFaceColors3()};
 	}
 
-	/** Which way each point faces, by axis. */
+	/** The normal of each point, by axis. */
 	static int[][] facing(Model model)
 	{
 		return new int[][]{model.getVertexNormalsX(), model.getVertexNormalsY(), model.getVertexNormalsZ()};
 	}
 
-	/** The points at the corners of the given faces. */
+	/** The corner points of the given faces. */
 	private static int[] corners(ModelData data, boolean[] faces)
 	{
 		int[] a = data.getFaceIndices1();
@@ -1423,7 +1417,7 @@ class HeadBuilder
 			.flatMap(face -> IntStream.of(a[face], b[face], c[face])).distinct().toArray();
 	}
 
-	/** Which faces of an elf's head are the ears: those in skin colour that reach further out to the side than given. */
+	/** Which faces of an elf's head are the ears: skin that reaches further out than given. */
 	private static boolean[] elfEars(ModelData elf, int reach)
 	{
 		float[] x = elf.getVerticesX();
@@ -1438,7 +1432,7 @@ class HeadBuilder
 		return ears;
 	}
 
-	/** A copy of a piece for the ears, moved from body type B's to where type A's are in the world. */
+	/** A copy of an ear piece, moved from body type B's ears to where A's are in the world. */
 	private static ModelData toEarsA(ModelData piece)
 	{
 		ModelData copy = piece.shallowCopy().cloneVertices();
@@ -1450,7 +1444,7 @@ class HeadBuilder
 		return copy.translate(0, EARS_DOWN_A, EARS_BACK_A);
 	}
 
-	/** Adds a piece's faces to those to hide: all that aren't kept. */
+	/** Extends the hidden faces with a piece's: all that aren't kept. */
 	private static boolean[] join(boolean[] hidden, boolean[] keep)
 	{
 		boolean[] all = Arrays.copyOf(hidden, hidden.length + keep.length);
@@ -1488,7 +1482,7 @@ class HeadBuilder
 		return Arrays.stream(head.getPieces()).map(piece -> models[piece]).toArray();
 	}
 
-	/** Loads models, or gives null if one isn't available (yet). An id of -1 is for no model and stays null. */
+	/** Loads models, or returns null if one isn't available (yet). An id of -1 stays null. */
 	@Nullable
 	private ModelData[] load(@Nullable int... models)
 	{
@@ -1496,7 +1490,7 @@ class HeadBuilder
 		{
 			return null;
 		}
-		// Asks for all of them, so they're loaded side by side.
+		// Asks for all of them, so they load at the same time.
 		ModelData[] parts = new ModelData[models.length];
 		boolean ready = true;
 		for (int i = 0; i < models.length; i++)
@@ -1507,7 +1501,7 @@ class HeadBuilder
 		return ready ? parts : null;
 	}
 
-	/** Loads one model, or gives null if it isn't available (yet). */
+	/** Loads one model, or returns null if it isn't available (yet). */
 	@Nullable
 	private ModelData load(int model)
 	{
@@ -1522,11 +1516,11 @@ class HeadBuilder
 			}
 			loaded.put(model, data);
 		}
-		// Which can be given lists of its own to change, and the one that's kept can't.
+		// A copy, as the remembered model must stay unchanged.
 		return data.shallowCopy();
 	}
 
-	/** A model moved down and back, on a copy that leaves the game's cached one alone. */
+	/** A copy of a model, moved down and back. */
 	@Nullable
 	private static ModelData moved(@Nullable ModelData data, int down, int back)
 	{
@@ -1545,8 +1539,8 @@ class HeadBuilder
 		short[] find = npc == null ? null : npc.getColorToReplace();
 		short[] replace = npc == null ? null : npc.getColorToReplaceWith();
 		int swaps = find == null || replace == null ? 0 : Math.min(find.length, replace.length);
-		// Some NPCs have other parts in their skin or hair colour as well, such as a collar that passes for a neck.
-		// Those get the base colours first, so they go along with the rest.
+		// Other parts in the NPC's skin or hair colour, such as a collar, get the base colours to go along with the
+		// rest.
 		for (short base : new short[]{BASE_SKIN, BASE_HAIR, BASE_HAIR_SHADE})
 		{
 			int own = npcColour(find, replace, base);
@@ -1558,7 +1552,7 @@ class HeadBuilder
 				}
 			}
 		}
-		// Told apart before the swaps, as hats and the like may end up in the same colours.
+		// Found before the swaps, as other parts can end up in the same colours.
 		boolean[] skin = facesIn(data, BASE_SKIN);
 		boolean[] hair = facesIn(data, BASE_HAIR);
 		boolean[] hairShade = facesIn(data, BASE_HAIR_SHADE);
@@ -1587,7 +1581,7 @@ class HeadBuilder
 		return skin;
 	}
 
-	/** Gives some faces of a model with its own copy of the colours another one. */
+	/** Gives some faces another colour, on a model with its own colour list. */
 	private static void paint(ModelData data, boolean[] faces, int colour)
 	{
 		short[] colours = data.getFaceColors();
@@ -1600,7 +1594,7 @@ class HeadBuilder
 		}
 	}
 
-	/** The colour an NPC gives one of the base colours, or the base colour if it keeps it. */
+	/** The colour an NPC gives a base colour, or the base colour if it has no swap. */
 	private static int npcColour(short[] find, short[] replace, short base)
 	{
 		if (find != null && replace != null)
@@ -1631,7 +1625,7 @@ class HeadBuilder
 		return faces;
 	}
 
-	/** Which faces of a chathead are the coloured part of its eyes, before its colours are changed. */
+	/** Which faces of a chathead are its irises, before its colours are changed. */
 	private static boolean[] irises(ModelData head)
 	{
 		float[] x = head.getVerticesX();
@@ -1643,20 +1637,20 @@ class HeadBuilder
 		boolean[] faces = facesIn(head, IRISES);
 		for (int face = 0; face < faces.length; face++)
 		{
-			// Some hats have the same colour elsewhere.
+			// Some hats have the same colours elsewhere.
 			faces[face] &= inEye(x[a[face]], y[a[face]], z[a[face]]) && inEye(x[b[face]], y[b[face]], z[b[face]])
 				&& inEye(x[c[face]], y[c[face]], z[c[face]]);
 		}
 		return faces;
 	}
 
-	/** Whether a point of a chathead is where one of the eyes is. */
+	/** Whether a point of a chathead is within one of the eyes. */
 	private static boolean inEye(float x, float y, float z)
 	{
 		return Math.abs(x) > EYE_IN && Math.abs(x) < EYE_OUT && y > EYE_TOP && y < EYE_BOTTOM && z > EYE_FRONT && z < EYE_BACK;
 	}
 
-	/** Of the given faces, only those on the right (positive x) or left side of the face. */
+	/** Only those of the given faces on the right (positive x) or left side of the face. */
 	private static boolean[] onSide(ModelData piece, boolean[] faces, boolean right)
 	{
 		float[] x = piece.getVerticesX();
@@ -1678,8 +1672,8 @@ class HeadBuilder
 	}
 
 	/**
-	 * Gives a piece with its own copy of the colours a chosen one in place of the given ones, each of which keeps its
-	 * lightness relative to the others.
+	 * Replaces a piece's given colours with a chosen one, keeping their relative lightness. The piece needs its own
+	 * colour list.
 	 */
 	private static ModelData inShades(ModelData piece, short[] colours, int chosen)
 	{
@@ -1699,7 +1693,7 @@ class HeadBuilder
 	}
 
 	/**
-	 * A copy of the earring's piece in the chosen colour, mirrored across the face if asked.
+	 * A copy of the earring's piece in the chosen colour, mirrored if asked.
 	 *
 	 * @param own which of the piece's faces are the earring's
 	 */
@@ -1721,9 +1715,8 @@ class HeadBuilder
 	}
 
 	/**
-	 * Moves all points of a piece that none of the given faces use to one place, as merging turns points in the same
-	 * place into one. Animations turn a head's features about the middle of their points, which a second head's
-	 * worth of them would throw off.
+	 * Moves all points of a piece that none of the given faces use to one place, so merging makes them one. Otherwise
+	 * they'd throw off the points that animations turn about.
 	 */
 	private static void gatherOthers(ModelData piece, boolean[] faces)
 	{
@@ -1739,7 +1732,7 @@ class HeadBuilder
 		int[] others = IntStream.range(0, used.length).filter(point -> !used[point]).toArray();
 		for (float[] place : new float[][]{piece.getVerticesX(), piece.getVerticesY(), piece.getVerticesZ()})
 		{
-			// Half a unit off, where models have no points, so it stays apart from the head's own.
+			// Half a unit off, to stay apart from the head's own points.
 			float middle = others.length == 0 ? 0 : place[others[0]] + 0.5f;
 			for (int point : others)
 			{
@@ -1757,19 +1750,18 @@ class HeadBuilder
 	}
 
 	/**
-	 * The underside of a head's nose, as the first two faces of a copy of a plain jaw whose others are to be hidden.
-	 * They meet in the middle of a moustache's top edge; without one the second has no size. Null if the nose isn't
-	 * where it is on all heads.
+	 * The underside of a head's nose: the first two faces of a copy of a plain jaw, meeting in the middle of a
+	 * moustache's top edge. Null if the nose isn't in its usual place.
 	 *
 	 * @param beard the jaw or beard that's on the head
-	 * @param corner where one of the nose's back corners is on most heads
+	 * @param corner where one of the nose's back corners usually is
 	 */
 	@Nullable
 	private static ModelData noseBottom(ModelData head, ModelData[] beard, ModelData jaw, int[] corner)
 	{
 		int out = corner[0];
 		int back = corner[2];
-		// On one head it's all one lower, but for the corners once a beard is on.
+		// The nose can be one lower.
 		int down = front(head, out, corner[1]) == back ? corner[1] : corner[1] + 1;
 		int tipDown = front(head, 0, corner[1] - 1) < back ? corner[1] - 1 : corner[1];
 		float tip = front(head, 0, tipDown);
@@ -1784,7 +1776,7 @@ class HeadBuilder
 		}
 		ModelData bottom = jaw.shallowCopy().cloneVertices();
 		gatherOthers(bottom, firstTwo(bottom));
-		// The two faces have the second and third of these points in common.
+		// The two faces share the second and third of these points.
 		place(bottom, bottom.getFaceIndices1()[0], out, down, back);
 		place(bottom, bottom.getFaceIndices2()[0], 0, tipDown, tip);
 		place(bottom, bottom.getFaceIndices3()[0], moustache == 0 ? -out : 0, down, moustache == 0 ? back : moustache);
@@ -1792,7 +1784,9 @@ class HeadBuilder
 		return bottom;
 	}
 
-	/** Whether the nose is closed already: a face whose corners are all at these two heights and no further back than given. */
+	/**
+	 * Whether the nose is closed already: a face with all corners at these two heights and no further back than given.
+	 */
 	private static boolean hasFace(ModelData head, int down, int tipDown, int back)
 	{
 		float[] y = head.getVerticesY();
@@ -1815,7 +1809,7 @@ class HeadBuilder
 		return false;
 	}
 
-	/** Puts the underside of the nose in its place, which is the two faces from this one on, in the shades of the nose round it but darker. */
+	/** Moves the nose's underside into place, two faces from this one on, in darker shades of the nose around it. */
 	private static void closeNose(Model model, int start, boolean[] skin)
 	{
 		int[][] corners = corners(model);
@@ -1824,7 +1818,7 @@ class HeadBuilder
 		float[] x = model.getVerticesX();
 		float[] y = model.getVerticesY();
 		float[] z = model.getVerticesZ();
-		// Its points, and of the head's in the same place the number and the shade.
+		// Its points, with the matching head point and shade of each.
 		int[] points = IntStream.range(start, start + 2).flatMap(face -> Arrays.stream(corners).mapToInt(corner -> corner[face]))
 			.distinct().toArray();
 		int[] others = new int[points.length];
@@ -1848,7 +1842,7 @@ class HeadBuilder
 				}
 			}
 		}
-		// The middle of a moustache isn't one of the skin's.
+		// The middle of a moustache has no skin shade.
 		int[] known = Arrays.stream(shades).filter(shade -> shade != 0).toArray();
 		if (known.length == 0)
 		{
@@ -1872,7 +1866,7 @@ class HeadBuilder
 		}
 	}
 
-	/** How far back the front one of a piece's points at this place is, or 0 if there's none. */
+	/** How far back the front one of a piece's points at this place is, or 0 for none. */
 	private static float front(ModelData piece, int x, int y)
 	{
 		float front = 0;
@@ -1886,7 +1880,7 @@ class HeadBuilder
 		return front;
 	}
 
-	/** Moves a point of a piece with its own copy of the points. */
+	/** Moves a point of a piece that has its own list of points. */
 	private static void place(ModelData piece, int point, float x, float y, float z)
 	{
 		piece.getVerticesX()[point] = x;
@@ -1894,7 +1888,7 @@ class HeadBuilder
 		piece.getVerticesZ()[point] = z;
 	}
 
-	/** Which faces, across all of a head's pieces, are earrings and the like built into them, which it's worn without. */
+	/** Which faces of a head's pieces are built-in earrings and the like, which it's worn without. */
 	private boolean[] builtIn(int[] models, ModelData[] parts, boolean chathead)
 	{
 		Map<Integer, short[]> builtIn = new HashMap<>(chathead ? BUILT_INTO_CHATHEADS : BUILT_INTO_HEADS);
@@ -1914,10 +1908,7 @@ class HeadBuilder
 		return all;
 	}
 
-	/**
-	 * Shrinks the marked faces to a single point. The point is a vertex no shown face uses: each face still
-	 * counts towards the shading of its corners, even with no size, which flattened shown faces sharing them.
-	 */
+	/** Shrinks the marked faces to a point that no shown face uses, so they don't affect the shading of the others. */
 	private static void shrinkFaces(ModelData data, boolean[] hidden)
 	{
 		int[] a = data.getFaceIndices1();
@@ -1969,7 +1960,7 @@ class HeadBuilder
 		return models == null || piece < 0 || piece >= models.length ? -1 : models[piece];
 	}
 
-	/** One model piece of an NPC, as the NPC wears it, or null if it isn't available. */
+	/** One model piece of an NPC in the NPC's colours, or null if it isn't available. */
 	@Nullable
 	ModelData loadPiece(int npcId, int piece)
 	{
@@ -1978,8 +1969,8 @@ class HeadBuilder
 	}
 
 	/**
-	 * A head's unlit model, which of its faces aren't shown or are skin, the first of its hat's and the first after
-	 * those, and the first that came with its earring.
+	 * A head's unlit model, with its hidden, skin and hair faces, the hat's face range and the first face of the
+	 * earring's piece.
 	 */
 	@RequiredArgsConstructor
 	private static class Unlit

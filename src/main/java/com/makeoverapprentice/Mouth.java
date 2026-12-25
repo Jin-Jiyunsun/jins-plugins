@@ -15,27 +15,25 @@ import net.runelite.api.Perspective;
 import net.runelite.api.gameval.AnimationID;
 
 /**
- * Moves a chathead's mouth as it talks. A chat animation has a second part for that, which the game plays on top of
- * the first in dialogue but the API leaves out, so it's done here: on each step the jaw turns about its hinge. The
- * API doesn't tell which of a model's points are the jaw either, only the model's file does.
+ * Moves a chathead's mouth as it talks. The API leaves this part of chat animations out, so the jaw is turned here,
+ * with the points' labels read from the model files.
  */
 final class Mouth
 {
-	// The game's file index with the models.
+	// The index of the models in the game's files.
 	private static final int MODEL_INDEX = 7;
 
-	// How chathead skeletons label the points that turn as the mouth opens, and those they turn about.
+	// The skeleton labels of the points that turn as the mouth opens, and of those they turn about.
 	private static final Set<Integer> JAW = Set.of(2, 6, 9, 10);
 	private static final int HINGE = 23;
 
-	// How far the mouth is open on each frame, over and over while talking, in 2048ths of a full turn.
+	// How far the mouth is open on each frame, repeated while talking, in 2048ths of a full turn.
 	private static final int[] OPEN = {0, 24, 48, 24, 48, 0};
-	// Animations come in lengths for one to four lines of text. They talk for whole multiples of these
-	// frames, up to a limit, and end silent.
+	// Animations talk for whole multiples of these frames, up to a limit, and end silent.
 	private static final int TALK_FRAMES = 24;
 	private static final int MAX_TALK_FRAMES = 90;
 
-	/** Which part of the skeleton each point of a chathead model goes with, read from the models' files. */
+	/** The skeleton label of each point of a chathead model, read from the model files. */
 	@RequiredArgsConstructor
 	static class Labels
 	{
@@ -47,7 +45,7 @@ final class Mouth
 			known.clear();
 		}
 
-		/** Has the game load the files of these models, but for any -1. */
+		/** Starts loading the files of these models, skipping -1. */
 		void load(@Nullable int... models)
 		{
 			for (int model : models == null ? new int[0] : models)
@@ -88,10 +86,10 @@ final class Mouth
 	}
 
 	/**
-	 * Finds the mouth in a head merged from the given models, which its faces must start with.
+	 * Finds the mouth in a head merged from the given models, whose faces come first and in this order.
 	 *
-	 * @param hidden the head's faces that aren't shown, whose corners may be anywhere
-	 * @return null if it can't be found, or not yet
+	 * @param hidden the head's faces that aren't shown
+	 * @return null if it can't be found (yet)
 	 */
 	@Nullable
 	static Mouth find(Labels all, int[] models, ModelData[] parts, ModelData head, boolean[] hidden)
@@ -103,7 +101,7 @@ final class Mouth
 		{
 			ModelData part = parts[i];
 			int[] own = all.of(models[i]);
-			// Merging reorders the points and joins those in the same place, but keeps the faces' order.
+			// Merging reorders and joins points, but keeps the faces' order.
 			for (int face = 0; own != null && own.length == part.getVerticesCount() && face < part.getFaceCount(); face++)
 			{
 				if (!hidden[start + face])
@@ -120,7 +118,7 @@ final class Mouth
 		return jaw.length == 0 ? null : new Mouth(jaw, hinge);
 	}
 
-	/** Labels a point, unless it has one: joined points keep the first one's. */
+	/** Labels a point, unless it already has a label. */
 	private static void label(int[] labels, int point, int label)
 	{
 		if (labels[point] == -1)
@@ -130,10 +128,9 @@ final class Mouth
 	}
 
 	/**
-	 * Reads the label of each of a model's points from its file. They're a byte each, behind some lists whose sizes
-	 * are at the end of the file.
+	 * Reads the label of each of a model's points: a byte each, behind lists whose sizes are at the end of the file.
 	 *
-	 * @return null if there are none, or the file is laid out in a way chathead models aren't
+	 * @return null if there are none, or the file has another layout
 	 */
 	@Nullable
 	private static int[] labels(byte[] file)
@@ -157,7 +154,7 @@ final class Mouth
 			// A byte per texture.
 			start += file[sizes + 4] & 0xFF;
 		}
-		// Lists that aren't in every file: the faces' kinds, priorities and labels.
+		// Lists that aren't in every file: face types, priorities and labels.
 		start += file[sizes + 5] == 1 ? faces : 0;
 		start += file[sizes + 6] == -1 ? faces : 0;
 		start += file[sizes + 8] == 1 ? faces : 0;
@@ -169,7 +166,7 @@ final class Mouth
 		return labels;
 	}
 
-	/** Opens the mouth of a head that has been put in the given frame of an animation, by moving its points. */
+	/** Opens the mouth of a posed head for this frame, by moving its points. */
 	void pose(Model head, Animation animation, int frame)
 	{
 		int turn = frame < talkFrames(animation) ? OPEN[frame % OPEN.length] : 0;
@@ -198,7 +195,7 @@ final class Mouth
 		}
 	}
 
-	/** For how many frames from its start an animation talks. */
+	/** How many frames an animation talks for, from its start. */
 	private static int talkFrames(Animation animation)
 	{
 		int id = animation.getId();

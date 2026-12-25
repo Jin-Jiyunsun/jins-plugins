@@ -76,12 +76,19 @@ final class OwnChathead
 		return models;
 	}
 
-	/** The models a hairstyle or beard has in the world, by its equipment id; the same as for dialogue otherwise. */
+	/**
+	 * The models a hairstyle or beard has in the world, by its equipment id; the same as for dialogue otherwise. Of a team
+	 * icon, which goes in the beard's place, only the beard that comes with it.
+	 */
 	@Nullable
-	int[] worldModels(int equipmentId)
+	int[] worldModels(int equipmentId, boolean bodyB)
 	{
-		return equipmentId < PlayerComposition.KIT_OFFSET ? new int[0]
-			: equipmentId >= PlayerComposition.ITEM_OFFSET ? null : kitModels(equipmentId, true);
+		if (equipmentId >= PlayerComposition.ITEM_OFFSET)
+		{
+			ItemModels item = itemModels(equipmentId, bodyB);
+			return item == null ? null : IntStream.of(item.getWorld()).limit(1).toArray();
+		}
+		return equipmentId < PlayerComposition.KIT_OFFSET ? new int[0] : kitModels(equipmentId, true);
 	}
 
 	@Nullable

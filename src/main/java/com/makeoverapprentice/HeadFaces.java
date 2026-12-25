@@ -21,7 +21,7 @@ final class HeadFaces
 {
 	private static final KitType[] LAST_SLOTS = {KitType.HAIR, KitType.HANDS, KitType.BOOTS, KitType.JAW};
 
-	/** Face ranges [start, end) of the hair and the jaw in the player's model, which ends with the jaw. */
+	/** Face ranges [start, end) of the hair and the jaw in the player's model. Only a team icon can come after those. */
 	@Value
 	static class Ranges
 	{
@@ -29,10 +29,16 @@ final class HeadFaces
 		int hairStart;
 		int hairEnd;
 		int jawStart;
+		int jawEnd;
 
 		boolean contains(int face)
 		{
-			return face >= hairStart && face < hairEnd || face >= jawStart;
+			return face >= hairStart && face < hairEnd || face >= jawStart && face < jawEnd;
+		}
+
+		private int size()
+		{
+			return hairEnd - hairStart + jawEnd - jawStart;
 		}
 
 		/** The vertices at these faces' corners, three per face, in the model's order. */
@@ -41,7 +47,7 @@ final class HeadFaces
 			int[] a = model.getFaceIndices1();
 			int[] b = model.getFaceIndices2();
 			int[] c = model.getFaceIndices3();
-			int[] corners = new int[3 * (hairEnd - hairStart + faceCount - jawStart)];
+			int[] corners = new int[3 * size()];
 			int next = 0;
 			for (int face = 0; face < faceCount; face++)
 			{
@@ -58,7 +64,7 @@ final class HeadFaces
 		/** The colours of these faces, whatever their shades, out of those of all. */
 		private int[] colours(int[] lit)
 		{
-			int[] colours = new int[hairEnd - hairStart + faceCount - jawStart];
+			int[] colours = new int[size()];
 			int next = 0;
 			for (int face = 0; face < faceCount; face++)
 			{
@@ -71,13 +77,14 @@ final class HeadFaces
 		}
 	}
 
-	/** How many faces the hair, the hands and feet, and the jaw have, and which colours those of the head are in. */
+	/** How many faces the hair, the hands and feet, the jaw and what's after it have, and which colours those of the head are in. */
 	@RequiredArgsConstructor
 	private static class Sizes
 	{
 		private final int hair;
 		private final int between;
 		private final int jaw;
+		private final int after;
 		private final int[] colours;
 	}
 
@@ -90,22 +97,25 @@ final class HeadFaces
 	{
 		Sizes sizes = known.get(key(composition));
 		int count = model.getFaceCount();
-		if (sizes == null || count < sizes.hair + sizes.between + sizes.jaw)
+		if (sizes == null || count < sizes.hair + sizes.between + sizes.jaw + sizes.after)
 		{
 			return null;
 		}
-		int jawStart = count - sizes.jaw;
+		int jawEnd = count - sizes.after;
+		int jawStart = jawEnd - sizes.jaw;
 		int hairEnd = jawStart - sizes.between;
-		Ranges ranges = new Ranges(count, hairEnd - sizes.hair, hairEnd, jawStart);
+		Ranges ranges = new Ranges(count, hairEnd - sizes.hair, hairEnd, jawStart, jawEnd);
 		return Arrays.equals(sizes.colours, ranges.colours(model.getFaceColors1())) ? ranges : null;
 	}
 
 	/**
 	 * Finds that out. The game drops its model for the player along the way. Must run on the client thread. Returns null
 	 * if the head can't be told apart.
+	 *
+	 * @param beard how many faces of what's in the jaw's place are the jaw at most, as team icons go there too
 	 */
 	@Nullable
-	Ranges search(Player player, PlayerComposition composition)
+	Ranges search(Player player, PlayerComposition composition, int beard)
 	{
 		int[] ids = composition.getEquipmentIds();
 		Model model = player.getModel();
@@ -119,19 +129,20 @@ final class HeadFaces
 		}
 
 		int hair = with.length - noHair.length;
-		int jaw = with.length - noJaw.length;
-		if (hair <= 0 || jaw < 0)
+		int all = with.length - noJaw.length;
+		if (hair <= 0 || all < 0)
 		{
 			return null;
 		}
+		int jaw = Math.min(beard, all);
 		int hairStart = bestBlock(with, noHair);
 		int between = noJaw.length - hairStart - hair;
 		if (between < 0)
 		{
 			return null;
 		}
-		Ranges ranges = new Ranges(with.length, hairStart, hairStart + hair, noJaw.length);
-		known.put(key(composition), new Sizes(hair, between, jaw, ranges.colours(lit)));
+		Ranges ranges = new Ranges(with.length, hairStart, hairStart + hair, noJaw.length, noJaw.length + jaw);
+		known.put(key(composition), new Sizes(hair, between, jaw, all - jaw, ranges.colours(lit)));
 		return ranges;
 	}
 

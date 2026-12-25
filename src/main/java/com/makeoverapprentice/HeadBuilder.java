@@ -226,7 +226,7 @@ class HeadBuilder
 		Pipe pipe = look.getPipe();
 		// The player's own hair is put together like the rest, from its own models.
 		boolean own = head instanceof OwnHead;
-		int[] models = own ? ownChathead.worldModels(((OwnHead) head).getWorn()[1]) : pieceModels(head);
+		int[] models = own ? ownChathead.worldModels(((OwnHead) head).getWorn()[1], head.isBodyTypeB()) : pieceModels(head);
 		boolean elf = ELVES.contains(head.getNpcId());
 		if (elf)
 		{
@@ -685,6 +685,35 @@ class HeadBuilder
 		return head.isBodyTypeB() ? PLAIN_JAW_B : PLAIN_JAW_A;
 	}
 
+	/**
+	 * How many faces of what's in the beard's place are the beard, by its equipment id: at most this many for one of the
+	 * players' own. Team icons go there too, with the beard as the first of their models. That's empty under a mask.
+	 *
+	 * @return -1 if it can't be told (yet)
+	 */
+	int beardFaces(int equipmentId, boolean bodyB)
+	{
+		if (equipmentId < PlayerComposition.ITEM_OFFSET)
+		{
+			return equipmentId == 0 ? 0 : Integer.MAX_VALUE;
+		}
+		ItemModels icon = ownChathead.itemModels(equipmentId, bodyB);
+		if (icon == null)
+		{
+			return -1;
+		}
+		ModelData[] beard = load(Arrays.copyOf(icon.getWorld(), Math.min(1, icon.getWorld().length)));
+		return beard == null ? -1 : Arrays.stream(beard).mapToInt(ModelData::getFaceCount).sum();
+	}
+
+	/** How many faces headgear has in the world, by its equipment id, or 0 if that can't be told (yet). */
+	int hatFaces(int equipmentId, boolean bodyB)
+	{
+		ItemModels models = equipmentId == 0 ? null : ownChathead.itemModels(equipmentId, bodyB);
+		ModelData[] parts = models == null ? null : load(models.getWorld());
+		return parts == null ? 0 : Arrays.stream(parts).mapToInt(ModelData::getFaceCount).sum();
+	}
+
 	/** The models of a look's beard and jaw in the world, or null if they aren't available. */
 	@Nullable
 	private int[] beardModels(Look look)
@@ -697,7 +726,7 @@ class HeadBuilder
 		}
 		if (beard == Beard.OWN)
 		{
-			int[] own = ownChathead.worldModels(look.getOwnBeard());
+			int[] own = ownChathead.worldModels(look.getOwnBeard(), look.getHead().isBodyTypeB());
 			return own == null || own.length == 0 ? plain : own;
 		}
 		int model = pieceModel(beard.getNpcId(), beard.getPiece());

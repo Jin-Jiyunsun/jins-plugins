@@ -35,6 +35,8 @@ final class PlayerBody
 	private static final int STAND_IN_HAIR_A = 0;
 	private static final int STAND_IN_HAIR_B = 45;
 	private static final int MOST_KNOWN = 4;
+	// The game's mark for a face that isn't drawn, in place of its last colour.
+	private static final int HIDDEN = -2;
 
 	/** One of the game's models of the player, and their own head in it. */
 	@Getter
@@ -49,26 +51,46 @@ final class PlayerBody
 		private final float[] restZ;
 		// The colours its faces are drawn in, which all copies of the model share.
 		private final int[] colours;
-		// What those were before some were hidden, or null if none are.
+		// What those were of the faces that have been hidden, and the mark for hidden ones for all others.
 		private int[] shown;
+		// The last face that has been hidden, or -1 if none are.
+		private int hidden = -1;
 
-		/** Remembers how it was, for faces to be hidden in it. */
-		void change()
+		/** Hides a face. Other plugins can hide some of their own in the same list, so only this one is remembered. */
+		void hide(int face)
 		{
-			shown = shown == null ? colours.clone() : shown;
+			if (colours[face] == HIDDEN)
+			{
+				return;
+			}
+			if (hidden == -1)
+			{
+				shown = shown == null ? new int[colours.length] : shown;
+				Arrays.fill(shown, HIDDEN);
+			}
+			hidden = face;
+			shown[face] = colours[face];
+			colours[face] = HIDDEN;
+		}
+
+		/** Whether the head is hidden, and no other plugin has put back how it was. */
+		boolean isHidden()
+		{
+			return hidden != -1 && colours[hidden] == HIDDEN;
 		}
 
 		private void restore()
 		{
-			if (shown != null)
+			for (int face = 0; face < colours.length && hidden != -1; face++)
 			{
-				System.arraycopy(shown, 0, colours, 0, shown.length);
-				shown = null;
+				colours[face] = shown[face] == HIDDEN ? colours[face] : shown[face];
 			}
+			hidden = -1;
 		}
 	}
 
 	private final Client client;
+	private final HeadBuilder headBuilder;
 	private final HeadFaces faces = new HeadFaces();
 
 	// The game's list of what the player has on while it's changed for a frame, and what's really in it.
@@ -100,9 +122,10 @@ final class PlayerBody
 	private Found found;
 
 	@Inject
-	PlayerBody(Client client)
+	PlayerBody(Client client, HeadBuilder headBuilder)
 	{
 		this.client = client;
+		this.headBuilder = headBuilder;
 	}
 
 	/**
@@ -115,6 +138,11 @@ final class PlayerBody
 	Found dress(Player player, PlayerComposition composition)
 	{
 		putGearBack();
+		if (!told)
+		{
+			// What's known is of models with the headgear on, if anything.
+			clear();
+		}
 		int now = hash(composition);
 		int playing = player.getAnimation();
 		boolean same = now == look && playing == animation;
@@ -161,6 +189,40 @@ final class PlayerBody
 		if (model != null && found == null)
 		{
 			right.add(print(model));
+			found = find(player, composition);
+		}
+		return found;
+	}
+
+	/**
+	 * The same with the headgear left on, for while an interface shows the player as well. That's drawn after the scene, from
+	 * the same model.
+	 */
+	@Nullable
+	Found dressFully(Player player, PlayerComposition composition)
+	{
+		if (worn(composition, KitType.HAIR) == 0 || headgear(composition) == 0)
+		{
+			// That needs the stand-in, or there's nothing to leave on. The number in its place also keeps the model from being
+			// shared with anyone who looks the same.
+			return dress(player, composition);
+		}
+		if (told)
+		{
+			clear();
+		}
+		int now = hash(composition);
+		int playing = player.getAnimation();
+		if (now != look || playing != animation)
+		{
+			look = now;
+			animation = playing;
+			failedTick = -1;
+		}
+		model = player.getModel();
+		found = model == null ? null : known.get(model.getFaceColors3());
+		if (model != null && found == null && failedTick != client.getTickCount())
+		{
 			found = find(player, composition);
 		}
 		return found;
@@ -305,7 +367,12 @@ final class PlayerBody
 		HeadFaces.Ranges ranges = faces.known(composition, model);
 		if (ranges == null)
 		{
-			ranges = faces.search(player, composition);
+			int beard = headBuilder.beardFaces(worn(composition, KitType.JAW), composition.getGender() == 1);
+			if (beard == -1)
+			{
+				return null;
+			}
+			ranges = faces.search(player, composition, beard);
 			// That had the game drop it.
 			model = player.getModel();
 		}
@@ -380,6 +447,12 @@ final class PlayerBody
 	static boolean hidesHair(PlayerComposition composition)
 	{
 		return headgear(composition) != 0 && worn(composition, KitType.HAIR) == 0;
+	}
+
+	/** Whether the player is sent without hair, top and legs, so there's nothing for a head to go on. */
+	static boolean isInvisible(PlayerComposition composition)
+	{
+		return worn(composition, KitType.HAIR) == 0 && worn(composition, KitType.TORSO) == 0 && worn(composition, KitType.LEGS) == 0;
 	}
 
 	/** The equipment id of the headgear the player has on, or 0 for none. */

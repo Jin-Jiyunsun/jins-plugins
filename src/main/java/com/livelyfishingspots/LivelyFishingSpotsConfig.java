@@ -58,7 +58,7 @@ public interface LivelyFishingSpotsConfig extends Config
 	@ConfigItem(
 		keyName = "fishingSplashes",
 		name = "Fishing splashes",
-		description = "Splashes where your harpoon,<br>lobster pot, net, line or<br>karambwan vessel meets the water",
+		description = "Splashes where your harpoon,<br>lobster pot, net, line or<br>karambwan vessel meets the water,<br>and a bobber on your rod's line",
 		position = 4
 	)
 	default boolean fishingSplashes()

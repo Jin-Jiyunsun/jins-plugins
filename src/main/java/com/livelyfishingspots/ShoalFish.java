@@ -637,21 +637,23 @@ class ShoalFish
 	}
 
 	/**
-	 * The shoal clickbox in a world view, or 0.
+	 * The shoal clickbox in a world view, or 0 (also while a newly spawned boat's scene has no tiles yet).
 	 */
 	private static int findClickbox(WorldView view)
 	{
-		if (view.getScene() == null)
+		Tile[][][] tiles = view.getScene() == null ? null : view.getScene().getTiles();
+		if (tiles == null)
 		{
 			return 0;
 		}
-		for (Tile[][] plane : view.getScene().getTiles())
+		for (Tile[][] plane : tiles)
 		{
-			for (Tile[] row : plane)
+			for (Tile[] row : plane == null ? new Tile[0][] : plane)
 			{
-				for (Tile tile : row)
+				for (Tile tile : row == null ? new Tile[0] : row)
 				{
-					for (GameObject object : tile == null ? new GameObject[0] : tile.getGameObjects())
+					GameObject[] objects = tile == null ? null : tile.getGameObjects();
+					for (GameObject object : objects == null ? new GameObject[0] : objects)
 					{
 						if (object != null && isClickbox(object.getId()))
 						{

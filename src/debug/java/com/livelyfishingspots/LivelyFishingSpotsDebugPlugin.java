@@ -124,6 +124,28 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		TUNING.put("pausecalmease", v -> RiverSpotFish.PAUSE_CALM_EASE = v / 1000.0);
 		TUNING.put("pausebeats", v -> RiverSpotFish.PAUSE_BEATS = v / 100.0);
 		TUNING.put("pausewag", v -> RiverSpotFish.PAUSE_WAG = v / 100.0);
+		// The rod's bobber: place, width, float, bob and look (each half's colour, with hd on the end for 117 HD).
+		TUNING.put("bobberahead", v -> ActionSplashes.BOBBER_AHEAD = v);
+		TUNING.put("bobberside", v -> ActionSplashes.BOBBER_SIDE = v);
+		// In hundredths of a unit.
+		TUNING.put("bobberwidth", v -> ActionSplashes.BOBBER_WIDTH = Math.max(1, v) / 100.0);
+		TUNING.put("bobberdepth", v -> ActionSplashes.BOBBER_SINK = v / 100.0);
+		TUNING.put("bobberswing", v -> ActionSplashes.BOBBER_BOB = v / 100.0);
+		TUNING.put("bobberperiod", v -> ActionSplashes.BOBBER_PERIOD = Math.max(1, v));
+		TUNING.put("bobberstep", v -> ActionSplashes.BOBBER_STEP = Math.max(1, v));
+		TUNING.put("bobbergrace", v -> ActionSplashes.BOBBER_GRACE = v);
+		TUNING.put("bobbersplit", v -> ActionSplashes.BOBBER_SPLIT = v);
+		for (int hd = 0; hd < 2; hd++)
+		{
+			int r = hd;
+			String end = hd == 0 ? "" : "hd";
+			TUNING.put("bobbertophue" + end, v -> ActionSplashes.BOBBER_TOP_HUE[r] = v & 63);
+			TUNING.put("bobbertopsaturation" + end, v -> ActionSplashes.BOBBER_TOP_SATURATION[r] = v & 7);
+			TUNING.put("bobbertoplightness" + end, v -> ActionSplashes.BOBBER_TOP_LIGHTNESS[r] = v & 127);
+			TUNING.put("bobberbottomhue" + end, v -> ActionSplashes.BOBBER_BOTTOM_HUE[r] = v & 63);
+			TUNING.put("bobberbottomsaturation" + end, v -> ActionSplashes.BOBBER_BOTTOM_SATURATION[r] = v & 7);
+			TUNING.put("bobberbottomlightness" + end, v -> ActionSplashes.BOBBER_BOTTOM_LIGHTNESS[r] = v & 127);
+		}
 		// Each action splash's values, as its name and the value's: harpoonahead, potinframe and so on.
 		for (ActionSplashes.Strike strike : ActionSplashes.STRIKES)
 		{

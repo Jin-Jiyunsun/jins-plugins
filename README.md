@@ -28,7 +28,7 @@ swimming along the shore.
 - **Shore fish**: at coastal and island fishing spots, the sea's fish swim around the shore and join the rings as
   you fish. Includes: Tuna, Sharks, Anglerfish, Karambwan and more!
 - **Fishing splashes**: your harpoon, lobster pot, nets, fishing line and karambwan vessel splash as they
-  meet the water.
+  meet the water, and a bobber floats on your line while you fish with a rod.
 - **Sailing shoals**: each trawling shoal has a school of its own fish (giant krill, haddock, yellowfin,
   halibut, bluefin or marlin, and a mix in the special shoals), streaming round it at its stops and
   following it as it swims, at its depth.
@@ -47,7 +47,7 @@ lobsters, shrimps and anchovies appear. Other renderers draw the water solid, so
 - **River fish** and **Free roam fish**: fish swimming down the rivers, and fish roaming the lakes and
   shores, each on or off.
 - **Fishing splashes**: splashes where your harpoon, lobster pot, net, fishing line or karambwan vessel
-  meets the water, on or off.
+  meets the water, and the bobber on your line, on or off.
 - **Fish behaviour**: how fish swim in rivers, lakes and shores: Schooled (groups of fish swimming
   together), Random (each fish on its own), or Only at my spot (no fish swimming down the rivers or round
   the lakes, just those coming to the spot you're fishing; lightest on slower computers).

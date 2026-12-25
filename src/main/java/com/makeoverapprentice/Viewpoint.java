@@ -13,8 +13,8 @@ import net.runelite.api.WorldView;
  */
 final class Viewpoint
 {
-	// How much nearer than it is a hat is drawn.
-	private static final double HAT_NEARER = 3;
+	/** How much nearer than it is a hat is drawn. */
+	static final double HAT_NEARER = 3;
 
 	private Viewpoint()
 	{
@@ -53,17 +53,17 @@ final class Viewpoint
 		return new double[]{way[0] * cos - way[2] * sin, way[1], way[2] * cos + way[0] * sin};
 	}
 
-	/** Brings the points of a hat nearer to the camera along the lines they're seen by, so it looks the same. */
-	static void bringForward(Model head, int[] hat, double[] camera)
+	/** Brings points nearer to the camera, or further away for less than 0, along the lines they're seen by, so it looks the same. */
+	static void bringForward(Model head, int[] points, double[] camera, double nearer)
 	{
 		float[] x = head.getVerticesX();
 		float[] y = head.getVerticesY();
 		float[] z = head.getVerticesZ();
-		for (int point : hat)
+		for (int point : points)
 		{
 			double[] way = {camera[0] - x[point], camera[1] - y[point], camera[2] - z[point]};
 			// Not past a camera that's right next to it.
-			double part = HAT_NEARER / Math.max(2 * HAT_NEARER, Math.sqrt(dot(way, way)));
+			double part = nearer / Math.max(2 * Math.abs(nearer), Math.sqrt(dot(way, way)));
 			x[point] += way[0] * part;
 			y[point] += way[1] * part;
 			z[point] += way[2] * part;

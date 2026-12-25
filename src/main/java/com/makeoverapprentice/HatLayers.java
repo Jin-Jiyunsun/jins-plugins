@@ -17,7 +17,7 @@ class HatLayers
 	/** How far down each next copy of the hat is while it's joined to the head, clear of all else. */
 	static final int APART = 3000;
 	// From here on orders go in between the others by how far away they are, as the head's own does.
-	private static final int BY_DISTANCE = 10;
+	static final int BY_DISTANCE = 10;
 	// How far apart layers are, and how thin one can get.
 	private static final double GAP = 1;
 	private static final double THICKNESS = 4;

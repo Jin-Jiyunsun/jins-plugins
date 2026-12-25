@@ -2,6 +2,7 @@ package com.makeoverapprentice;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,11 +33,11 @@ import net.runelite.api.gameval.NpcID;
 class HeadBuilder
 {
 	// The game's lighting for players and NPCs.
-	private static final int AMBIENT = 64;
-	private static final int CONTRAST = 850;
-	private static final int LIGHT_X = -30;
-	private static final int LIGHT_Y = -50;
-	private static final int LIGHT_Z = -30;
+	static final int AMBIENT = 64;
+	static final int CONTRAST = 850;
+	static final int LIGHT_X = -30;
+	static final int LIGHT_Y = -50;
+	static final int LIGHT_Z = -30;
 
 	// The colour skin is modelled in; the game swaps it for a skin tone.
 	static final short BASE_SKIN = 4550;
@@ -103,6 +104,10 @@ class HeadBuilder
 	// How far down hanging earrings are while they're joined to a head, clear of all else, as points in the same place
 	// become one.
 	private static final int EARRINGS_APART = 2000;
+	// How many copies of the plain jaw there are on a head, hidden, whose faces and points the player's neck takes, and how
+	// far up from it and each other they are while they're joined.
+	private static final int NECK_COPIES = 2;
+	private static final int NECK_APART = 3000;
 
 	// Chathead models of players, bald and with short hair, that some hats come with in dialogue, such as the Cavalier mask.
 	private static final int[] HAT_HEADS = {63, 53, 120, 114};
@@ -131,8 +136,10 @@ class HeadBuilder
 	// each body type; the tip is one higher and further forward.
 	private static final int[] NOSE_A = {2, -177, -17};
 	private static final int[] NOSE_B = {1, -174, -13};
-	// How light it is compared to the rest of the skin, as it's in the shade.
+	// How light it is compared to the nose round it, as it's in the shade.
 	private static final float NOSE_SHADE = 0.85f;
+	// How far up it is while the head is lit. It faces down, so it would darken the nose and cheeks as well.
+	private static final int NOSE_APART = 1500;
 	// All models of the jaws and beards players of each body type can have in the world.
 	private static final int[] PLAYER_BEARDS_A = {
 		246, 247, 248, 249, 250, 251, 252, 253, 28327, 28328, 28329, 28330, 28331, 28332, 28333
@@ -288,8 +295,15 @@ class HeadBuilder
 		int noseAt = hidden.length;
 		if (nose != null)
 		{
+			nose.translate(0, -NOSE_APART, 0);
 			parts = Stream.concat(Arrays.stream(parts), Stream.of(nose)).toArray(ModelData[]::new);
 			hidden = join(hidden, firstTwo(nose));
+		}
+		for (int copy = 1; copy <= NECK_COPIES; copy++)
+		{
+			ModelData spare = plainJaw[0].shallowCopy().cloneVertices().translate(0, -copy * NECK_APART, 0);
+			parts = Stream.concat(Arrays.stream(parts), Stream.of(spare)).toArray(ModelData[]::new);
+			hidden = join(hidden, facesIn(spare));
 		}
 		ModelData joined = client.mergeModels(parts);
 		if (worn[2] != null)
@@ -306,22 +320,19 @@ class HeadBuilder
 		}
 		Unlit unlit = join(look, joined, hidden, hat.length == 0 ? null : hat(look, hat, hatModels.getWorldDown()),
 			fittedPipe, fitted, bodyB || worn[1] == null ? worn[1] : toEarsA(worn[1]));
-		if (nose != null)
-		{
-			shadeNose(unlit.data, noseAt);
-		}
 		Model model = lit(unlit);
 		hang(model, unlit.earringStart, look, !bodyB, false);
+		gatherSpare(model);
 		if (before != null)
 		{
 			Unlit baldHead = join(look, client.mergeModels(bald), new boolean[bald[0].getFaceCount() + bald[1].getFaceCount()], null, null, null, null);
 			Unlit earless = join(look, before, hiddenBefore, null, null, null, null);
-			if (nose != null)
-			{
-				shadeNose(earless.data, noseAt);
-			}
 			followSkin(model, lit(earless), unlit.skin, before.getFaceCount(),
 				joined.getFaceCount(), bodyB ? ELF_EAR_REACH : ELF_EAR_REACH + EARS_OUT_A, lit(baldHead), baldHead.skin);
+		}
+		if (nose != null)
+		{
+			closeNose(model, noseAt, unlit.skin);
 		}
 		// Some NPCs have hair that's drawn before the rest, so it falls behind their body. On just a head, that would
 		// only make its far side and what it wears show through the hair. HatFit goes by a hat's own order.
@@ -339,7 +350,7 @@ class HeadBuilder
 		HatLayers layers = hat.length == 0 || !own ? null : HatLayers.find(model, unlit.hatStart, unlit.hatEnd,
 			Arrays.stream(hat).mapToInt(ModelData::getFaceCount).sum());
 		int extras = joined.getFaceCount() - (worn[2] == null ? 0 : worn[2].getFaceCount());
-		return new WornHead(model, unlit.skin, extras, hatPoints, layers);
+		return new WornHead(model, unlit.skin, unlit.data.getFaceColors().clone(), extras, hatPoints, layers);
 	}
 
 	/** Lets go of the models it has kept. */
@@ -445,6 +456,30 @@ class HeadBuilder
 	private static Model lit(Unlit unlit)
 	{
 		return hide(unlit.data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), unlit.hidden);
+	}
+
+	/** Puts the points that nothing shown uses in one that does, as the client also goes by them for how large it is. */
+	private static void gatherSpare(Model model)
+	{
+		int[] shown = model.getFaceColors3();
+		BitSet used = new BitSet();
+		for (int[] corner : corners(model))
+		{
+			for (int face = 0; face < shown.length; face++)
+			{
+				if (shown[face] != -2)
+				{
+					used.set(corner[face]);
+				}
+			}
+		}
+		int to = Math.max(0, used.nextSetBit(0));
+		for (int point = used.nextClearBit(0); point < model.getVerticesCount(); point = used.nextClearBit(point + 1))
+		{
+			model.getVerticesX()[point] = model.getVerticesX()[to];
+			model.getVerticesY()[point] = model.getVerticesY()[to];
+			model.getVerticesZ()[point] = model.getVerticesZ()[to];
+		}
 	}
 
 	/**
@@ -704,6 +739,39 @@ class HeadBuilder
 		}
 		ModelData[] beard = load(Arrays.copyOf(icon.getWorld(), Math.min(1, icon.getWorld().length)));
 		return beard == null ? -1 : Arrays.stream(beard).mapToInt(ModelData::getFaceCount).sum();
+	}
+
+	/**
+	 * Which faces of the player's model are the skin of their own head, by the colours their hair and beard are modelled in.
+	 * In the model itself, skin can have the hue and saturation of hair, such as white skin and black hair.
+	 *
+	 * @param hair the equipment id in the hair's place, and jaw that in the beard's
+	 * @return null if one of their models isn't available (yet)
+	 */
+	@Nullable
+	BitSet ownSkin(HeadFaces.Ranges ranges, int hair, int jaw, boolean bodyB)
+	{
+		BitSet skin = new BitSet();
+		int[][] places = {{hair, ranges.getHairStart(), ranges.getHairEnd()}, {jaw, ranges.getJawStart(), ranges.getJawEnd()}};
+		for (int[] place : places)
+		{
+			int[] models = place[0] == 0 ? new int[0] : ownChathead.worldModels(place[0], bodyB);
+			ModelData[] parts = models == null ? null : load(models);
+			if (parts == null)
+			{
+				return null;
+			}
+			int face = place[1];
+			for (ModelData part : parts)
+			{
+				for (short colour : part.getFaceColors())
+				{
+					skin.set(face, colour == BASE_SKIN && face < place[2]);
+					face++;
+				}
+			}
+		}
+		return skin;
 	}
 
 	/** How many faces headgear has in the world, by its equipment id, or 0 if that can't be told (yet). */
@@ -1747,15 +1815,60 @@ class HeadBuilder
 		return false;
 	}
 
-	/** Makes the underside of the nose darker, which is the two faces from this one on. */
-	private static void shadeNose(ModelData data, int start)
+	/** Puts the underside of the nose in its place, which is the two faces from this one on, in the shades of the nose round it but darker. */
+	private static void closeNose(Model model, int start, boolean[] skin)
 	{
-		short[] colours = data.getFaceColors();
-		for (int face = start; face < start + 2; face++)
+		int[][] corners = corners(model);
+		int[][] colours = colours(model);
+		int[][] facing = facing(model);
+		float[] x = model.getVerticesX();
+		float[] y = model.getVerticesY();
+		float[] z = model.getVerticesZ();
+		// Its points, and of the head's in the same place the number and the shade.
+		int[] points = IntStream.range(start, start + 2).flatMap(face -> Arrays.stream(corners).mapToInt(corner -> corner[face]))
+			.distinct().toArray();
+		int[] others = new int[points.length];
+		int[] shades = new int[points.length];
+		for (int point : points)
 		{
-			short skin = colours[face];
-			colours[face] = JagexColor.packHSL(JagexColor.unpackHue(skin), JagexColor.unpackSaturation(skin),
-				Math.round(JagexColor.unpackLuminance(skin) * NOSE_SHADE));
+			y[point] += NOSE_APART;
+		}
+		for (int face = 0; face < start; face++)
+		{
+			for (int i = 0; i < corners.length && skin[face] && colours[2][face] >= 0; i++)
+			{
+				int point = corners[i][face];
+				for (int k = 0; k < points.length; k++)
+				{
+					if (x[points[k]] == x[point] && y[points[k]] == y[point] && z[points[k]] == z[point])
+					{
+						others[k] = point;
+						shades[k] = colours[i][face];
+					}
+				}
+			}
+		}
+		// The middle of a moustache isn't one of the skin's.
+		int[] known = Arrays.stream(shades).filter(shade -> shade != 0).toArray();
+		if (known.length == 0)
+		{
+			return;
+		}
+		int average = known[0] & ~127 | (int) Arrays.stream(known).map(shade -> shade & 127).average().orElse(0);
+		for (int k = 0; k < points.length; k++)
+		{
+			int shade = shades[k] == 0 ? average : shades[k];
+			for (int face = start; face < start + 2; face++)
+			{
+				for (int i = 0; i < corners.length; i++)
+				{
+					colours[i][face] = corners[i][face] == points[k] ? shade & ~127 | Math.round((shade & 127) * NOSE_SHADE) : colours[i][face];
+				}
+			}
+			for (int axis = 0; axis < facing.length && facing[0] != null && shades[k] != 0; axis++)
+			{
+				facing[axis][points[k]] = facing[axis][others[k]];
+			}
 		}
 	}
 

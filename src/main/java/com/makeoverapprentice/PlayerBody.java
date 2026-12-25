@@ -2,12 +2,14 @@ package com.makeoverapprentice;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntPredicate;
+import java.util.stream.IntStream;
 import javax.annotation.Nullable;
 import javax.inject.Inject;
 import lombok.Getter;
@@ -35,6 +37,8 @@ final class PlayerBody
 	private static final int STAND_IN_HAIR_A = 0;
 	private static final int STAND_IN_HAIR_B = 45;
 	private static final int MOST_KNOWN = 4;
+	// How far down hair reaches at most in the standing pose, with room to spare.
+	private static final int LOWEST_HAIR = -130;
 	// The game's mark for a face that isn't drawn, in place of its last colour.
 	private static final int HIDDEN = -2;
 
@@ -49,12 +53,21 @@ final class PlayerBody
 		private final float[] restX;
 		private final float[] restY;
 		private final float[] restZ;
+		/** Where the corners of the upper body's faces are then, one face after the other, along each axis. */
+		private final float[][] body;
 		// The colours its faces are drawn in, which all copies of the model share.
 		private final int[] colours;
 		// What those were of the faces that have been hidden, and the mark for hidden ones for all others.
 		private int[] shown;
 		// The last face that has been hidden, or -1 if none are.
 		private int hidden = -1;
+		// Which faces have been given other corners, with the ones they had, and the model's lists of those.
+		private final Map<Integer, int[]> turned = new HashMap<>();
+		private int[][] corners;
+		// The model's lists that light goes by: the shades of each corner of its faces, then which way its points face along each
+		// axis; and what was in those where that has been changed, by place in the list and which list it is.
+		private final Map<Integer, Integer> relit = new HashMap<>();
+		private int[][] lights;
 
 		/** Hides a face. Other plugins can hide some of their own in the same list, so only this one is remembered. */
 		void hide(int face)
@@ -79,8 +92,77 @@ final class PlayerBody
 			return hidden != -1 && colours[hidden] == HIDDEN;
 		}
 
-		private void restore()
+		/** Gives a face other corners. */
+		void turn(Model model, int face, int a, int b, int c)
 		{
+			corners = HeadBuilder.corners(model);
+			if (corners[0][face] != a || corners[1][face] != b || corners[2][face] != c)
+			{
+				turned.putIfAbsent(face, new int[]{corners[0][face], corners[1][face], corners[2][face]});
+				putCorners(face, new int[]{a, b, c});
+			}
+		}
+
+		private void putCorners(int face, int[] points)
+		{
+			for (int i = 0; i < corners.length; i++)
+			{
+				corners[i][face] = points[i];
+			}
+		}
+
+		/**
+		 * Gives corners of its faces another light: for each the face, which corner of it, the shade, the point there and which
+		 * way that faces, which 117 HD lights by.
+		 */
+		void relight(Model model, List<int[]> corners)
+		{
+			if (corners.isEmpty())
+			{
+				return;
+			}
+			int[][] shades = HeadBuilder.colours(model);
+			int[][] facing = HeadBuilder.facing(model);
+			lights = new int[][]{shades[0], shades[1], shades[2], facing[0], facing[1], facing[2]};
+			for (int[] corner : corners)
+			{
+				relight(corner[1], corner[0], corner[2]);
+				for (int axis = 0; axis < facing.length && facing[0] != null; axis++)
+				{
+					relight(shades.length + axis, corner[3], corner[4 + axis]);
+				}
+			}
+		}
+
+		private void relight(int list, int index, int value)
+		{
+			if (lights[list][index] != value)
+			{
+				relit.putIfAbsent(index * lights.length + list, lights[list][index]);
+				lights[list][index] = value;
+			}
+		}
+
+		/** What the last colour of a face was before it was hidden. */
+		int original(int face)
+		{
+			return colours[face] == HIDDEN && hidden != -1 ? shown[face] : colours[face];
+		}
+
+		/** Puts the faces back that this has hidden or turned, and the light it has changed. */
+		void restore()
+		{
+			relit.forEach((number, was) ->
+			{
+				int[] list = lights[number % lights.length];
+				if (list != null)
+				{
+					list[number / lights.length] = was;
+				}
+			});
+			relit.clear();
+			turned.forEach(this::putCorners);
+			turned.clear();
 			for (int face = 0; face < colours.length && hidden != -1; face++)
 			{
 				colours[face] = shown[face] == HIDDEN ? colours[face] : shown[face];
@@ -113,7 +195,8 @@ final class PlayerBody
 	// The models found out about for this look, by their colours, and prints of those known to be without the headgear.
 	private final Map<int[], Found> known = new IdentityHashMap<>();
 	private final Set<Integer> right = new HashSet<>();
-	// Where the corners of their own head are in the standing pose, by axis and by what they have on.
+	// Where the corners of their own head are in the standing pose, and then those of the upper body, by axis and by what they
+	// have on.
 	private final Map<List<Integer>, float[][]> standing = new Recent<>(6);
 
 	// This frame's model, which is the game's shared one, so only good until any other is asked for.
@@ -355,7 +438,7 @@ final class PlayerBody
 			showHead();
 			known.clear();
 		}
-		Found found = new Found(ranges, fit, restX, restY, restZ, model.getFaceColors3());
+		Found found = new Found(ranges, fit, restX, restY, restZ, Arrays.copyOfRange(places, 3, places.length), model.getFaceColors3());
 		known.put(found.colours, found);
 		return found;
 	}
@@ -396,7 +479,7 @@ final class PlayerBody
 		return !Arrays.equals(before, 0, count, posed.getVerticesY(), 0, count);
 	}
 
-	/** Takes where the corners of the player's own head are in the standing pose, by briefly putting them in it. */
+	/** Takes where the corners of the player's own head and upper body are in the standing pose, by briefly putting them in it. */
 	@Nullable
 	private float[][] stand(Player player, PlayerComposition composition)
 	{
@@ -421,15 +504,14 @@ final class PlayerBody
 			{
 				return null;
 			}
-			int[] corners = ranges.corners(model);
+			int[] head = ranges.corners(model);
+			int[] body = bodyCorners(ranges, headBuilder.hatFaces(headgear(composition), composition.getGender() == 1));
 			float[][] axes = {model.getVerticesX(), model.getVerticesY(), model.getVerticesZ()};
-			float[][] places = new float[axes.length][corners.length];
+			float[][] places = new float[2 * axes.length][];
 			for (int axis = 0; axis < axes.length; axis++)
 			{
-				for (int i = 0; i < corners.length; i++)
-				{
-					places[axis][i] = axes[axis][corners[i]];
-				}
+				places[axis] = places(axes[axis], head);
+				places[axes.length + axis] = places(axes[axis], body);
 			}
 			return places;
 		}
@@ -503,6 +585,28 @@ final class PlayerBody
 	static int hash(@Nullable ColorTextureOverride override)
 	{
 		return override == null ? 0 : Arrays.hashCode(override.getColorToReplaceWith()) + Arrays.hashCode(override.getTextureToReplaceWith());
+	}
+
+	/** The corners of those faces of the model that hair can touch, but for the head's and those of a hat, which come first. */
+	private int[] bodyCorners(HeadFaces.Ranges ranges, int hat)
+	{
+		int[] shown = model.getFaceColors3();
+		int[][] corners = HeadBuilder.corners(model);
+		float[] y = model.getVerticesY();
+		// Only smooth faces share their light.
+		return IntStream.range(hat, model.getFaceCount()).filter(face -> shown[face] >= 0 && !ranges.contains(face)
+			&& Math.min(y[corners[0][face]], Math.min(y[corners[1][face]], y[corners[2][face]])) < LOWEST_HAIR)
+			.flatMap(face -> Arrays.stream(corners).mapToInt(corner -> corner[face])).toArray();
+	}
+
+	private static float[] places(float[] axis, int[] points)
+	{
+		float[] places = new float[points.length];
+		for (int i = 0; i < points.length; i++)
+		{
+			places[i] = axis[points[i]];
+		}
+		return places;
 	}
 
 	/** What the standing pose of the player's own head depends on. */

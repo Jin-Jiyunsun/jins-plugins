@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ThreadLocalRandom;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
 import net.runelite.api.NPC;
@@ -104,8 +103,11 @@ final class SeaSpotFish
 	private static final int LEAVE_CYCLES = 500;
 	// How quickly a fish eases to its decided speed, per client tick.
 	private static final double SPEED_EASE = 0.05;
-	// Make-room spring strength per client tick at 100% room ease.
-	private static final double ROOM_SPRING = 0.35;
+	// Room kept from nearby fish and from how far (local units, scaled to the spot's lanes), and the spring's strength
+	// making it, per client tick.
+	private static final int ROOM = 40;
+	private static final int ROOM_RANGE = 60;
+	private static final double ROOM_SPRING = 0.105;
 	// Random start offset round the lane, radians.
 	private static final double START_STRAY = 0.2;
 	// Bob and rest durations, client ticks, random between these.
@@ -117,9 +119,6 @@ final class SeaSpotFish
 	// wag.
 	private static final int WAG = 20;
 	private static final double WAG_DISTANCE = 100 * SCALE;
-	// Most tip in degrees, in a dip and in a bob.
-	private static final double DIP_PITCH = 20;
-	private static final double BOB_PITCH = 8;
 	// Decisions per second (speed, room, lane changes, dips); fish still move every tick.
 	private static final double DECISIONS_PER_SECOND = 20;
 	// Flocking spots' models for some kinds: the shore's single shrimps and anchovies.
@@ -221,9 +220,8 @@ final class SeaSpotFish
 		private Look look;
 		// Last sway, local units.
 		private double swayed;
-		// Size in percent; tip in PITCH_STEPs, nose up positive.
+		// Size in percent.
 		private final int size;
-		private int pitch;
 		// Wiggle frame shown and start offset, client ticks.
 		private int frame;
 		private int wiggleStart;
@@ -272,7 +270,7 @@ final class SeaSpotFish
 		private int dippingSince = -1;
 
 		private Swimmer(RuneLiteObject fish, int item, int size, int lane, double angle, double radius, int cycle,
-			ThreadLocalRandom random)
+			FishRandom random)
 		{
 			this.size = size;
 			this.fish = fish;
@@ -324,7 +322,7 @@ final class SeaSpotFish
 			addFlock(spot, kinds, crowd.radius);
 			return;
 		}
-		ThreadLocalRandom random = ThreadLocalRandom.current();
+		FishRandom random = FishRandom.SHARED;
 		int cycle = client.getGameCycle();
 		int plane = spot.getWorldLocation().getPlane();
 		School school = new School(spot.getWorldLocation(), at.getX(), at.getY(),
@@ -425,7 +423,7 @@ final class SeaSpotFish
 	 */
 	private void addFlock(NPC spot, int[] kinds, double radius)
 	{
-		ThreadLocalRandom random = ThreadLocalRandom.current();
+		FishRandom random = FishRandom.SHARED;
 		List<Integer> items = new ArrayList<>();
 		for (int kind : kinds)
 		{
@@ -448,7 +446,7 @@ final class SeaSpotFish
 	 * Adds a fish to a shoal. Returns false if its model couldn't be made.
 	 */
 	private boolean addFish(School school, int item, int lane, double angle, LocalPoint at, int plane, int cycle,
-		ThreadLocalRandom random)
+		FishRandom random)
 	{
 		int size = FishModels.look(item).size;
 		Model model = models.model(item, size, 0, 0);
@@ -478,7 +476,7 @@ final class SeaSpotFish
 	/**
 	 * Random extra depth within a kind's range, never just barely below the surface.
 	 */
-	private int deeper(int item, ThreadLocalRandom random)
+	private int deeper(int item, FishRandom random)
 	{
 		int range = FishModels.look(item).depthRange;
 		int least = LEAST_DEEPER.getOrDefault(item, 0);
@@ -491,16 +489,12 @@ final class SeaSpotFish
 	}
 
 	/**
-	 * Queues every tip and wiggle frame a shoal's fish may need.
+	 * Queues every tail pose and wiggle frame a shoal's fish may need.
 	 */
 	private void queueAll(School school)
 	{
 		for (Swimmer swimmer : school.fish)
 		{
-			Look look = swimmer.look;
-			double most = look.tip / 100.0 * ((look.rise > 0 ? BOB_PITCH : 0) + (look.dipDepth > 0 ? DIP_PITCH : 0));
-			int steps = (int) Math.ceil(most / FishModels.pitchStep(swimmer.item));
-			// Tuned kinds are never tipped: their tail poses instead.
 			if (swimmer.tuned)
 			{
 				for (int tail = -FishModels.TAIL_MOST; tail <= FishModels.TAIL_MOST; tail++)
@@ -510,12 +504,9 @@ final class SeaSpotFish
 				continue;
 			}
 			int frames = swimmer.wiggles ? FishModels.WIGGLE_FRAMES : 1;
-			for (int pitch = -steps; pitch <= steps; pitch++)
+			for (int frame = 0; frame < frames; frame++)
 			{
-				for (int frame = 0; frame < frames; frame++)
-				{
-					models.queue(swimmer.item, swimmer.size, pitch, frame, false);
-				}
+				models.queue(swimmer.item, swimmer.size, 0, frame, false);
 			}
 		}
 	}
@@ -556,7 +547,7 @@ final class SeaSpotFish
 			return;
 		}
 		int cycle = client.getGameCycle();
-		ThreadLocalRandom random = ThreadLocalRandom.current();
+		FishRandom random = FishRandom.SHARED;
 		for (School school : schools.values())
 		{
 			// Cap ticks so a stall doesn't jump fish far.
@@ -587,12 +578,11 @@ final class SeaSpotFish
 				Swimmer swimmer = school.fish.get(i);
 				double was = swimmer.radius + swimmer.swayed + swimmer.eased;
 				// Critically damped spring, capped at the most room speed.
-				double spring = swimmer.look.roomEase / 100.0 * ROOM_SPRING;
 				double most = MOST_ROOM_SPEED / 50;
 				for (int t = 0; t < ticks; t++)
 				{
-					swimmer.roomSpeed += spring * spring * (school.room[i] - swimmer.eased)
-						- 2 * spring * swimmer.roomSpeed;
+					swimmer.roomSpeed += ROOM_SPRING * ROOM_SPRING * (school.room[i] - swimmer.eased)
+						- 2 * ROOM_SPRING * swimmer.roomSpeed;
 					swimmer.roomSpeed = Math.max(-most, Math.min(most, swimmer.roomSpeed));
 					swimmer.eased += swimmer.roomSpeed;
 				}
@@ -694,7 +684,7 @@ final class SeaSpotFish
 	/**
 	 * Moves a fish to a neighbouring lane when due and clear; one already there then looks to leave.
 	 */
-	private static void think(School school, Swimmer swimmer, int cycle, ThreadLocalRandom random)
+	private static void think(School school, Swimmer swimmer, int cycle, FishRandom random)
 	{
 		if (swimmer.movingSince >= 0)
 		{
@@ -778,12 +768,11 @@ final class SeaSpotFish
 			school.placeX[i] = out * Math.sin(swimmer.angle);
 			school.placeY[i] = out * Math.cos(swimmer.angle);
 		}
+		double roomRange = ROOM_RANGE * school.gaps;
+		double room = ROOM * school.gaps;
 		for (int i = 0; i < count; i++)
 		{
 			Swimmer swimmer = school.fish.get(i);
-			Look look = swimmer.look;
-			double roomRange = look.roomRange * school.gaps;
-			double room = look.room * school.gaps;
 			double out = swimmer.radius + swimmer.eased;
 			double want = 0;
 			for (int j = 0; j < count; j++)
@@ -855,13 +844,9 @@ final class SeaSpotFish
 		int lower = t != null && seeThrough ? (int) Math.round(t.depth) : 0;
 		swimmer.fish.setZ(school.z + look.sink + swimmer.deeper + lower - risen
 			+ (int) Math.round(look.dipDepth * dip * dip));
-		// Tip with the bob and dip; level while resting.
-		double tip = look.tip / 100.0 * ((look.rise > 0 && bobAt >= 0 ? BOB_PITCH * Perspective.SINE[bobAt] / 65536 : 0)
-			- (swimmer.dippingSince >= 0 && look.dipDepth > 0 ? DIP_PITCH * Math.sin(2 * through) : 0));
-		int pitch = swimmer.tuned ? 0 : (int) Math.round(tip / FishModels.pitchStep(swimmer.item));
 		// Wiggle frames at the kind's rate.
 		int frame = swimmer.wiggles
-			? (int) ((long) (cycle + swimmer.wiggleStart) * look.wiggleRate / 50 % FishModels.WIGGLE_FRAMES) : 0;
+			? (int) ((long) (cycle + swimmer.wiggleStart) * FishModels.WIGGLE_RATE / 50 % FishModels.WIGGLE_FRAMES) : 0;
 		int bank = 0;
 		if (t != null)
 		{
@@ -870,20 +855,19 @@ final class SeaSpotFish
 			swimmer.lean = FishModels.lean(swimmer.lean, speed, -speed / Math.max(1, out), t.lean);
 			bank = t.bank(swimmer.item, swimmer.lean);
 		}
-		if (pitch != swimmer.pitch || frame != swimmer.frame || bank != swimmer.bank)
+		if (frame != swimmer.frame || bank != swimmer.bank)
 		{
 			// Use only made models; queue a missing one and keep the current model meanwhile.
-			Model model = models.made(swimmer.item, swimmer.size, pitch, bank, frame);
+			Model model = models.made(swimmer.item, swimmer.size, 0, bank, frame);
 			if (model != null)
 			{
 				swimmer.fish.setModel(model);
-				swimmer.pitch = pitch;
 				swimmer.frame = frame;
 				swimmer.bank = bank;
 			}
 			else
 			{
-				models.queue(swimmer.item, swimmer.size, pitch, bank, frame, true);
+				models.queue(swimmer.item, swimmer.size, 0, bank, frame, true);
 			}
 		}
 	}

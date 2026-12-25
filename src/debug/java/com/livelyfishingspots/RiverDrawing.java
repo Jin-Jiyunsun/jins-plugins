@@ -282,13 +282,11 @@ final class RiverDrawing
 		// The way it faces: its orientation less its look's turn, as (-sine, -cosine).
 		int swung = fish.getOrientation() - swimmer.look.turn * 2048 / 360 & 2047;
 		int[] pivots = {swimmer.look.pivot, swimmer.look.tipPivot};
-		int[] heights = {0, swimmer.look.tipPivotUp};
 		Color[] colours = {Color.ORANGE, Color.MAGENTA};
 		for (int k = 0; k < 2; k++)
 		{
-			// Heights grow downwards.
 			Point about = Perspective.localToCanvas(client, fish.getX() - (pivots[k] * Perspective.SINE[swung] >> 16),
-				fish.getY() - (pivots[k] * Perspective.COSINE[swung] >> 16), z - heights[k]);
+				fish.getY() - (pivots[k] * Perspective.COSINE[swung] >> 16), z);
 			if (about != null)
 			{
 				graphics.setColor(colours[k]);

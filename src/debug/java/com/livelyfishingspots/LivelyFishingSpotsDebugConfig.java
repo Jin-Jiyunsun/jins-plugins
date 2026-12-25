@@ -1810,18 +1810,6 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 		return 100;
 	}
 
-	@ConfigItem(
-		keyName = "debugRiverFollowBed",
-		name = "Follow 117 HD bed",
-		description = "Deep fish keep above 117 HD's<br>sloping bed and lobsters sit on it;<br>off, fish rise within 2 tiles<br>of a bank",
-		section = debugRiverDips,
-		position = 8
-	)
-	default boolean debugRiverFollowBed()
-	{
-		return true;
-	}
-
 	@Range(min = 10, max = 100)
 	@Units(Units.PERCENT)
 	@ConfigItem(
@@ -2823,7 +2811,7 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	@ConfigItem(
 		keyName = "debugLookKrillTip",
 		name = "Fish tipping",
-		description = "Percent of the tip<br>as it bobs and dips",
+		description = "Percent of the tip<br>as it bobs",
 		section = debugLookKrill,
 		position = 8
 	)
@@ -2873,19 +2861,6 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 
 	@Range(min = -500, max = 500)
 	@ConfigItem(
-		keyName = "debugLookKrillTipPivotUp",
-		name = "Fish tip pivot height",
-		description = "How far above its middle<br>it tips about, local units",
-		section = debugLookKrill,
-		position = 13
-	)
-	default int debugLookKrillTipPivotUp()
-	{
-		return 0;
-	}
-
-	@Range(min = -500, max = 500)
-	@ConfigItem(
 		keyName = "debugLookKrillPivot",
 		name = "Fish wag pivot",
 		description = "How far ahead of its middle<br>it wags about, local units",
@@ -2895,45 +2870,6 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	default int debugLookKrillPivot()
 	{
 		return 16;
-	}
-
-	@Range(min = 1, max = 600)
-	@ConfigItem(
-		keyName = "debugLookKrillDipEvery",
-		name = "Fish dip every",
-		description = "Seconds between dips,<br>on average",
-		section = debugLookKrill,
-		position = 14
-	)
-	default int debugLookKrillDipEvery()
-	{
-		return 7;
-	}
-
-	@Range(min = 0, max = 500)
-	@ConfigItem(
-		keyName = "debugLookKrillDipDepth",
-		name = "Fish dip depth",
-		description = "How much deeper a dip goes,<br>local units",
-		section = debugLookKrill,
-		position = 15
-	)
-	default int debugLookKrillDipDepth()
-	{
-		return 0;
-	}
-
-	@Range(min = 1, max = 10000)
-	@ConfigItem(
-		keyName = "debugLookKrillDipMillis",
-		name = "Fish dip length",
-		description = "Milliseconds a dip takes,<br>down and back up",
-		section = debugLookKrill,
-		position = 16
-	)
-	default int debugLookKrillDipMillis()
-	{
-		return 1500;
 	}
 
 	@Range(max = 100)
@@ -3327,7 +3263,7 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	@ConfigItem(
 		keyName = "debugLookLobsterTip",
 		name = "Fish tipping",
-		description = "Percent of the tip<br>as it bobs and dips",
+		description = "Percent of the tip<br>as it bobs",
 		section = debugLookLobster,
 		position = 8
 	)
@@ -3377,19 +3313,6 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 
 	@Range(min = -500, max = 500)
 	@ConfigItem(
-		keyName = "debugLookLobsterTipPivotUp",
-		name = "Fish tip pivot height",
-		description = "How far above its middle<br>it tips about, local units",
-		section = debugLookLobster,
-		position = 13
-	)
-	default int debugLookLobsterTipPivotUp()
-	{
-		return 0;
-	}
-
-	@Range(min = -500, max = 500)
-	@ConfigItem(
 		keyName = "debugLookLobsterPivot",
 		name = "Fish wag pivot",
 		description = "How far ahead of its middle<br>it wags about, local units",
@@ -3399,45 +3322,6 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	default int debugLookLobsterPivot()
 	{
 		return 0;
-	}
-
-	@Range(min = 1, max = 600)
-	@ConfigItem(
-		keyName = "debugLookLobsterDipEvery",
-		name = "Fish dip every",
-		description = "Seconds between dips,<br>on average",
-		section = debugLookLobster,
-		position = 14
-	)
-	default int debugLookLobsterDipEvery()
-	{
-		return 30;
-	}
-
-	@Range(min = 0, max = 500)
-	@ConfigItem(
-		keyName = "debugLookLobsterDipDepth",
-		name = "Fish dip depth",
-		description = "How much deeper a dip goes,<br>local units",
-		section = debugLookLobster,
-		position = 15
-	)
-	default int debugLookLobsterDipDepth()
-	{
-		return 0;
-	}
-
-	@Range(min = 1, max = 10000)
-	@ConfigItem(
-		keyName = "debugLookLobsterDipMillis",
-		name = "Fish dip length",
-		description = "Milliseconds a dip takes,<br>down and back up",
-		section = debugLookLobster,
-		position = 16
-	)
-	default int debugLookLobsterDipMillis()
-	{
-		return 1500;
 	}
 
 	@Range(min = -500, max = 500)
@@ -3548,7 +3432,7 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	@ConfigItem(
 		keyName = "debugLookKarambwanjiTip",
 		name = "Fish tipping",
-		description = "Percent of the tip<br>as it bobs and dips",
+		description = "Percent of the tip<br>as it bobs",
 		section = debugLookKarambwanji,
 		position = 8
 	)
@@ -3598,19 +3482,6 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 
 	@Range(min = -500, max = 500)
 	@ConfigItem(
-		keyName = "debugLookKarambwanjiTipPivotUp",
-		name = "Fish tip pivot height",
-		description = "How far above its middle<br>it tips about, local units",
-		section = debugLookKarambwanji,
-		position = 13
-	)
-	default int debugLookKarambwanjiTipPivotUp()
-	{
-		return 0;
-	}
-
-	@Range(min = -500, max = 500)
-	@ConfigItem(
 		keyName = "debugLookKarambwanjiPivot",
 		name = "Fish wag pivot",
 		description = "How far ahead of its middle<br>it wags about, local units",
@@ -3620,45 +3491,6 @@ public interface LivelyFishingSpotsDebugConfig extends Config
 	default int debugLookKarambwanjiPivot()
 	{
 		return 16;
-	}
-
-	@Range(min = 1, max = 600)
-	@ConfigItem(
-		keyName = "debugLookKarambwanjiDipEvery",
-		name = "Fish dip every",
-		description = "Seconds between dips,<br>on average",
-		section = debugLookKarambwanji,
-		position = 14
-	)
-	default int debugLookKarambwanjiDipEvery()
-	{
-		return 10;
-	}
-
-	@Range(min = 0, max = 500)
-	@ConfigItem(
-		keyName = "debugLookKarambwanjiDipDepth",
-		name = "Fish dip depth",
-		description = "How much deeper a dip goes,<br>local units",
-		section = debugLookKarambwanji,
-		position = 15
-	)
-	default int debugLookKarambwanjiDipDepth()
-	{
-		return 10;
-	}
-
-	@Range(min = 1, max = 10000)
-	@ConfigItem(
-		keyName = "debugLookKarambwanjiDipMillis",
-		name = "Fish dip length",
-		description = "Milliseconds a dip takes,<br>down and back up",
-		section = debugLookKarambwanji,
-		position = 16
-	)
-	default int debugLookKarambwanjiDipMillis()
-	{
-		return 1500;
 	}
 
 	@Range(min = 1, max = 3600)

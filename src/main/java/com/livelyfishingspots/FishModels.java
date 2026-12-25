@@ -40,8 +40,9 @@ final class FishModels
 	// Kinds whose models are reshaped by their look.
 	static final Set<Integer> RESHAPED = Set.of(ItemID.RAW_SWORDFISH, ItemID.TBWT_RAW_KARAMBWAN,
 		ItemID.RAW_SHARK, ItemID.RAW_MARLIN);
-	// Wiggle frames made for swept arms, and waves along an arm.
+	// Wiggle frames made for swept arms, how many of them a second at sea, and waves along an arm.
 	static final int WIGGLE_FRAMES = 4;
+	static final int WIGGLE_RATE = 6;
 	private static final double WIGGLE_WAVES = 1.2;
 	// Kinds whose item model is a relief facing one way, given a mirrored back.
 	private static final Set<Integer> ONE_SIDED = Set.of(ItemID.HUNTING_RAW_FISH_SPECIAL, ItemID.BRUT_SPAWNING_TROUT,
@@ -81,21 +82,18 @@ final class FishModels
 	 * <li>sink, rise: depth below the water, and bob height</li>
 	 * <li>pivot: how far ahead of its middle it wags about</li>
 	 * <li>turn: turn to face its way</li>
-	 * <li>room, roomRange, roomEase: room kept from nearby fish, from how far, and spring strength</li>
-	 * <li>dipEvery, dipDepth, dipMillis: seconds between dips on average, extra depth, duration</li>
+	 * <li>dipEvery, dipDepth, dipMillis: at sea, seconds between dips on average, extra depth, duration</li>
 	 * <li>lightest: least face lightness, of 127</li>
 	 * <li>straighten, stretch: straightening of a bent model, and length</li>
 	 * <li>joint, bend, joint2, bend2, tailSize: two joints along the length, their bends, and the size
 	 * past the second</li>
 	 * <li>tipPivot: how far ahead of its middle it tips about</li>
-	 * <li>tipPivotUp: how far above its middle it tips about (optional, 0 if left out)</li>
 	 * <li>pace, surge: share of its lane's speed and surge</li>
-	 * <li>sweep, sweepBody, wiggle, wiggleRate: arms swept back, body share left alone, arm wave and
-	 * frames a second</li>
+	 * <li>sweep, sweepBody, wiggle: arms swept back, body share left alone, and arm wave</li>
 	 * <li>uncurl, curlCentre, finSize: unrolling a curled model, its centre shift (less 50), loose
 	 * piece size</li>
 	 * <li>depthRange: most extra depth per fish</li>
-	 * <li>wag, tip: percent of WAG, and of BOB_PITCH and DIP_PITCH</li>
+	 * <li>wag, tip: percent of WAG and of BOB_PITCH</li>
 	 * </ul>
 	 */
 	static final class Look
@@ -107,9 +105,6 @@ final class FishModels
 		final int rise;
 		final int pivot;
 		final int turn;
-		final int room;
-		final int roomRange;
-		final int roomEase;
 		final int dipEvery;
 		final int dipDepth;
 		final int dipMillis;
@@ -121,13 +116,11 @@ final class FishModels
 		final int joint;
 		final int bend;
 		final int tipPivot;
-		final int tipPivotUp;
 		final int pace;
 		final int surge;
 		final int sweep;
 		final int sweepBody;
 		final int wiggle;
-		final int wiggleRate;
 		final int depthRange;
 		final int uncurl;
 		final int curlCentre;
@@ -149,40 +142,35 @@ final class FishModels
 			rise = values[4];
 			pivot = values[5];
 			turn = values[6];
-			room = values[7];
-			roomRange = values[8];
-			roomEase = values[9];
-			dipEvery = values[10];
-			dipDepth = values[11];
-			dipMillis = values[12];
-			lightest = values[13];
-			wag = values[14];
-			tip = values[15];
-			straighten = values[16];
-			stretch = values[17];
-			joint = values[18];
-			bend = values[19];
-			tipPivot = values[20];
-			tipPivotUp = values.length > 34 ? values[34] : 0;
-			pace = values[21];
-			surge = values[22];
-			sweep = values[23];
-			sweepBody = values[24];
-			wiggle = values[25];
-			wiggleRate = values[26];
-			depthRange = values[27];
-			uncurl = values[28];
-			curlCentre = values[29];
-			finSize = values[30];
-			joint2 = values[31];
-			bend2 = values[32];
-			tailSize = values[33];
+			dipEvery = values[7];
+			dipDepth = values[8];
+			dipMillis = values[9];
+			lightest = values[10];
+			wag = values[11];
+			tip = values[12];
+			straighten = values[13];
+			stretch = values[14];
+			joint = values[15];
+			bend = values[16];
+			tipPivot = values[17];
+			pace = values[18];
+			surge = values[19];
+			sweep = values[20];
+			sweepBody = values[21];
+			wiggle = values[22];
+			depthRange = values[23];
+			uncurl = values[24];
+			curlCentre = values[25];
+			finSize = values[26];
+			joint2 = values[27];
+			bend2 = values[28];
+			tailSize = values[29];
 		}
 	}
 
 	// Each kind's look, values in Look's order. Untuned kinds use the anglerfish's.
-	private static final Look ANGLERFISH = new Look(new int[]{90, 46, 50, 30, 8, 16, 0, 40, 60, 30, 10, 10, 1500,
-		0, 100, 0, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 6, 200, 0, 50, 100, 0, 0, 100});
+	private static final Look ANGLERFISH = new Look(new int[]{90, 46, 50, 30, 8, 16, 0, 10, 10, 1500,
+		0, 100, 0, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 200, 0, 50, 100, 0, 0, 100});
 	// Shore shrimps and anchovies: one shrimp from the shrimp model, anchovies tinted blue. Giant krill item ids, as
 	// stand-ins, keep their looks and models apart from the sea's.
 	static final int SHORE_SHRIMP = ItemID.RAW_GIANT_KRILL;
@@ -217,26 +205,33 @@ final class FishModels
 	private static final int NPC_AMBIENT = 64;
 	private static final int NPC_CONTRAST = 850;
 	private static final int[] NPC_LIGHT = {-30, -50, -30};
+	// Models are lit this many times larger, then shrunk back: lighting rounds points to whole units, which turns a thin
+	// fin's corners any way from pose to pose, flickering in 117 HD.
+	private static final int LIT_LARGER = 16;
+	// Kinds whose thin fins' tips 117 HD would brighten, and the longest facing of such a tip, where the two sides
+	// nearly cancel out (one face's is 256).
+	private static final Set<Integer> DULL_TIPS = Set.of(ItemID.RAW_SHARK);
+	private static final int TIP_FACING = 200;
 	// Tail steps at most this many either way.
 	static final int TAIL_MOST = 7;
 	// Leaning into turns: at most LEAN_MOST degrees, eased LEAN_EASE a client tick.
 	private static final double LEAN_MOST = 20;
 	private static final double LEAN_EASE = 0.1;
 	// Giant krill (shore shrimps and anchovies).
-	private static final Look KRILL = new Look(new int[]{90, -75, 25, 50, 0, 16, 90, 40, 60, 30, 7, 0, 1500,
-		0, 0, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100});
-	private static final Look SARDINE =new Look(new int[]{90, 0, 30, 5, 4, 16, -90, 40, 60, 30, 10, 10, 1500,
-		30, 100, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100});
-	private static final Look HERRING = new Look(new int[]{-90, 0, 45, 10, 3, 16, -90, 40, 60, 30, 3, 15, 1500,
-		35, 100, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100});
-	private static final Look BASS = new Look(new int[]{-90, 0, 45, 17, 3, 30, -90, 40, 60, 30, 8, 15, 2500,
-		30, 100, 100, 0, 100, 50, 0, 0, 80, 80, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100});
-	private static final int[] COD_VALUES = {-90, 0, 35, 12, 6, 16, -90, 40, 60, 30, 10, 7, 1500,
-		50, 100, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100};
+	private static final Look KRILL = new Look(new int[]{90, -75, 25, 50, 0, 16, 90, 7, 0, 1500,
+		0, 0, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100});
+	private static final Look SARDINE =new Look(new int[]{90, 0, 30, 5, 4, 16, -90, 10, 10, 1500,
+		30, 100, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100});
+	private static final Look HERRING = new Look(new int[]{-90, 0, 45, 10, 3, 16, -90, 3, 15, 1500,
+		35, 100, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100});
+	private static final Look BASS = new Look(new int[]{-90, 0, 45, 17, 3, 30, -90, 8, 15, 2500,
+		30, 100, 100, 0, 100, 50, 0, 0, 80, 80, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100});
+	private static final int[] COD_VALUES = {-90, 0, 35, 12, 6, 16, -90, 10, 7, 1500,
+		50, 100, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100};
 	private static final Look COD = new Look(COD_VALUES);
 	// Trout, salmon and pike: the cod's, smaller and shallower.
-	private static final int[] RIVER_VALUES = {-90, 0, 30, 8, 3, 16, -90, 40, 60, 30, 20, 7, 1500,
-		50, 100, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100};
+	private static final int[] RIVER_VALUES = {-90, 0, 30, 8, 3, 16, -90, 20, 7, 1500,
+		50, 100, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100};
 	private static final Look TROUT = riverLook(26, 8);
 	private static final Look SALMON = riverLook(28, 8);
 	private static final Look PIKE = riverLook(30, 9);
@@ -246,25 +241,25 @@ final class FishModels
 	// The sturgeon slower too.
 	private static final Look STURGEON = riverLook(60, 15, -52, -90, 70);
 	// Rainbow fish: smaller, nearer the surface, stretched longer.
-	private static final Look RAINBOW = new Look(new int[]{-90, 0, 17, 6, 3, 16, -90, 40, 60, 30, 3, 7, 1500,
-		7, 100, 100, 0, 150, 50, 0, 0, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100});
+	private static final Look RAINBOW = new Look(new int[]{-90, 0, 17, 6, 3, 16, -90, 3, 7, 1500,
+		7, 100, 100, 0, 150, 50, 0, 0, 100, 100, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100});
 	// Looks from the debug plugin's tuning spinners, by item, overriding LOOKS; none in the plugin itself.
 	private static final Map<Integer, Look> TUNED = new HashMap<>();
 	private static final Map<Integer, Look> LOOKS = Map.ofEntries(
 		Map.entry(ItemID.RAW_ANGLERFISH, ANGLERFISH),
-		Map.entry(ItemID.RAW_MONKFISH, new Look(new int[]{0, 0, 55, 15, 6, 16, -42, 40, 60, 30, 10, 10, 1500,
-			0, 100, 0, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 6, 250, 0, 50, 100, 0, 0, 100})),
-		Map.entry(ItemID.TBWT_RAW_KARAMBWAN, new Look(new int[]{0, 12, 70, 9, 0, 16, -90, 40, 60, 30, 10, 0,
-			1500, 0, 100, 100, 0, 110, 13, 37, -13, 50, 25, 100, 33, 17, 6, 250, 0, 50, 100, 0, 0, 100})),
+		Map.entry(ItemID.RAW_MONKFISH, new Look(new int[]{0, 0, 55, 15, 6, 16, -42, 10, 10, 1500,
+			0, 100, 0, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 250, 0, 50, 100, 0, 0, 100})),
+		Map.entry(ItemID.TBWT_RAW_KARAMBWAN, new Look(new int[]{0, 12, 70, 9, 0, 16, -90, 10, 0, 1500,
+			0, 100, 100, 0, 110, 13, 37, -13, 50, 25, 100, 33, 17, 250, 0, 50, 100, 0, 0, 100})),
 		Map.entry(SHORE_SHRIMP, KRILL),
 		Map.entry(SHORE_ANCHOVIES, KRILL),
 		Map.entry(ItemID.RAW_SARDINE, SARDINE),
 		// Karambwanji: the item model is one side of a fish lying flat (given a back), belly fins on its +z side.
-		Map.entry(ItemID.TBWT_RAW_KARAMBWANJI, new Look(new int[]{-90, 15, 18, 5, 4, 16, -90, 40, 60, 30, 10, 10, 1500,
-			30, 100, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100})),
+		Map.entry(ItemID.TBWT_RAW_KARAMBWANJI, new Look(new int[]{-90, 15, 18, 5, 4, 16, -90, 10, 10, 1500,
+			30, 100, 100, 0, 100, 50, 0, 0, 100, 100, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100})),
 		Map.entry(ItemID.RAW_HERRING, HERRING),
-		Map.entry(ItemID.RAW_MACKEREL, new Look(new int[]{-90, 0, 30, 10, 6, 16, -90, 40, 60, 30, 10, 12, 1500,
-			25, 100, 100, 0, 100, 50, 0, 0, 90, 105, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100})),
+		Map.entry(ItemID.RAW_MACKEREL, new Look(new int[]{-90, 0, 30, 10, 6, 16, -90, 10, 12, 1500,
+			25, 100, 100, 0, 100, 50, 0, 0, 90, 105, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100})),
 		Map.entry(ItemID.RAW_COD, COD),
 		Map.entry(ItemID.RAW_TROUT, TROUT),
 		Map.entry(ItemID.RAW_SALMON, SALMON),
@@ -273,13 +268,13 @@ final class FishModels
 		Map.entry(ItemID.BRUT_SPAWNING_TROUT, LEAPING_TROUT),
 		Map.entry(ItemID.BRUT_SPAWNING_SALMON, LEAPING_SALMON),
 		Map.entry(ItemID.BRUT_STURGEON, STURGEON),
-		Map.entry(ItemID.RAW_LOBSTER, new Look(new int[]{0, 0, 45, 30, 3, 0, -90, 40, 60, 30, 30, 0, 1500,
-			35, 0, 100, 0, 100, 50, 0, 0, 50, 50, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100})),
-		Map.entry(ItemID.RAW_DARK_CRAB, new Look(new int[]{0, 0, 40, 30, 3, 0, -90, 40, 60, 30, 30, 0, 1500,
-			35, 0, 100, 0, 100, 50, 0, 0, 50, 50, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100})),
+		Map.entry(ItemID.RAW_LOBSTER, new Look(new int[]{0, 0, 45, 30, 3, 0, -90, 30, 0, 1500,
+			35, 0, 100, 0, 100, 50, 0, 0, 50, 50, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100})),
+		Map.entry(ItemID.RAW_DARK_CRAB, new Look(new int[]{0, 0, 40, 30, 3, 0, -90, 30, 0, 1500,
+			35, 0, 100, 0, 100, 50, 0, 0, 50, 50, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100})),
 		Map.entry(ItemID.RAW_TUNA, BASS),
-		Map.entry(ItemID.RAW_SWORDFISH, new Look(new int[]{-90, 22, 45, 16, 2, 25, -90, 40, 60, 30, 10, 10, 1500,
-			35, 100, 100, 0, 120, 66, 80, -10, 100, 100, 0, 35, 0, 6, 0, 0, 50, 100, 0, 0, 100})),
+		Map.entry(ItemID.RAW_SWORDFISH, new Look(new int[]{-90, 22, 45, 16, 2, 25, -90, 10, 10, 1500,
+			35, 100, 100, 0, 120, 66, 80, -10, 100, 100, 0, 35, 0, 0, 0, 50, 100, 0, 0, 100})),
 		Map.entry(ItemID.RAW_BASS, BASS),
 		// Sailing shoal fish, from the cod's look: turned head along -x first (PRE_TURN).
 		Map.entry(SHOAL_KRILL, shoalLook(-90, 26, 8, 25)),
@@ -288,8 +283,8 @@ final class FishModels
 		Map.entry(ItemID.RAW_HALIBUT, shoalLook(0, 45, 12, 20)),
 		Map.entry(ItemID.RAW_BLUEFIN, shoalLook(-90, 55, 16, 30)),
 		Map.entry(ItemID.RAW_MARLIN, shoalLook(ItemID.RAW_MARLIN, -90, -25, 60, 16, 25)),
-		Map.entry(ItemID.RAW_SHARK, new Look(new int[]{-90, 37, 67, 29, 3, 45, -90, 40, 60, 30, 3, 17, 2500,
-			10, 60, 0, 5, 85, 54, 98, 0, 40, 75, 0, 0, 0, 6, 0, 15, 81, 55, 80, 36, 200})));
+		Map.entry(ItemID.RAW_SHARK, new Look(new int[]{-90, 37, 67, 29, 3, 45, -90, 3, 17, 2500,
+			10, 60, 0, 5, 85, 54, 98, 0, 40, 75, 0, 0, 0, 0, 15, 81, 55, 80, 36, 200})));
 
 	// Kinds whose every face takes this hue (0 to 63).
 	private static final Map<Integer, Integer> HUES = Map.of(SHORE_ANCHOVIES, 42);
@@ -1440,7 +1435,7 @@ final class FishModels
 		double turn = Math.toRadians(look.turn);
 		double step = pitchStep(item);
 		standUp(model, look.roll, look.tilt, pitch * step, bank * step, look.tipPivot * 100.0 / size,
-			look.tipPivotUp * 100.0 / size, Math.sin(turn), -Math.cos(turn), KEEP_HEIGHT.contains(item));
+			Math.sin(turn), -Math.cos(turn), KEEP_HEIGHT.contains(item));
 		// From WAVE_FRAME, a pose of a wave rippling down the body; any other frame a tail step, but for kinds whose
 		// arms wiggle in it.
 		double[] wave = frame >= WAVE_FRAME ? waves.get(item) : null;
@@ -1458,17 +1453,45 @@ final class FishModels
 		{
 			bendHead(model, (head < 8 ? head : head - 16) * HEAD_STEP, Math.sin(turn), -Math.cos(turn));
 		}
-		int scale = size * 128 / 100;
+		int scale = size * 128 / 100 * LIT_LARGER;
 		model.scale(scale, scale, scale);
 		// Lit as any item, then lightened where its look asks.
 		Model lit = NPC_LIT.contains(item)
 			? model.light(NPC_AMBIENT, NPC_CONTRAST, NPC_LIGHT[0], NPC_LIGHT[1], NPC_LIGHT[2]) : model.light();
+		if (lit != null)
+		{
+			lit.scale(128 / LIT_LARGER, 128 / LIT_LARGER, 128 / LIT_LARGER);
+			if (DULL_TIPS.contains(item))
+			{
+				dullTips(lit);
+			}
+		}
 		int lightest = LIGHTEST.getOrDefault(item, look.lightest);
 		if (lightest > 0 && lit != null)
 		{
 			lighten(lit, lightest);
 		}
 		return lit;
+	}
+
+	/**
+	 * Points a model's thin fin tips barely upwards, so 117 HD, which brightens corners by the way they face, leaves
+	 * them be. Colours without it don't change.
+	 */
+	private static void dullTips(Model model)
+	{
+		int[] x = model.getVertexNormalsX();
+		int[] y = model.getVertexNormalsY();
+		int[] z = model.getVertexNormalsZ();
+		for (int i = 0; x != null && i < model.getVerticesCount(); i++)
+		{
+			if (x[i] * x[i] + y[i] * y[i] + z[i] * z[i] < TIP_FACING * TIP_FACING)
+			{
+				x[i] = 0;
+				y[i] = -1;
+				z[i] = 0;
+			}
+		}
 	}
 
 	/**
@@ -1547,7 +1570,7 @@ final class FishModels
 		values[0] = roll;
 		values[2] = size;
 		values[3] = sink;
-		values[13] = lightest;
+		values[10] = lightest;
 		return new Look(values);
 	}
 
@@ -1559,10 +1582,10 @@ final class FishModels
 		int[] bends = SHOAL_BENDS.get(item);
 		if (bends != null)
 		{
-			values[18] = bends[0];
-			values[19] = bends[1];
-			values[31] = bends[2];
-			values[32] = bends[3];
+			values[15] = bends[0];
+			values[16] = bends[1];
+			values[27] = bends[2];
+			values[28] = bends[3];
 		}
 	}
 
@@ -1578,12 +1601,12 @@ final class FishModels
 		values[2] = size;
 		values[3] = LOOKS.getOrDefault(item, ANGLERFISH).sink;
 		values[6] = turn;
-		values[13] = lightest;
+		values[10] = lightest;
 		shoalBends(item, values);
 		Look was = look(item);
 		boolean same = was.roll == roll && was.tilt == tilt && was.size == size && was.turn == turn
-			&& was.lightest == lightest && was.joint == values[18] && was.bend == values[19]
-			&& was.joint2 == values[31] && was.bend2 == values[32] && PRE_TURN.getOrDefault(item, 0) == preTurn
+			&& was.lightest == lightest && was.joint == values[15] && was.bend == values[16]
+			&& was.joint2 == values[27] && was.bend2 == values[28] && PRE_TURN.getOrDefault(item, 0) == preTurn
 			&& THICKNESS.getOrDefault(item, 100) == thickness;
 		if (same)
 		{
@@ -1614,7 +1637,7 @@ final class FishModels
 		values[2] = size;
 		values[3] = sink;
 		values[6] = turn;
-		values[21] = pace;
+		values[18] = pace;
 		return new Look(values);
 	}
 
@@ -1623,7 +1646,7 @@ final class FishModels
 	 */
 	void tuneLook(int item, int[] places, int[] values)
 	{
-		int[] look = Arrays.copyOf(RIVER_VALUES, 35);
+		int[] look = Arrays.copyOf(RIVER_VALUES, RIVER_VALUES.length);
 		for (int i = 0; i < places.length; i++)
 		{
 			look[places[i]] = values[i];
@@ -1704,14 +1727,6 @@ final class FishModels
 	}
 
 	/**
-	 * Sets a kind's thickness side to side (percent; SeaTuning).
-	 */
-	static void setThickness(int item, int percent)
-	{
-		THICKNESS.put(item, percent);
-	}
-
-	/**
 	 * Drops a kind's models, so they're made again.
 	 */
 	void remake(int item)
@@ -1725,11 +1740,11 @@ final class FishModels
 
 	/**
 	 * Rolls a side-lying model upright by roll, tilts it by tilt, tips it by tip about a pivot towards its
-	 * head (headX, headZ) and pivotUp above its middle, banks it right side down by bank, then rests its lowest point
-	 * on the water (its untipped one if keepHeight).
+	 * head (headX, headZ), banks it right side down by bank, then rests its lowest point on
+	 * the water (its untipped one if keepHeight).
 	 */
 	private static void standUp(ModelData model, int roll, int tilt, double tip, double bank, double pivot,
-		double pivotUp, double headX, double headZ, boolean keepHeight)
+		double headX, double headZ, boolean keepHeight)
 	{
 		// Its right side, across its heading.
 		double rightX = headZ;
@@ -1766,9 +1781,9 @@ final class FishModels
 			lowest = Math.max(lowest, y[i]);
 			// Tip about the pivot (y grows downwards).
 			double from = length[i] - about;
-			double height = y[i] + pivotUp;
+			double height = y[i];
 			length[i] = (float) (about + from * tipCos - height * tipSin);
-			y[i] = (float) (from * tipSin + height * tipCos - pivotUp);
+			y[i] = (float) (from * tipSin + height * tipCos);
 			if (bank != 0)
 			{
 				double right = x[i] * rightX + z[i] * rightZ;

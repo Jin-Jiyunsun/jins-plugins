@@ -66,7 +66,7 @@ import net.runelite.client.util.Filepath;
 public class LivelyFishingSpotsDebugPlugin extends Plugin
 {
 	// The Look value each look spinner sets.
-	private static final int[] LOOK_PLACES = {3, 4, 0, 1, 2, 6, 13, 14, 15, 21, 22, 20, 5, 10, 11, 12, 34};
+	private static final int[] LOOK_PLACES = {3, 4, 0, 1, 2, 6, 10, 11, 12, 18, 19, 17, 5};
 
 	@Inject
 	private Client client;
@@ -752,7 +752,7 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 	private void tuneLooks()
 	{
 		// Shore shrimps and anchovies share the krill look.
-		int[] krill = {config.debugLookKrillSink(), config.debugLookKrillRise(), config.debugLookKrillRoll(), config.debugLookKrillTilt(), config.debugLookKrillSize(), config.debugLookKrillTurn(), config.debugLookKrillLightest(), config.debugLookKrillWag(), config.debugLookKrillTip(), config.debugLookKrillPace(), config.debugLookKrillSurge(), config.debugLookKrillTipPivot(), config.debugLookKrillPivot(), config.debugLookKrillDipEvery(), config.debugLookKrillDipDepth(), config.debugLookKrillDipMillis(), config.debugLookKrillTipPivotUp()};
+		int[] krill = {config.debugLookKrillSink(), config.debugLookKrillRise(), config.debugLookKrillRoll(), config.debugLookKrillTilt(), config.debugLookKrillSize(), config.debugLookKrillTurn(), config.debugLookKrillLightest(), config.debugLookKrillWag(), config.debugLookKrillTip(), config.debugLookKrillPace(), config.debugLookKrillSurge(), config.debugLookKrillTipPivot(), config.debugLookKrillPivot()};
 		main.fishModels().tuneLook(FishModels.SHORE_SHRIMP, LOOK_PLACES, krill);
 		main.fishModels().tuneLook(FishModels.SHORE_ANCHOVIES, LOOK_PLACES, krill);
 		ShoreFish.KRILL_BACKWARDS = config.debugLookKrillBackwards() / 100.0;
@@ -761,8 +761,8 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		ShoreFish.KRILL_COME_SPREAD = config.debugLookKrillComeSpread();
 		ShoreFish.KRILL_STREAM = config.debugLookKrillStream() / 20;
 		FishModels.ONE_SIDED_DEPTH.put(ItemID.RAW_LOBSTER, config.debugLookLobsterThickness());
-		main.fishModels().tuneLook(ItemID.RAW_LOBSTER, LOOK_PLACES, new int[]{config.debugLookLobsterSink(), config.debugLookLobsterRise(), config.debugLookLobsterRoll(), config.debugLookLobsterTilt(), config.debugLookLobsterSize(), config.debugLookLobsterTurn(), config.debugLookLobsterLightest(), config.debugLookLobsterWag(), config.debugLookLobsterTip(), config.debugLookLobsterPace(), config.debugLookLobsterSurge(), config.debugLookLobsterTipPivot(), config.debugLookLobsterPivot(), config.debugLookLobsterDipEvery(), config.debugLookLobsterDipDepth(), config.debugLookLobsterDipMillis(), config.debugLookLobsterTipPivotUp()});
-		main.fishModels().tuneLook(ItemID.TBWT_RAW_KARAMBWANJI, LOOK_PLACES, new int[]{config.debugLookKarambwanjiSink(), config.debugLookKarambwanjiRise(), config.debugLookKarambwanjiRoll(), config.debugLookKarambwanjiTilt(), config.debugLookKarambwanjiSize(), config.debugLookKarambwanjiTurn(), config.debugLookKarambwanjiLightest(), config.debugLookKarambwanjiWag(), config.debugLookKarambwanjiTip(), config.debugLookKarambwanjiPace(), config.debugLookKarambwanjiSurge(), config.debugLookKarambwanjiTipPivot(), config.debugLookKarambwanjiPivot(), config.debugLookKarambwanjiDipEvery(), config.debugLookKarambwanjiDipDepth(), config.debugLookKarambwanjiDipMillis(), config.debugLookKarambwanjiTipPivotUp()});
+		main.fishModels().tuneLook(ItemID.RAW_LOBSTER, LOOK_PLACES, new int[]{config.debugLookLobsterSink(), config.debugLookLobsterRise(), config.debugLookLobsterRoll(), config.debugLookLobsterTilt(), config.debugLookLobsterSize(), config.debugLookLobsterTurn(), config.debugLookLobsterLightest(), config.debugLookLobsterWag(), config.debugLookLobsterTip(), config.debugLookLobsterPace(), config.debugLookLobsterSurge(), config.debugLookLobsterTipPivot(), config.debugLookLobsterPivot()});
+		main.fishModels().tuneLook(ItemID.TBWT_RAW_KARAMBWANJI, LOOK_PLACES, new int[]{config.debugLookKarambwanjiSink(), config.debugLookKarambwanjiRise(), config.debugLookKarambwanjiRoll(), config.debugLookKarambwanjiTilt(), config.debugLookKarambwanjiSize(), config.debugLookKarambwanjiTurn(), config.debugLookKarambwanjiLightest(), config.debugLookKarambwanjiWag(), config.debugLookKarambwanjiTip(), config.debugLookKarambwanjiPace(), config.debugLookKarambwanjiSurge(), config.debugLookKarambwanjiTipPivot(), config.debugLookKarambwanjiPivot()});
 		FishModels.THICKNESS.put(ItemID.RAW_SHARK, config.debugLookSharkThickness());
 		FishModels.WAG_FROM.put(ItemID.RAW_SHARK, config.debugLookSharkWagFrom());
 		main.fishModels().remake(ItemID.RAW_SHARK);
@@ -841,7 +841,6 @@ public class LivelyFishingSpotsDebugPlugin extends Plugin
 		RiverSpotFish.DIVE_DEPTH = config.debugRiverDiveDepth();
 		RiverSpotFish.DIVE_EASE = config.debugRiverDiveSpeed() / 100.0;
 		RiverSpotFish.DEPTH_TILT = config.debugRiverDepthTilt() / 100.0;
-		RiverSpotFish.FOLLOW_BED = config.debugRiverFollowBed();
 		RiverSpotFish.BED_SHARE = config.debugRiverBedShare() / 100.0;
 		RiverSpotFish.WIGGLE_SPEED = config.debugRiverWiggleSpeed() / 100.0;
 		RiverSpotFish.SWORDFISH_BED_SHARE = config.debugRiverSwordfishBedShare() / 100.0;

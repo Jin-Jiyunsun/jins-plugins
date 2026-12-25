@@ -17,10 +17,10 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
 import lombok.extern.slf4j.Slf4j;
@@ -371,12 +371,8 @@ final class RiverSpotFish
 	private static final double DEPTH_EASE = 0.03;
 	// Fish surfacers: how fast a deep fish on one comes up, share a client tick.
 	private static final double SURFACE_EASE = 0.12;
-	// Nearer a bank than this (local units), deep fish rise towards the surface, all the way at the bank, so they
-	// stay clear of a sloping bed.
-	private static final double SHALLOW_ROOM = 256;
-	// Or deep fish keep above 117 HD's sloping bed (worked out as it does), at most this share of its depth, and
-	// lobsters sit on it (debug toggle and spinner).
-	static boolean FOLLOW_BED = true;
+	// Deep fish keep above 117 HD's sloping bed (worked out as it does), at most this share of its depth, and lobsters
+	// sit on it (tuning spinner).
 	static double BED_SHARE = 0.6;
 	// Swordfish (long, with their sword) keep higher, at most this share (tuning spinner).
 	static double SWORDFISH_BED_SHARE = 0.4;
@@ -405,7 +401,7 @@ final class RiverSpotFish
 	// spinner).
 	static double SCHOOL_DEPTH_SPREAD = 0.5;
 	// 117 HD's bed depth by level (a tile corner's rings of water round it), used at 0.55 of these as it does.
-	private static final int[] BED_LEVELS = {150, 300, 470, 610, 700, 750, 820, 920, 1080, 1300, 1350, 1380};
+	static final int[] BED_LEVELS = {150, 300, 470, 610, 700, 750, 820, 920, 1080, 1300, 1350, 1380};
 	// Lake fish may swim this many times deeper than DEEP_MOST.
 	private static final double LAKE_DEEPER = 1.15;
 	// Groups at least this big may scatter: chance per client tick, the burst's speed (as a share) and length
@@ -540,7 +536,6 @@ final class RiverSpotFish
 	private static final double WIGGLE_LEAST = 0.25;
 	static int BOB_CYCLES = 60;
 	static int BOB_REST_CYCLES = 30;
-	private static final double DIP_PITCH = 20;
 	private static final double BOB_PITCH = 8;
 	// Waterfalls: fish point down (or up) the water's slope along their heading, read this far ahead and behind (local
 	// units); slopes under SLOPE_MIN degrees are left flat (banks' heights), and at most SLOPE_MOST; eased each tick.
@@ -916,7 +911,7 @@ final class RiverSpotFish
 		River river;
 		private final int[] kinds;
 		int travelling;
-		final Map<NPC, Circle> circles = new HashMap<>();
+		final Map<NPC, Circle> circles = new LinkedHashMap<>();
 		final List<Swimmer> fish = new ArrayList<>();
 		// Its fish in order down the river, rebuilt each tick, so each looks only at those near it along it.
 		private final List<Swimmer> byAlong = new ArrayList<>();
@@ -969,7 +964,7 @@ final class RiverSpotFish
 		// Its bake, for a shore's home lobsters and share of sharks; null if none.
 		Baked saved;
 		// Each cage spot's own lobster count, picked once between its bake's "home lobsters" least and most.
-		final Map<NPC, Integer> homeLobsters = new HashMap<>();
+		final Map<NPC, Integer> homeLobsters = new LinkedHashMap<>();
 
 		private Shoal(WorldPoint[] route, int plane, int worldView, River river, int[] kinds, int cycle, int travelling,
 			double[][] spawns)
@@ -997,7 +992,7 @@ final class RiverSpotFish
 		private int since;
 		private int takes = 1;
 
-		private Glide(ThreadLocalRandom random)
+		private Glide(FishRandom random)
 		{
 			to = random.nextDouble(-1, 1);
 		}
@@ -1007,7 +1002,7 @@ final class RiverSpotFish
 			double through = (cycle - since) / (double) takes;
 			if (through >= 1)
 			{
-				ThreadLocalRandom random = ThreadLocalRandom.current();
+				FishRandom random = FishRandom.SHARED;
 				from = to;
 				to = random.nextDouble(-1, 1);
 				since = cycle;
@@ -1049,7 +1044,7 @@ final class RiverSpotFish
 		// Karambwanji: the client tick from which it may merge with another school.
 		private int mergeFrom = -1;
 
-		private Group(ThreadLocalRandom random)
+		private Group(FishRandom random)
 		{
 			across = random.nextDouble(-1, 1) * SPREAD;
 			speed = (100 + random.nextInt(-SPEED_SPREAD, SPEED_SPREAD + 1)) / 100.0;
@@ -1143,7 +1138,7 @@ final class RiverSpotFish
 		int shrinkingSince = -1;
 		private int step = 1;
 
-		private Body(RuneLiteObject object, double s, int cycle, ThreadLocalRandom random)
+		private Body(RuneLiteObject object, double s, int cycle, FishRandom random)
 		{
 			this.object = object;
 			this.s = s;
@@ -1178,10 +1173,10 @@ final class RiverSpotFish
 		Circle circle;
 		private int circleLane;
 		// Shrimps and anchovies circling: how far up between their ring height and the surface, 0 to 1.
-		private final double height = ThreadLocalRandom.current().nextDouble();
+		private final double height = FishRandom.SHARED.nextDouble();
 		// Least depth past its sink it ever swims at (a spot's own karambwan with see-through water: all under it).
 		private int keepUnder;
-		private final Set<Circle> decided = new HashSet<>();
+		private final Set<Circle> decided = new LinkedHashSet<>();
 		// A filler fish's circle, joined when it gets there, or null.
 		private Circle bound;
 		// Lobsters kept at a cage spot: the spot, and where it was when they came.
@@ -1195,7 +1190,7 @@ final class RiverSpotFish
 		// tick a scattered (or any lone karambwanji) fish starts looking for a school, or -1.
 		private double goalX = Double.NaN;
 		private double goalY;
-		private int setOffAt = -1;
+		int setOffAt = -1;
 		private int regroupAt = -1;
 		// Circle being passed and side (1 left, -1 right), or null and 0.
 		private Circle passing;
@@ -1236,7 +1231,7 @@ final class RiverSpotFish
 		private double depthNow;
 		// How far nose up it points rising (less than 0 sinking), eased.
 		private double depthTip;
-		// On a fish surfacer: up quickly, and no new bobs or dips.
+		// On a fish surfacer: up quickly, and no new bobs.
 		private boolean surfacing;
 		// Intended heading, eased; NaN until first set.
 		private double steer = Double.NaN;
@@ -1253,7 +1248,7 @@ final class RiverSpotFish
 		private double swimming;
 		// Current offset across the path, local units, left positive.
 		private double lateral;
-		// Grow/shrink start ticks (-1 if not), size steps, tip in PITCH_STEPs, dip start tick (-1 if not).
+		// Grow/shrink start ticks (-1 if not), size steps, tip in PITCH_STEPs.
 		int growingSince = -1;
 		int shrinkingSince = -1;
 		private int step;
@@ -1272,7 +1267,7 @@ final class RiverSpotFish
 		private double turning;
 		private double lean;
 		// Its kind's tuning; whether it wags and leans by it instead (lakebend at a lake or shore, riverbend in a
-		// river): never bobbing or dipping, and tipped only with the water's slope and through leaps; and its head's
+		// river): never bobbing, and tipped only with the water's slope and through leaps; and its head's
 		// bend into turns (degrees), eased.
 		private final SeaTuning.Tune tune;
 		private boolean tuned;
@@ -1283,10 +1278,9 @@ final class RiverSpotFish
 		// Climbing: the share of its speed that goes along the ground (the rest goes up), so it swims up the water
 		// at its usual speed rather than seeming to rush up it.
 		private double along = 1;
-		private int dippingSince = -1;
 		// The client tick its leap started (-1 if not), its eased nose-up from the leap, and when it may next leap (a
 		// while after being made or scattering).
-		private int leapingSince = -1;
+		int leapingSince = -1;
 		private int leapsFrom;
 		// This leap's height.
 		private double leapHeight;
@@ -1304,10 +1298,10 @@ final class RiverSpotFish
 		private double wag;
 		// How calm it is from pausing on a lake, 0 to 1.
 		private double calm;
-		// Bob timer, paused during dips so they never overlap.
+		// Bob timer.
 		private int bobClock;
 
-		private Swimmer(RuneLiteObject fish, int item, ThreadLocalRandom random)
+		private Swimmer(RuneLiteObject fish, int item, FishRandom random)
 		{
 			this.fish = fish;
 			this.item = item;
@@ -1351,13 +1345,13 @@ final class RiverSpotFish
 	private final Deque<NPC> toAttach = new ArrayDeque<>();
 	// River and lake spots in the scene; with fish only at the spot being fished, a river or lake opens only once one
 	// of its spots is near the player.
-	private final Set<NPC> riverSpots = new HashSet<>();
+	private final Set<NPC> riverSpots = new LinkedHashSet<>();
 	// Kept between game ticks: each river or lake's nearest spot to the player, tiles.
-	private final Map<WorldPoint[], Double> spotApart = new HashMap<>();
+	private final Map<WorldPoint[], Double> spotApart = new LinkedHashMap<>();
 	// Where each spot tile's ring goes, from the spot (east, north, local units), worked out the first time.
 	final Map<WorldPoint, double[]> ringPlaces = new HashMap<>();
 	// Rivers and lakes that couldn't be mapped since the last map load.
-	final Set<WorldPoint[]> unmappable = new HashSet<>();
+	final Set<WorldPoint[]> unmappable = new LinkedHashSet<>();
 	// Rivers and lakes (by first point) logged as out of sight, so it's logged once until they're next mapped.
 	private final Set<WorldPoint> saidOutOfSight = new HashSet<>();
 	// Whether fish swim in groups (schooled) or each on its own (random); and whether only fish coming to the spot
@@ -1388,7 +1382,7 @@ final class RiverSpotFish
 	private boolean freeRoamShown = true;
 	// Reused each tick: spots that moved, and fish circling each circle.
 	private final List<NPC> moved = new ArrayList<>();
-	private final Map<Circle, Integer> circling = new HashMap<>();
+	private final Map<Circle, Integer> circling = new LinkedHashMap<>();
 	// What the local player is interacting with this tick.
 	private Actor fishingNow;
 	// The body model at each grow step, made when first needed.
@@ -1425,7 +1419,7 @@ final class RiverSpotFish
 		int reach = range() + MAP_MORE;
 		// Starting a river's fish too, on a throwaway shoal: models queued on a spare list never made.
 		FishModels spare = new FishModels(client);
-		ThreadLocalRandom random = ThreadLocalRandom.current();
+		FishRandom random = FishRandom.SHARED;
 		List<Baked> rivers = new ArrayList<>();
 		List<Baked> lakes = new ArrayList<>();
 		for (Baked saved : baked.values())
@@ -2108,7 +2102,7 @@ final class RiverSpotFish
 				models.queue(item, size(item, step), 0, 0, true);
 			}
 			Look look = FishModels.look(item);
-			double most = look.tip / 100.0 * ((look.rise > 0 ? BOB_PITCH : 0) + (look.dipDepth > 0 ? DIP_PITCH : 0));
+			double most = look.rise > 0 ? look.tip / 100.0 * BOB_PITCH : 0;
 			int steps = (int) Math.ceil(most / FishModels.pitchStep(item));
 			// Tuned kinds are never tipped: their full-size tail poses instead, or wave poses if their bodies ripple;
 			// tuned leapers, their leap's tips too, level-tailed.
@@ -2177,7 +2171,7 @@ final class RiverSpotFish
 				shoal.travelling);
 		}
 		shoals.add(shoal);
-		ThreadLocalRandom random = ThreadLocalRandom.current();
+		FishRandom random = FishRandom.SHARED;
 		if (lake)
 		{
 			// Filled with schools spread across it over the next few ticks.
@@ -2200,7 +2194,7 @@ final class RiverSpotFish
 	 * nearest the player first, each its place along and how many (0 for a single fish). None with fish only at the
 	 * spot being fished; every river fill comes through here.
 	 */
-	private void fillStretch(Shoal shoal, double from, double to, ThreadLocalRandom random)
+	private void fillStretch(Shoal shoal, double from, double to, FishRandom random)
 	{
 		if (onlyAtSpot)
 		{
@@ -2244,7 +2238,7 @@ final class RiverSpotFish
 	 * Fills a little more of a new river or lake: one school or single fish a client tick, growing in a little out of
 	 * step.
 	 */
-	private void fillSome(Shoal shoal, int cycle, ThreadLocalRandom random)
+	private void fillSome(Shoal shoal, int cycle, FishRandom random)
 	{
 		if (shoal.leaving)
 		{
@@ -2276,7 +2270,7 @@ final class RiverSpotFish
 	 * Fills the empty stretches of a river's window, as newly loaded or newly taken in: wherever fish are more than
 	 * EMPTY_GAP spacings apart (more than a school and the room round it), growing in; not once it has its fish.
 	 */
-	private void fillGaps(Shoal shoal, ThreadLocalRandom random)
+	private void fillGaps(Shoal shoal, FishRandom random)
 	{
 		double gap = shoal.spacing;
 		if (gapsAlong.length < shoal.fish.size() + 1)
@@ -2633,7 +2627,7 @@ final class RiverSpotFish
 			x = at.getX() + offset[0];
 			y = at.getY() + offset[1];
 		}
-		Circle circle = new Circle(spot, shoal.river, x, y, ThreadLocalRandom.current().nextBoolean() ? 1 : -1);
+		Circle circle = new Circle(spot, shoal.river, x, y, FishRandom.SHARED.nextBoolean() ? 1 : -1);
 		log.debug("{}: ring for spot {} at {}, its middle {},{} local units off", label(shoal.route), spot.getId(),
 			spot.getWorldLocation(), Math.round(x - at.getX()), Math.round(y - at.getY()));
 		shoal.circles.put(spot, circle);
@@ -3017,7 +3011,7 @@ final class RiverSpotFish
 	/**
 	 * A random roomy place on a lake.
 	 */
-	private static double[] openPlace(River river, ThreadLocalRandom random)
+	private static double[] openPlace(River river, FishRandom random)
 	{
 		int cell = river.open[random.nextInt(river.open.length)];
 		return new double[]{cellX(river, cell), cellY(river, cell)};
@@ -3044,7 +3038,7 @@ final class RiverSpotFish
 	 * A new place to head for on a lake, not too near: the emptiest of a few anywhere on it, by way of a waypoint
 	 * when it's out of sight; or null.
 	 */
-	private static double[] lakeGoal(Shoal shoal, double fromX, double fromY, ThreadLocalRandom random)
+	private static double[] lakeGoal(Shoal shoal, double fromX, double fromY, FishRandom random)
 	{
 		// With a current, most goals lie further round the lake's middle its way, near the edges; the rest up to
 		// halfway round; then anywhere not across the middle; then anywhere.
@@ -3061,7 +3055,7 @@ final class RiverSpotFish
 	 * CURRENT_MOST on and in the band from the banks, or if loose, anywhere up to halfway round; and if clear, only
 	 * straight ways that keep CURRENT_MIDDLE_CLEAR from the lake's middle.
 	 */
-	private static double[] lakeGoal(Shoal shoal, double fromX, double fromY, ThreadLocalRandom random, int current,
+	private static double[] lakeGoal(Shoal shoal, double fromX, double fromY, FishRandom random, int current,
 		boolean clear, boolean loose)
 	{
 		double middleX = 0;
@@ -3117,7 +3111,7 @@ final class RiverSpotFish
 	 * AHEAD_TRIES is, so it doesn't turn sharply; else the first found, or null.
 	 */
 	private static double[] aheadGoal(Shoal shoal, Swimmer swimmer, double fromX, double fromY,
-		ThreadLocalRandom random)
+		FishRandom random)
 	{
 		double[] any = null;
 		for (int tries = 0; tries < AHEAD_TRIES; tries++)
@@ -3155,7 +3149,7 @@ final class RiverSpotFish
 	 * A lone fish's new place on a lake, as lakeGoal but the farthest of SPREAD_GOAL_CHOICES from every other fish
 	 * (where it is, or where it's heading); or null.
 	 */
-	private static double[] spreadGoal(Shoal shoal, Swimmer self, double fromX, double fromY, ThreadLocalRandom random)
+	private static double[] spreadGoal(Shoal shoal, Swimmer self, double fromX, double fromY, FishRandom random)
 	{
 		double[] best = null;
 		double farthest = -1;
@@ -3193,7 +3187,7 @@ final class RiverSpotFish
 	 * Keeps each shore cage spot's own lobsters (and each karambwan spot's karambwan), growing in one a tick near it;
 	 * they join a nearby ring fished for lobsters, go home after, and shrink away when their spot goes.
 	 */
-	private void crowdLobsters(Shoal shoal, int cycle, ThreadLocalRandom random)
+	private void crowdLobsters(Shoal shoal, int cycle, FishRandom random)
 	{
 		Player player = client.getLocalPlayer();
 		Actor fishing = player == null ? null : player.getInteracting();
@@ -3206,7 +3200,7 @@ final class RiverSpotFish
 			room = ShoreFish.ringTargets(fished.npc.getId(), item -> drawn(fished, item))
 				.getOrDefault(fishedKind, 0) - ringCounts(shoal, fished).getOrDefault(fishedKind, 0);
 		}
-		Map<NPC, Integer> kept = new HashMap<>();
+		Map<NPC, Integer> kept = new LinkedHashMap<>();
 		for (Swimmer swimmer : shoal.fish)
 		{
 			if (swimmer.home == null || swimmer.shrinkingSince >= 0)
@@ -3291,7 +3285,7 @@ final class RiverSpotFish
 	 * How many lobsters of its own a cage spot keeps: ShoreFish.SPOT_LOBSTERS, or picked once between its shore's
 	 * baked "home lobsters" least and most.
 	 */
-	private static int homeLobsters(Shoal shoal, NPC spot, ThreadLocalRandom random)
+	private static int homeLobsters(Shoal shoal, NPC spot, FishRandom random)
 	{
 		Baked saved = shoal.saved;
 		if (saved == null || saved.homeLeast < 0)
@@ -3319,7 +3313,7 @@ final class RiverSpotFish
 	 * A home fish's next goal: a short step any way from where it is, on water within its home range of its
 	 * spot, so it heads every way rather than mostly out to the deeper side; null if none was found.
 	 */
-	private static double[] homeStep(River river, Swimmer swimmer, double fromX, double fromY, ThreadLocalRandom random)
+	private static double[] homeStep(River river, Swimmer swimmer, double fromX, double fromY, FishRandom random)
 	{
 		for (int tries = 0; tries < 8; tries++)
 		{
@@ -3339,7 +3333,7 @@ final class RiverSpotFish
 	/**
 	 * A place on the water within range of a spot, or null if none was found.
 	 */
-	private static double[] nearHome(River river, int homeX, int homeY, int range, ThreadLocalRandom random)
+	private static double[] nearHome(River river, int homeX, int homeY, int range, FishRandom random)
 	{
 		return placeNear(river, homeX, homeY, range, 1, random);
 	}
@@ -3348,7 +3342,7 @@ final class RiverSpotFish
 	 * A lobster's or dark crab's goal near the nearest spot of its kind (within LOBSTER_HOME_RADIUS of it, clear of the
 	 * banks as other goals are), by way of a waypoint; null if no such spot is loaded or no water was found.
 	 */
-	private double[] homeGoal(Shoal shoal, int item, double fromX, double fromY, ThreadLocalRandom random)
+	private double[] homeGoal(Shoal shoal, int item, double fromX, double fromY, FishRandom random)
 	{
 		LocalPoint home = null;
 		double nearest = Double.MAX_VALUE;
@@ -3375,7 +3369,7 @@ final class RiverSpotFish
 	 * A place within a radius of a point, at least so far from a bank (1 for any water), or null if 8 tries found none.
 	 */
 	private static double[] placeNear(River river, double x, double y, double radius, double room,
-		ThreadLocalRandom random)
+		FishRandom random)
 	{
 		for (int tries = 0; tries < 8; tries++)
 		{
@@ -3415,7 +3409,7 @@ final class RiverSpotFish
 	 * Sends a school's trout off to a goal: true if they're all trout (the school goes, the caller sets its goal);
 	 * otherwise they break off into their own school (or one alone) heading there, and false.
 	 */
-	private static boolean breakOffTrout(Group group, double[] goal, ThreadLocalRandom random)
+	private static boolean breakOffTrout(Group group, double[] goal, FishRandom random)
 	{
 		List<Swimmer> trout = new ArrayList<>();
 		for (Swimmer member : group.members)
@@ -3468,7 +3462,7 @@ final class RiverSpotFish
 	/**
 	 * One of a lake's hiding spots at random, by way of a waypoint when it's out of sight; or null if it has none.
 	 */
-	private double[] hidingSpot(Shoal shoal, double fromX, double fromY, ThreadLocalRandom random)
+	private double[] hidingSpot(Shoal shoal, double fromX, double fromY, FishRandom random)
 	{
 		Set<WorldPoint> hides = hidingSpots(shoal);
 		int pick = hides.isEmpty() ? -1 : random.nextInt(hides.size());
@@ -3575,7 +3569,7 @@ final class RiverSpotFish
 	 * The way towards a place on a lake: the place itself when in sight, else a roomy place in sight of both.
 	 */
 	private static double[] waypoint(River river, double fromX, double fromY, double toX, double toY,
-		ThreadLocalRandom random)
+		FishRandom random)
 	{
 		if (inSight(river, fromX, fromY, toX, toY))
 		{
@@ -3612,7 +3606,7 @@ final class RiverSpotFish
 		double[] into)
 	{
 		River river = shoal.river;
-		ThreadLocalRandom random = ThreadLocalRandom.current();
+		FishRandom random = FishRandom.SHARED;
 		boolean grouped = group != null && group.members.size() > 1;
 		// Paused: hover on its heading; set off with a burst when its turn comes.
 		if (swimmer.setOffAt >= 0)
@@ -3778,7 +3772,7 @@ final class RiverSpotFish
 	{
 		double room = river.smoothClearance(swimmer.x, swimmer.y);
 		boolean lobster = ShoreFish.isLobster(swimmer.item);
-		double keep = lobster ? ShoreFish.LOBSTER_BANK_ROOM : FOLLOW_BED && seeThrough ? BED_BANK_ROOM : LAKE_BANK_ROOM;
+		double keep = lobster ? ShoreFish.LOBSTER_BANK_ROOM : seeThrough ? BED_BANK_ROOM : LAKE_BANK_ROOM;
 		double wantX = 0;
 		double wantY = 0;
 		if (room < keep)
@@ -3814,7 +3808,7 @@ final class RiverSpotFish
 	 * first towards the new goal.
 	 */
 	private static void pause(Swimmer swimmer, Group group, double fromX, double fromY, double goalX, double goalY,
-		int cycle, ThreadLocalRandom random, double hiding)
+		int cycle, FishRandom random, double hiding)
 	{
 		List<Swimmer> members = group != null ? group.members : List.of(swimmer);
 		int pike = 0;
@@ -4294,7 +4288,7 @@ final class RiverSpotFish
 	 */
 	private double krillOffBed(River river, Swimmer swimmer, double x, double y, double depth)
 	{
-		return FOLLOW_BED && seeThrough
+		return seeThrough
 			? Math.min(depth, river.bedAt(x, y) * KRILL_BED_SHARE - swimmer.look.sink) : depth;
 	}
 
@@ -4308,18 +4302,17 @@ final class RiverSpotFish
 
 	/**
 	 * A deep fish's depth over 117 HD's bed, within its kind's share of the bed's depth (anglerfish counting their
-	 * sink): with bedDeepest above 0, that share of the water under it (counted at most bedDeepest deep) times its own
-	 * depth against the deepest, so it rises and sinks with the bed; else its own depth, kept above the bed.
+	 * sink): that share of the water under it (counted at most bedDeepest deep) times its own depth against the
+	 * deepest, so it rises and sinks with the bed.
 	 */
 	private static double bedDepth(River river, Swimmer swimmer, double x, double y, double bedDeepest, int deepest)
 	{
 		boolean angler = swimmer.item == ItemID.RAW_ANGLERFISH;
 		double share = angler ? ANGLERFISH_BED_SHARE
 			: swimmer.item == ItemID.RAW_SWORDFISH ? SWORDFISH_BED_SHARE : BED_SHARE;
-		double bed = river.bedAt(x, y);
 		double room = Math.max(0,
-			(bedDeepest > 0 ? Math.min(bed, bedDeepest) : bed) * share - (angler ? swimmer.look.sink : 0));
-		return bedDeepest > 0 ? room * Math.min(1, schoolDeep(swimmer) / deepest) : Math.min(schoolDeep(swimmer), room);
+			Math.min(river.bedAt(x, y), bedDeepest) * share - (angler ? swimmer.look.sink : 0));
+		return room * Math.min(1, schoolDeep(swimmer) / deepest);
 	}
 
 	/**
@@ -4388,7 +4381,7 @@ final class RiverSpotFish
 	 * with no floor or a non-water painted floor, and the corners of a shaped tile's non-water faces. Water is 117 HD's
 	 * default water textures (1, 24, 25, 130 to 189, 208); its area overrides aren't known here.
 	 */
-	private static void landCorners(WorldView view, int plane, River river)
+	static void landCorners(WorldView view, int plane, River river)
 	{
 		Tile[][] tiles = view.getScene().getTiles()[plane];
 		int tilesX = river.width / PER_TILE;
@@ -4443,7 +4436,7 @@ final class RiverSpotFish
 	/**
 	 * Whether 117 HD counts a floor texture as water by default.
 	 */
-	private static boolean hdWater(int texture)
+	static boolean hdWater(int texture)
 	{
 		return texture == 1 || texture == 24 || texture == 25 || texture >= 130 && texture <= 189 || texture == 208;
 	}
@@ -4562,7 +4555,7 @@ final class RiverSpotFish
 	/**
 	 * Client ticks until the next spawn.
 	 */
-	private int spawnGap(ThreadLocalRandom random)
+	private int spawnGap(FishRandom random)
 	{
 		return (int) Math.max(1, TRAVEL_SPACING * spacingScale * crowding / TRAVEL_SPEED
 			* (1 + random.nextDouble(-SPAWN_STRAY, SPAWN_STRAY)));
@@ -4573,7 +4566,7 @@ final class RiverSpotFish
 	 * full size. Returns how many.
 	 */
 	private int spawnGroup(Shoal shoal, int[] kinds, double s, double[] place, boolean grow, int cycle,
-		ThreadLocalRandom random, int most)
+		FishRandom random, int most)
 	{
 		if (!schooled)
 		{
@@ -4654,7 +4647,7 @@ final class RiverSpotFish
 	/**
 	 * Whether a new group (or fish, swimming randomly) is rainbow fish, now and then.
 	 */
-	private static boolean rainbow(int[] kinds, ThreadLocalRandom random)
+	private static boolean rainbow(int[] kinds, FishRandom random)
 	{
 		return has(kinds, RAINBOW) && random.nextDouble() < RAINBOW_SHARE;
 	}
@@ -4663,7 +4656,7 @@ final class RiverSpotFish
 	 * Adds a lake school or solo fish at a place if the lake is short of fish, or a shore has none of a kind its spots
 	 * bring. Returns how many came.
 	 */
-	private int topUp(Shoal shoal, double[] place, int cycle, ThreadLocalRandom random)
+	private int topUp(Shoal shoal, double[] place, int cycle, FishRandom random)
 	{
 		// Fish grown in on a ring aren't the lake's own.
 		Map<Integer, Integer> counts = new HashMap<>();
@@ -4689,7 +4682,7 @@ final class RiverSpotFish
 	/**
 	 * Adds a lake school, or a solo fish, at a place, with at most so many fish. Returns how many.
 	 */
-	private int lakeArrival(Shoal shoal, double[] place, int most, int cycle, ThreadLocalRandom random)
+	private int lakeArrival(Shoal shoal, double[] place, int most, int cycle, FishRandom random)
 	{
 		int[] kinds = !shoal.shore ? shoal.kinds : shoreWants(shoal).entrySet().stream()
 			.flatMapToInt(want -> IntStream.generate(want::getKey).limit(want.getValue())).toArray();
@@ -4774,7 +4767,7 @@ final class RiverSpotFish
 		none.removeIf(item -> counts.getOrDefault(item, 0) >= ShoreFish.least(item));
 		if (!none.isEmpty())
 		{
-			return none.get(ThreadLocalRandom.current().nextInt(none.size()));
+			return none.get(FishRandom.SHARED.nextInt(none.size()));
 		}
 		int best = kinds[0];
 		double most = Double.NEGATIVE_INFINITY;
@@ -4802,7 +4795,7 @@ final class RiverSpotFish
 	/**
 	 * A random kind as kind() picks, but never a sturgeon (for schools, and lakes with sturgeon enough).
 	 */
-	private static int notSturgeon(int[] kinds, ThreadLocalRandom random, boolean rainbow)
+	private static int notSturgeon(int[] kinds, FishRandom random, boolean rainbow)
 	{
 		int item;
 		do
@@ -4816,7 +4809,7 @@ final class RiverSpotFish
 	/**
 	 * A rainbow fish, or a random other kind.
 	 */
-	private static int kind(int[] kinds, ThreadLocalRandom random, boolean rainbow)
+	private static int kind(int[] kinds, FishRandom random, boolean rainbow)
 	{
 		if (rainbow)
 		{
@@ -4871,7 +4864,7 @@ final class RiverSpotFish
 	 * Adds a fish at a distance along the path, growing in or full size, in a group (or null) at a place across it.
 	 * Returns it, or null if its model isn't made yet.
 	 */
-	private Swimmer spawn(Shoal shoal, double s, double[] place, boolean grow, int cycle, ThreadLocalRandom random,
+	private Swimmer spawn(Shoal shoal, double s, double[] place, boolean grow, int cycle, FishRandom random,
 		int item, Group group, double slot)
 	{
 		int step = grow ? 1 : growSteps(item);
@@ -4972,7 +4965,7 @@ final class RiverSpotFish
 				// Grown in on the ring: swims off and shrinks away.
 				if (swimmer.shrinkingSince < 0)
 				{
-					swimOff(shoal, swimmer, circle, client.getGameCycle(), ThreadLocalRandom.current());
+					swimOff(shoal, swimmer, circle, client.getGameCycle(), FishRandom.SHARED);
 				}
 			}
 			else if (swimmer.circle == circle)
@@ -4994,7 +4987,7 @@ final class RiverSpotFish
 	 * Now and then breaks up a big group: each fish darts outwards from its middle at a burst of speed, then swims on
 	 * alone in a lane of its own.
 	 */
-	private static void scatter(Shoal shoal, int ticks, int cycle, ThreadLocalRandom random)
+	private static void scatter(Shoal shoal, int ticks, int cycle, FishRandom random)
 	{
 		// Each big group rolls once, the first time one of its fish comes up.
 		for (int n = 0; n < shoal.fish.size(); n++)
@@ -5055,7 +5048,7 @@ final class RiverSpotFish
 	/**
 	 * Splits a karambwanji school into 2-3 smaller ones, by side of its middle, each darting off its own way.
 	 */
-	private static void split(Group group, double middleX, double middleY, int cycle, ThreadLocalRandom random)
+	private static void split(Group group, double middleX, double middleY, int cycle, FishRandom random)
 	{
 		int parts = group.members.size() >= 3 * SPLIT_LEAST ? random.nextInt(2, 4) : 2;
 		double base = random.nextDouble(2 * Math.PI);
@@ -5104,7 +5097,7 @@ final class RiverSpotFish
 	/**
 	 * Client ticks a fish left alone waits before looking for a school.
 	 */
-	private static int regroupWait(Swimmer swimmer, ThreadLocalRandom random)
+	private static int regroupWait(Swimmer swimmer, FishRandom random)
 	{
 		return swimmer.item == ItemID.TBWT_RAW_KARAMBWANJI
 			? random.nextInt(KARAMBWANJI_REGROUP_LEAST, KARAMBWANJI_REGROUP_MOST + 1)
@@ -5131,7 +5124,7 @@ final class RiverSpotFish
 	 * fish into a new one. Rainbow fish school only with rainbow fish, shore fish only with their school sort
 	 * (ShoreFish.schoolSort). Any lone karambwanji looks for one, and small karambwanji schools merge.
 	 */
-	private static void regroup(Shoal shoal, int cycle, ThreadLocalRandom random)
+	private static void regroup(Shoal shoal, int cycle, FishRandom random)
 	{
 		boolean karambwanji = false;
 		for (Swimmer swimmer : shoal.fish)
@@ -5193,7 +5186,7 @@ final class RiverSpotFish
 	 * Karambwanji schools with room for each other, near enough and free to merge, join up: the smaller into the
 	 * bigger.
 	 */
-	private static void merge(Shoal shoal, int cycle, ThreadLocalRandom random)
+	private static void merge(Shoal shoal, int cycle, FishRandom random)
 	{
 		double range = KARAMBWANJI_REGROUP_RANGE * KARAMBWANJI_REGROUP_RANGE;
 		for (Swimmer swimmer : shoal.fish)
@@ -5255,7 +5248,7 @@ final class RiverSpotFish
 	/**
 	 * Puts a fish into a school at a random place in it.
 	 */
-	private static void join(Group group, Swimmer swimmer, ThreadLocalRandom random)
+	private static void join(Group group, Swimmer swimmer, FishRandom random)
 	{
 		double angle = random.nextDouble(2 * Math.PI);
 		double out = GROUP_RADIUS * swimmer.scale * Math.sqrt(random.nextDouble())
@@ -5326,7 +5319,7 @@ final class RiverSpotFish
 		}
 		int cycle = client.getGameCycle();
 		crowd(cycle);
-		ThreadLocalRandom random = ThreadLocalRandom.current();
+		FishRandom random = FishRandom.SHARED;
 		Player player = client.getLocalPlayer();
 		Actor fishing = player == null ? null : player.getInteracting();
 		fishingNow = fishing;
@@ -5568,16 +5561,9 @@ final class RiverSpotFish
 						swimmer.shrinkingSince = cycle;
 					}
 				}
-				// Dips start only between bobs; on a fish surfacer, none start and bobs wait at rest.
-				Look look = swimmer.look;
+				// On a fish surfacer, bobs wait at rest.
 				boolean resting = swimmer.bobClock % (BOB_CYCLES + BOB_REST_CYCLES) >= BOB_CYCLES;
-				if (swimmer.dippingSince >= 0 ? cycle - swimmer.dippingSince >= Math.max(1, look.dipMillis / 20)
-					: resting && !swimmer.surfacing && !swimmer.tuned && look.dipDepth > 0
-						&& random.nextDouble() < ticks / (look.dipEvery * 50.0))
-				{
-					swimmer.dippingSince = swimmer.dippingSince >= 0 ? -1 : cycle;
-				}
-				if (swimmer.dippingSince < 0 && !(swimmer.surfacing && resting))
+				if (!(swimmer.surfacing && resting))
 				{
 					swimmer.bobClock += ticks;
 				}
@@ -5676,7 +5662,7 @@ final class RiverSpotFish
 	private void startLeap(Swimmer swimmer, int cycle)
 	{
 		swimmer.leapingSince = cycle;
-		swimmer.leapHeight = LEAP_HEIGHT + ThreadLocalRandom.current().nextInt(-LEAP_HEIGHT_SPREAD, LEAP_HEIGHT_SPREAD + 1);
+		swimmer.leapHeight = LEAP_HEIGHT + FishRandom.SHARED.nextInt(-LEAP_HEIGHT_SPREAD, LEAP_HEIGHT_SPREAD + 1);
 		swimmer.leapsWithSchool = -1;
 		int steps = (int) Math.ceil(LEAP_PITCH / FishModels.PITCH_STEP);
 		for (int pitch = -steps; pitch <= steps; pitch++)
@@ -5943,14 +5929,14 @@ final class RiverSpotFish
 	/**
 	 * Whether a fish may start a leap: a trout or salmon (sturgeon are too long to look right leaping) at full
 	 * size and fully in sight (not growing or shrinking in or out) on its way (not circling or heading for a circle),
-	 * not dipping, climbing, on a fish surfacer, (on a lake) slowing down for or in a pause, or newly made.
+	 * not climbing, on a fish surfacer, (on a lake) slowing down for or in a pause, or newly made.
 	 */
 	private static boolean mayLeap(Shoal shoal, Swimmer swimmer, int cycle)
 	{
 		return leapRate(swimmer.item) > 0 && swimmer.circle == null && swimmer.bound == null
 			&& swimmer.growingSince < 0 && swimmer.shrinkingSince < 0 && swimmer.inSight >= 1
 			&& swimmer.step == swimmer.steps && (shoal.lake || leapStaysShown(shoal, swimmer))
-			&& swimmer.dippingSince < 0 && !swimmer.surfacing && swimmer.slope <= 1 && swimmer.setOffAt < 0
+			&& !swimmer.surfacing && swimmer.slope <= 1 && swimmer.setOffAt < 0
 			&& cycle >= swimmer.leapsFrom;
 	}
 
@@ -6035,7 +6021,7 @@ final class RiverSpotFish
 			log.debug("River catch: {} in their lane, {} coming in", inLane.size(), comingIn.size());
 			if (!from.isEmpty())
 			{
-				from.get(ThreadLocalRandom.current().nextInt(from.size())).caught = true;
+				from.get(FishRandom.SHARED.nextInt(from.size())).caught = true;
 				return;
 			}
 		}
@@ -6096,7 +6082,7 @@ final class RiverSpotFish
 	/**
 	 * Client ticks until the next body, at random around BODY_EVERY.
 	 */
-	private static int bodyGap(ThreadLocalRandom random)
+	private static int bodyGap(FishRandom random)
 	{
 		return BODY_TEST ? BODY_TEST_GAP : (int) Math.min(Integer.MAX_VALUE / 2, -BODY_EVERY * Math.log(1 - random.nextDouble()));
 	}
@@ -6104,7 +6090,7 @@ final class RiverSpotFish
 	/**
 	 * Starts a body drifting down now and then, and moves it.
 	 */
-	private void drift(Shoal shoal, int ticks, int cycle, ThreadLocalRandom random)
+	private void drift(Shoal shoal, int ticks, int cycle, FishRandom random)
 	{
 		if (BODY_TEST)
 		{
@@ -6241,7 +6227,7 @@ final class RiverSpotFish
 	 * Keeps the fished circle supplied: grows fish in on shore rings (growRing), and, as a failsafe elsewhere, sends a
 	 * filler fish from upstream once it's waited too long for a passing one.
 	 */
-	private void refill(Shoal shoal, Actor fishing, int cycle, ThreadLocalRandom random)
+	private void refill(Shoal shoal, Actor fishing, int cycle, FishRandom random)
 	{
 		for (Circle circle : shoal.circles.values())
 		{
@@ -6313,7 +6299,7 @@ final class RiverSpotFish
 	 * Grows fish in on a fished shore ring, each kind to its target on its own timer: every kind on rings that grow
 	 * their own, and shrimps, anchovies and lobsters on any shore; streaming kinds all come at once from one way.
 	 */
-	private void growRing(Shoal shoal, Circle circle, int cycle, ThreadLocalRandom random)
+	private void growRing(Shoal shoal, Circle circle, int cycle, FishRandom random)
 	{
 		if (!ShoreFish.SPOTS.containsKey(circle.npc.getId()))
 		{
@@ -6380,7 +6366,7 @@ final class RiverSpotFish
 	 * lane; none this time if no water was found there or its model isn't made yet.
 	 */
 	private void growIn(Shoal shoal, Circle circle, int item, int lane, double angle, int cycle,
-		ThreadLocalRandom random)
+		FishRandom random)
 	{
 		double[] outside = comeInPlace(shoal, circle, angle, random);
 		Swimmer grown = outside == null ? null : spawn(shoal, 0, outside, true, cycle, random, item, null, 0);
@@ -6400,7 +6386,7 @@ final class RiverSpotFish
 	 * the spot, the way the ring is set out from it, away from the bank): first about an angle round it, clear of the
 	 * banks; failing that, anywhere on that side on water (tight places). Null if none was found.
 	 */
-	private static double[] comeInPlace(Shoal shoal, Circle circle, double angle, ThreadLocalRandom random)
+	private static double[] comeInPlace(Shoal shoal, Circle circle, double angle, FishRandom random)
 	{
 		// The way out from the spot to the ring's middle (none if the ring's on the spot).
 		LocalPoint spot = tileOf(circle.npc);
@@ -6431,7 +6417,7 @@ final class RiverSpotFish
 	 * (away from its middle), shrinking away on the way, SWIM_OFF_SHRINK client ticks after setting off; never one of
 	 * the shore's own fish. Where no water was found, it shrinks away where it is.
 	 */
-	private static void swimOff(Shoal shoal, Swimmer swimmer, Circle circle, int cycle, ThreadLocalRandom random)
+	private static void swimOff(Shoal shoal, Swimmer swimmer, Circle circle, int cycle, FishRandom random)
 	{
 		double angle = Math.atan2(swimmer.y - circle.y, swimmer.x - circle.x);
 		// Lobsters head out to sea: away from the spot, within 60 degrees.
@@ -6483,7 +6469,7 @@ final class RiverSpotFish
 	 * The angle round a ring (from its middle) halfway along the widest gap between the fish in a lane, shrimps and
 	 * anchovies aside; at random if the lane is empty.
 	 */
-	private static double widestGap(Shoal shoal, Circle circle, int lane, ThreadLocalRandom random)
+	private static double widestGap(Shoal shoal, Circle circle, int lane, FishRandom random)
 	{
 		List<Double> angles = new ArrayList<>();
 		for (Swimmer swimmer : shoal.fish)
@@ -6778,7 +6764,7 @@ final class RiverSpotFish
 				least = lane;
 			}
 		}
-		return open.isEmpty() ? least : open.get(ThreadLocalRandom.current().nextInt(open.size()));
+		return open.isEmpty() ? least : open.get(FishRandom.SHARED.nextInt(open.size()));
 	}
 
 	/**
@@ -6958,9 +6944,9 @@ final class RiverSpotFish
 			// Circling: aims at the lane just ahead every tick, curving in to it, then following it, eased.
 			// Shrimps and anchovies in their lane move to a neighbouring one now and then.
 			if (shoal.deciding && off <= LANE_ARRIVED && ShoreFish.isKrill(swimmer.item) && swimmer.circle.lanes.length > 1
-				&& ThreadLocalRandom.current().nextInt(ShoreFish.KRILL_LANE_EVERY) < DECIDE_EVERY)
+				&& FishRandom.SHARED.nextInt(ShoreFish.KRILL_LANE_EVERY) < DECIDE_EVERY)
 			{
-				int lane = swimmer.circleLane + (ThreadLocalRandom.current().nextBoolean() ? 1 : -1);
+				int lane = swimmer.circleLane + (FishRandom.SHARED.nextBoolean() ? 1 : -1);
 				swimmer.circleLane = lane < 0 || lane >= swimmer.circle.lanes.length ? swimmer.circleLane * 2 - lane : lane;
 			}
 			toward = circleAim(swimmer);
@@ -7055,7 +7041,8 @@ final class RiverSpotFish
 		if (swimmer.wiggles)
 		{
 			double speed = Math.max(WIGGLE_LEAST, swimmer.swimming / (REFERENCE_SPEED * ownPace(look)));
-			swimmer.wiggle = (swimmer.wiggle + look.wiggleRate / 50.0 * WIGGLE_SPEED * speed * ticks) % FishModels.WIGGLE_FRAMES;
+			swimmer.wiggle = (swimmer.wiggle + FishModels.WIGGLE_RATE / 50.0 * WIGGLE_SPEED * speed * ticks)
+				% FishModels.WIGGLE_FRAMES;
 		}
 		// Deep fish (117 HD) swim deep above the bed, shallower near banks, up quickly on surfacers; others stay at the
 		// surface but dive DIVE_DEPTH on divers. All rise to circle, lobsters and krill a little above their sink.
@@ -7072,8 +7059,7 @@ final class RiverSpotFish
 			: diving ? DIVE_DEPTH
 			: swimmer.deep == 0 || swimmer.surfacing ? 0
 			: krill && swimmer.deep < 0 ? swimmer.deep
-			: FOLLOW_BED ? bedDepth(river, swimmer, x, y, kindTune.bedDeepest, deepest(shoal))
-			: schoolDeep(swimmer) * Math.min(1, river.clearanceAt(x, y) / SHALLOW_ROOM);
+			: bedDepth(river, swimmer, x, y, kindTune.bedDeepest, deepest(shoal));
 		// Shrimps and anchovies, whichever way their depth came, keep off 117 HD's bed.
 		depth = krill ? krillOffBed(river, swimmer, x, y, depth) : depth;
 		// Karambwanji (117 HD only) stay all under the water, circling too, once their full-size model is made.
@@ -7139,7 +7125,7 @@ final class RiverSpotFish
 
 	/**
 	 * Draws a fish while it's in sight, growing it in as it comes into sight and shrinking it as it goes, placing it;
-	 * one out of sight isn't drawn, and skips the placing (heading, wag, bob, dip, height, model).
+	 * one out of sight isn't drawn, and skips the placing (heading, wag, bob, height, model).
 	 */
 	private void show(Shoal shoal, Swimmer swimmer, int ticks, int cycle)
 	{
@@ -7190,13 +7176,13 @@ final class RiverSpotFish
 					if (group.fork != branch)
 					{
 						group.fork = branch;
-						group.forkTaken = ThreadLocalRandom.current().nextDouble() < branch.share;
+						group.forkTaken = FishRandom.SHARED.nextDouble() < branch.share;
 					}
 					take = group.forkTaken;
 				}
 				else
 				{
-					take = ThreadLocalRandom.current().nextDouble() < branch.share;
+					take = FishRandom.SHARED.nextDouble() < branch.share;
 				}
 				if (take)
 				{
@@ -7422,7 +7408,7 @@ final class RiverSpotFish
 	}
 
 	/**
-	 * Places a fish: heading, wag, bob, dip and tip.
+	 * Places a fish: heading, wag, bob and tip.
 	 */
 	private void place(Shoal shoal, Swimmer swimmer, int cycle)
 	{
@@ -7445,12 +7431,8 @@ final class RiverSpotFish
 		int bobbing = swimmer.bobClock % (BOB_CYCLES + BOB_REST_CYCLES);
 		int bobAt = bobbing < BOB_CYCLES ? bobbing * 2048 / BOB_CYCLES : -1;
 		int bobbed = bobAt < 0 ? 0 : look.rise * (65536 - Perspective.COSINE[bobAt]) >> 17;
-		// Dips only go deeper.
-		double through = swimmer.dippingSince < 0 ? 0
-			: Math.PI * (cycle - swimmer.dippingSince) / Math.max(1, look.dipMillis / 20.0);
-		double dip = Math.sin(through);
 		// Dark crabs on 117 HD's bed read the ground every client tick, across its triangles as drawn.
-		boolean crabOnBed = FOLLOW_BED && seeThrough && swimmer.item == ItemID.RAW_DARK_CRAB;
+		boolean crabOnBed = seeThrough && swimmer.item == ItemID.RAW_DARK_CRAB;
 		if (crabOnBed)
 		{
 			swimmer.surface = groundHeight(x, y, shoal.plane);
@@ -7489,10 +7471,10 @@ final class RiverSpotFish
 		swimmer.slope += (swimmer.slopeWant - swimmer.slope) * SLOPE_EASE;
 		// Leaping: its depth under the surface from the leap, and nose up or down along its way.
 		int leapAge = swimmer.leapingSince < 0 ? -1 : cycle - swimmer.leapingSince;
-		double under = look.sink + (swimmer.tuned ? 0 : bobbed + look.dipDepth * dip * dip) + swimmer.depthNow;
+		double under = look.sink + (swimmer.tuned ? 0 : bobbed) + swimmer.depthNow;
 		// Lobsters (117 HD) swim at their usual depth, but where 117 HD's bed comes up to it, along the bed, tipped to its
 		// slope along their heading; off it again, they swim back down nose first. Dark crabs always keep to the bed.
-		boolean onBed = FOLLOW_BED && seeThrough && ShoreFish.isLobster(swimmer.item);
+		boolean onBed = seeThrough && ShoreFish.isLobster(swimmer.item);
 		double bedTip = 0;
 		double bedBank = 0;
 		double close = 0;
@@ -7536,10 +7518,9 @@ final class RiverSpotFish
 		}
 		swimmer.leapTip += (leapTip - swimmer.leapTip) * LEAP_TIP_EASE;
 		leapTip = swimmer.leapTip;
-		// Tip with the water's slope, bob and dip; only at full size.
-		double tip = swimmer.slope + leapTip + swimmer.depthTip + look.tip / 100.0
-			* ((look.rise > 0 && bobAt >= 0 ? -BOB_PITCH * Perspective.SINE[bobAt] / 65536 : 0)
-			- (swimmer.dippingSince >= 0 && look.dipDepth > 0 ? DIP_PITCH * Math.sin(2 * through) : 0));
+		// Tip with the water's slope and bob; only at full size.
+		double tip = swimmer.slope + leapTip + swimmer.depthTip
+			- (look.rise > 0 && bobAt >= 0 ? look.tip / 100.0 * BOB_PITCH * Perspective.SINE[bobAt] / 65536 : 0);
 		// Lobsters near the bed take its slope instead, blended in as they near it.
 		tip = onBed ? bedTip + (1 - close) * (tip + swimmer.lobsterTip) : tip;
 		// Only at full size, so growing and shrinking fish make no tilted models; rolled at most 75 degrees.
@@ -7804,9 +7785,9 @@ final class RiverSpotFish
 			}
 		}
 		// Circles placed again on the new map, by their spots.
-		Map<Circle, Circle> moved = new HashMap<>();
+		Map<Circle, Circle> moved = new LinkedHashMap<>();
 		List<NPC> spots = new ArrayList<>(shoal.circles.keySet());
-		Map<NPC, Circle> old = new HashMap<>(shoal.circles);
+		Map<NPC, Circle> old = new LinkedHashMap<>(shoal.circles);
 		shoal.circles.clear();
 		for (NPC spot : spots)
 		{
@@ -7858,7 +7839,7 @@ final class RiverSpotFish
 			updateWindow(shoal);
 			// Queued places are along the old path.
 			shoal.toFill.clear();
-			fillGaps(shoal, ThreadLocalRandom.current());
+			fillGaps(shoal, FishRandom.SHARED);
 		}
 	}
 
@@ -7901,7 +7882,7 @@ final class RiverSpotFish
 			circle.x += dx;
 			circle.y += dy;
 		}
-		Set<Group> groups = new HashSet<>();
+		Set<Group> groups = new LinkedHashSet<>();
 		for (Swimmer swimmer : shoal.fish)
 		{
 			swimmer.surface = Integer.MIN_VALUE;

@@ -5,7 +5,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ThreadLocalRandom;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.GameObject;
@@ -233,7 +232,7 @@ class ShoalFish
 		// At a sea spot: each kind's client tick its other path ends, 0 while on its own.
 		private final Map<Integer, Integer> alts = new HashMap<>();
 
-		private Pack(WorldEntity entity, ThreadLocalRandom random)
+		private Pack(WorldEntity entity, FishRandom random)
 		{
 			this.entity = entity;
 			way = random.nextBoolean() ? 1 : -1;
@@ -314,7 +313,7 @@ class ShoalFish
 		// At a sea spot, the client tick its dash ends (past while not dashing).
 		private int dashUntil;
 
-		private Fish(RuneLiteObject object, ThreadLocalRandom random)
+		private Fish(RuneLiteObject object, FishRandom random)
 		{
 			this.object = object;
 			speed = (100 + random.nextInt(-SPEED_SPREAD, SPEED_SPREAD + 1)) / 100.0;
@@ -475,7 +474,7 @@ class ShoalFish
 		{
 			return;
 		}
-		ThreadLocalRandom random = ThreadLocalRandom.current();
+		FishRandom random = FishRandom.SHARED;
 		Pack pack = new Pack(null, random);
 		pack.spot = spot;
 		pack.spotAt = spot.getWorldLocation();
@@ -676,7 +675,7 @@ class ShoalFish
 			return;
 		}
 		int cycle = client.getGameCycle();
-		ThreadLocalRandom random = ThreadLocalRandom.current();
+		FishRandom random = FishRandom.SHARED;
 		for (Pack pack : spots.values())
 		{
 			LocalPoint at = pack.spot.getLocalLocation();
@@ -724,7 +723,7 @@ class ShoalFish
 	/**
 	 * Starts a shoal's fish round it, mostly heading one way.
 	 */
-	private Pack start(WorldEntity entity, int clickbox, LocalPoint at, WorldView top, ThreadLocalRandom random)
+	private Pack start(WorldEntity entity, int clickbox, LocalPoint at, WorldView top, FishRandom random)
 	{
 		Pack pack = new Pack(entity, random);
 		pack.clickbox = clickbox;
@@ -821,7 +820,7 @@ class ShoalFish
 	/**
 	 * A kind by its odds.
 	 */
-	private static int pick(int[][] kinds, ThreadLocalRandom random)
+	private static int pick(int[][] kinds, FishRandom random)
 	{
 		int roll = random.nextInt(100);
 		for (int k = 0; k < kinds[0].length; k++)
@@ -838,7 +837,7 @@ class ShoalFish
 	/**
 	 * A shoal turned special or back: its fish change over to the new mix at random times.
 	 */
-	private static void changeKind(Pack pack, int clickbox, int cycle, ThreadLocalRandom random)
+	private static void changeKind(Pack pack, int clickbox, int cycle, FishRandom random)
 	{
 		pack.clickbox = clickbox;
 		int[][] kinds = kinds(clickbox);
@@ -854,7 +853,7 @@ class ShoalFish
 	 */
 	private void move(Pack pack, LocalPoint at, WorldView top, int cycle)
 	{
-		ThreadLocalRandom random = ThreadLocalRandom.current();
+		FishRandom random = FishRandom.SHARED;
 		// The scene shifted under it (a map load): its fish move with it.
 		if (top.getBaseX() != pack.baseX || top.getBaseY() != pack.baseY)
 		{
@@ -1053,7 +1052,7 @@ class ShoalFish
 	 */
 	private void moveSpot(Pack pack, LocalPoint at, WorldView top, int cycle)
 	{
-		ThreadLocalRandom random = ThreadLocalRandom.current();
+		FishRandom random = FishRandom.SHARED;
 		// The scene shifted under it (a map load): its fish move with it.
 		if (top.getBaseX() != pack.baseX || top.getBaseY() != pack.baseY)
 		{
@@ -1188,10 +1187,9 @@ class ShoalFish
 			fish.swim += (want - fish.swim) * (want < fish.swim && t.slowEase > 0 ? t.slowEase : SPEED_EASE);
 			fish.x += fish.swim * Math.cos(fish.facing);
 			fish.y += fish.swim * Math.sin(fish.facing);
-			// Leaning and bending into the turn; the tail wags at its speed in stepped poses.
+			// Leaning and its head bending into the turn; the tail wags at its speed in stepped poses.
 			double lean = Math.max(-LEAN_MOST, Math.min(LEAN_MOST, -t.lean * fish.swim * share * most));
 			fish.lean += (lean - fish.lean) * LEAN_EASE;
-			fish.curve += (-t.bend * BEND_FULL * share - fish.curve) * LEAN_EASE;
 			fish.headBend += (-t.headBend * share - fish.headBend) * LEAN_EASE;
 			double effort = Math.min(t.wagTop, fish.swim);
 			double quick = Math.max(0, Math.min(1, (effort - t.slowest) / Math.max(0.1, t.wagTop - t.slowest)));
@@ -1202,15 +1200,8 @@ class ShoalFish
 			// With 117 HD all under the water at its own depth, drifting; one kept at the surface (and any without 117
 			// HD) at its kind's sink, though now and then going under for a while.
 			show(fish);
-			double spread = t.depthSpread * fish.deeper;
-			if (t.layer > 0)
-			{
-				// In layers its kind's layer heights apart.
-				double layer = Math.max(1, fish.height * t.layer);
-				int layers = (int) (t.depthSpread / layer) + 1;
-				spread = Math.min(layers - 1, (int) (fish.deeper * layers)) * layer;
-			}
-			double under = fish.height + UNDER_CLEAR + spread + t.drift * (1 + wave(fish, 1, cycle)) / 2 + t.depth;
+			double under = fish.height + UNDER_CLEAR + t.depthSpread * fish.deeper
+				+ t.drift * (1 + wave(fish, 1, cycle)) / 2 + t.depth;
 			if (seeThrough && t.surface && t.dives > 0
 				&& random.nextDouble() * 50 * Math.max(0.1, fish.diving ? t.diveTime : t.dives) < 1)
 			{
@@ -1221,7 +1212,7 @@ class ShoalFish
 				: t.surface ? fish.look.sink + (under - fish.look.sink) * fish.dive : under;
 			fish.below = z;
 			fish.object.setZ((int) Math.round(water + z));
-			lean(fish, fish.curve + t.wag * pace * Math.sin(pose));
+			lean(fish, t.wag * pace * Math.sin(pose));
 		}
 	}
 
@@ -1241,7 +1232,7 @@ class ShoalFish
 	 * A shoal arriving at a stop picks the shape its fish stream round, turned any way, and each fish finds where it is
 	 * along it.
 	 */
-	private static void pickShape(Pack pack, ThreadLocalRandom random, boolean change)
+	private static void pickShape(Pack pack, FishRandom random, boolean change)
 	{
 		// Changing mid stop, a different shape where the shares allow; shoals with marlin always circle.
 		int was = pack.shape;
@@ -1368,7 +1359,7 @@ class ShoalFish
 	/**
 	 * Lets a fish's spot round a swimming shoal drift about, staying within SPOT.
 	 */
-	private static void driftSpot(Fish fish, ThreadLocalRandom random)
+	private static void driftSpot(Fish fish, FishRandom random)
 	{
 		double ahead = fish.spotAhead + random.nextDouble(-SPOT_DRIFT, SPOT_DRIFT);
 		double left = fish.spotLeft + random.nextDouble(-SPOT_DRIFT, SPOT_DRIFT);
@@ -1491,8 +1482,7 @@ class ShoalFish
 
 	/**
 	 * A sea spot's fish in pairs, by distance in depth too: a kind that schools sees its own within its view; any two
-	 * keep their spaces' average (body lengths) apart, less side to side for a kind keeping only a share there, and
-	 * others a hunter's room; one that swims through other kinds isn't pushed by them.
+	 * keep their spaces' average (body lengths) apart.
 	 */
 	private static void spotPairs(Pack pack)
 	{
@@ -1505,11 +1495,10 @@ class ShoalFish
 			{
 				Fish other = all.get(j);
 				SeaTuning.Tune b = other.tune;
-				// Apart in depth too (as much as their kinds count it), so fish at different depths pass over and under
-				// each other.
+				// Apart in depth too, so fish at different depths pass over and under each other.
 				double dx = other.x - one.x;
 				double dy = other.y - one.y;
-				double dz = (other.below - one.below) * (a.depthWeight + b.depthWeight) / 2;
+				double dz = other.below - one.below;
 				double squared = dx * dx + dy * dy + dz * dz;
 				double view = a.view * one.length;
 				if (one.item == other.item && a.schools && squared < view * view)
@@ -1535,48 +1524,18 @@ class ShoalFish
 					other.awayY += Math.sin(angle);
 					continue;
 				}
-				// Each kept apart by the other, unless it swims right through other kinds.
-				boolean kin = one.item == other.item;
 				double space = (a.space + b.space) / 2 * (one.length + other.length) / 2;
-				double oneSpace = a.through && !kin ? 0 : a.room == 0 && b.room > 0 ? b.room * other.length : space;
-				double otherSpace = b.through && !kin ? 0 : b.room == 0 && a.room > 0 ? a.room * one.length : space;
-				double reach = Math.max(oneSpace, otherSpace);
-				if (squared >= reach * reach)
+				if (squared < space * space)
 				{
-					continue;
-				}
-				double distance = Math.sqrt(squared);
-				double oneApart = sideways(one, a.side, dx, dy, squared, distance);
-				if (oneApart < oneSpace)
-				{
-					double push = (1 - oneApart / oneSpace) / distance;
+					double distance = Math.sqrt(squared);
+					double push = (1 - distance / space) / distance;
 					one.awayX -= dx * push;
 					one.awayY -= dy * push;
-				}
-				double otherApart = sideways(other, b.side, -dx, -dy, squared, distance);
-				if (otherApart < otherSpace)
-				{
-					double push = (1 - otherApart / otherSpace) / distance;
 					other.awayX += dx * push;
 					other.awayY += dy * push;
 				}
 			}
 		}
-	}
-
-	/**
-	 * How far another fish (dx, dy across the water; squared and distance in depth too) is from a sea spot fish that
-	 * keeps only a share of its room side to side: as far again, the sideways part counted that many times over.
-	 */
-	private static double sideways(Fish fish, double side, double dx, double dy, double squared, double distance)
-	{
-		if (side >= 1)
-		{
-			return distance;
-		}
-		double ahead = dx * fish.headCos + dy * fish.headSin;
-		double across = Math.max(0, dx * dx + dy * dy - ahead * ahead);
-		return Math.sqrt(squared + across * (1 / (side * side) - 1));
 	}
 
 	/**

@@ -27,8 +27,7 @@ final class SeaTuning
 		// At lakes and shores, how fast it turns while roaming (radians per client tick; 0 as usual).
 		final double lakeTurn;
 		// At lakes, shores and rivers, how far its head bends into the sharpest turn (degrees; 0 none); and with 117
-		// HD, above 0, its depth a share of the water under it, counted at most this deep (local units; 0: its own
-		// depth).
+		// HD, its depth is a share of the water under it, counted at most this deep (local units).
 		final double inlandHead;
 		final double bedDeepest;
 		// There, tuned, at least so many tail beats a second and so much of its tail's swing (share) however slow.
@@ -39,8 +38,7 @@ final class SeaTuning
 		final double count;
 		final double countSpread;
 		// Flocking: away from fish within space (body lengths); along and towards its own kind within view, if it
-		// schools; back to the spot (gently within radius, local units); how many of its lengths others keep from it;
-		// and whether it swims right through other kinds, kept apart only from its own.
+		// schools; and back to the spot (gently within radius, local units).
 		final double separate;
 		final double align;
 		final double cohere;
@@ -49,13 +47,6 @@ final class SeaTuning
 		final double view;
 		final double radius;
 		final boolean schools;
-		final double room;
-		final boolean through;
-		// Share of its room it keeps side to side (1 all of it, as front to back).
-		final double side;
-		// How much depth counts in keeping apart (1 as distance across, more counts it more, 0 kept apart across the
-		// water whatever their depths).
-		final double depthWeight;
 		// Its circle's size (share of the spot's radius) and path (0 circle, 1 figure 8, 2 Lissajous), the pull along
 		// it, each fish's own size spread, its wander and how fast its steering eases; a ring above 0 circles alone
 		// that share of the spot's radius out instead. Now and then (seconds apart on average, 0 never) the kind's
@@ -84,12 +75,11 @@ final class SeaTuning
 		final double dashFor;
 		// How much of the way to a slower speed it eases a client tick (0: as to a faster one).
 		final double slowEase;
-		// Lean into turns, tail bend into turns (share), wag swing (degrees), beats a second at its slowest and
-		// fastest, the speed it wags fastest at, and poses a beat.
+		// Lean into turns, wag swing (degrees), beats a second at its slowest and fastest, the speed it wags fastest
+		// at, and poses a beat.
 		final double lean;
 		// Its lean in steps of at least this many degrees (its kind's model steps the finest).
 		final double leanStep;
-		final double bend;
 		// How far its head bends into the sharpest turn (degrees), less for gentler ones.
 		final double headBend;
 		final double wag;
@@ -104,9 +94,7 @@ final class SeaTuning
 		final double wave;
 		final double waveCount;
 		final double waveHead;
-		// Its body's thickness side to side (percent; 0 leaves the kind's own) and least lightness (0 to 127, 0 none;
-		// below 0 its look's own), the same model wherever it swims.
-		final double thickness;
+		// Its body's least lightness (0 to 127, 0 none; below 0 its look's own), the same model wherever it swims.
 		final double lightest;
 		// Where its tail bend starts (percent of its length from the head; 0 leaves the kind's own).
 		final double wagFrom;
@@ -116,8 +104,6 @@ final class SeaTuning
 		// all the same, as without (a shark's fin out of the water), diving under that way now and then (seconds
 		// apart on average, 0 never) for a while (seconds on average).
 		final double depthSpread;
-		// Its depths in layers this many of its heights apart (0 any depth).
-		final double layer;
 		final double drift;
 		final double depth;
 		final boolean surface;
@@ -145,10 +131,6 @@ final class SeaTuning
 			view = values.getOrDefault("view", 0.0);
 			radius = Math.max(1, values.getOrDefault("radius", 1.0));
 			schools = values.getOrDefault("schools", 0.0) != 0;
-			room = values.getOrDefault("room", 0.0);
-			through = values.getOrDefault("through", 0.0) != 0;
-			side = Math.max(0.1, Math.min(1, values.getOrDefault("side", 1.0)));
-			depthWeight = Math.max(0, Math.min(5, values.getOrDefault("depthweight", 1.0)));
 			shape = values.getOrDefault("shape", 0.0);
 			path = (int) Math.max(0, Math.min(2, Math.round(values.getOrDefault("path", 0.0))));
 			altPath = (int) Math.max(0, Math.min(2, Math.round(values.getOrDefault("altpath", 0.0))));
@@ -170,7 +152,6 @@ final class SeaTuning
 			slowEase = Math.max(0, Math.min(1, values.getOrDefault("slowease", 0.0)));
 			lean = values.getOrDefault("lean", 0.0);
 			leanStep = values.getOrDefault("leanstep", 10.0);
-			bend = values.getOrDefault("bend", 0.0);
 			headBend = values.getOrDefault("headbend", 0.0);
 			wag = values.getOrDefault("wag", 0.0);
 			beats = values.getOrDefault("beats", 0.0);
@@ -181,12 +162,10 @@ final class SeaTuning
 			wave = values.getOrDefault("wave", 0.0);
 			waveCount = values.getOrDefault("wavecount", 1.0);
 			waveHead = values.getOrDefault("wavehead", 0.0);
-			thickness = values.getOrDefault("thickness", 0.0);
 			wagFrom = values.getOrDefault("wagfrom", 0.0);
 			lightest = values.getOrDefault("lightest", -1.0);
 			npcLight = values.getOrDefault("npclight", 0.0) != 0;
 			depthSpread = values.getOrDefault("depthspread", 0.0);
-			layer = values.getOrDefault("layer", 0.0);
 			drift = values.getOrDefault("drift", 0.0);
 			depth = values.getOrDefault("depth", 0.0);
 			surface = values.getOrDefault("surface", 0.0) != 0;
@@ -229,21 +208,18 @@ final class SeaTuning
 	private static final Map<String, Double> SEA = values(
 		"flock", 1, "lanebend", 0, "lakebend", 0, "laketurn", 0, "riverbend", 0, "inlandhead", 0, "beddeepest", 300,
 		"inlandbeats", 0, "inlandwag", 0, "countspread", 0.1, "separate", 1, "align", 0.75, "cohere", 0.6, "seek", 7,
-		"space", 1.2, "view", 3, "radius", 200, "schools", 1, "room", 0, "through", 0, "side", 1, "depthweight", 1,
-		"shape", 0.7, "path", 0, "altpath", 0, "altevery", 0, "altfor", 0, "orbit", 1, "circlespread", 0.4,
-		"wander", 0.5, "steer", 0.06, "ring", 0, "speed", 3.5, "slowest", 3.5, "swell", 0.7, "turn", 2, "arc", 1.5,
-		"dashevery", 0, "dash", 1, "dashfor", 0, "slowease", 0, "lean", 85, "leanstep", 10, "bend", 0, "headbend", 25,
-		"wag", 25, "beats", 1.4, "fastbeats", 4, "wagtop", 8, "wagspread", 0.15, "poses", 8, "wave", 0, "wavecount", 1,
-		"wavehead", 0.15, "thickness", 0, "lightest", -1, "wagfrom", 0, "npclight", 0, "depthspread", 40, "layer", 0,
-		"drift", 15, "depth", 0, "surface", 0, "dives", 0, "divetime", 0);
+		"space", 1.2, "view", 3, "radius", 200, "schools", 1, "shape", 0.7, "path", 0, "altpath", 0, "altevery", 0,
+		"altfor", 0, "orbit", 1, "circlespread", 0.4, "wander", 0.5, "steer", 0.06, "ring", 0, "speed", 3.5,
+		"slowest", 3.5, "swell", 0.7, "turn", 2, "arc", 1.5, "dashevery", 0, "dash", 1, "dashfor", 0, "slowease", 0,
+		"lean", 85, "leanstep", 10, "headbend", 25, "wag", 25, "beats", 1.4, "fastbeats", 4, "wagtop", 8,
+		"wagspread", 0.15, "poses", 8, "wave", 0, "wavecount", 1, "wavehead", 0.15, "lightest", -1, "wagfrom", 0,
+		"npclight", 0, "depthspread", 40, "drift", 15, "depth", 0, "surface", 0, "dives", 0, "divetime", 0);
 	// Each kind's own values over the sea's, by item (shrimps and anchovies are the shore's single-fish models).
 	private static final Map<Integer, Map<String, Double>> OWN = Map.ofEntries(
 		Map.entry(FishModels.SHORE_SHRIMP, values(
-			"count", 60, "depth", 80, "shape", 0.3, "circlespread", 0.25, "space", 0.6, "orbit", 2, "wander", 0.3,
-			"speed", 2.5, "slowest", 2.5, "beats", 1, "wag", 0, "bend", 0, "lean", 0, "headbend", 0)),
+			"count", 60, "depth", 80, "shape", 0.3, "speed", 2.5, "slowest", 2.5, "wag", 0, "lean", 0, "headbend", 0)),
 		Map.entry(FishModels.SHORE_ANCHOVIES, values(
-			"count", 8, "depth", 80, "shape", 0.3, "circlespread", 0.25, "speed", 2.5, "slowest", 2.5, "beats", 1,
-			"wag", 0, "bend", 0, "lean", 0, "headbend", 0)),
+			"count", 8, "depth", 80, "shape", 0.3, "speed", 2.5, "slowest", 2.5, "wag", 0, "lean", 0, "headbend", 0)),
 		Map.entry(ItemID.RAW_SARDINE, values(
 			"lakebend", 1, "count", 22)),
 		Map.entry(ItemID.RAW_HERRING, values(
@@ -256,24 +232,22 @@ final class SeaTuning
 			"lakebend", 1, "count", 20, "depth", 80, "altpath", 1, "altevery", 60, "altfor", 15)),
 		Map.entry(ItemID.RAW_SHARK, values(
 			"lakebend", 1, "laketurn", 1.6, "count", 3, "speed", 1.925, "slowest", 1.925, "beats", 0.77, "wag", 22,
-			"ring", 1.21, "room", 2.5, "space", 1.75, "side", 0.5, "swell", 0.3, "schools", 0, "through", 1,
-			"surface", 1, "dives", 25, "divetime", 6, "depthspread", 0, "drift", 0)),
+			"ring", 1.21, "swell", 0.3, "schools", 0, "surface", 1, "dives", 25, "divetime", 6, "depthspread", 0,
+			"drift", 0)),
 		Map.entry(ItemID.RAW_LOBSTER, values(
 			"count", 11, "speed", 1.4, "slowest", 1.4, "beats", 0.56, "lean", 531, "space", 3, "schools", 0,
 			"depth", 120, "depthspread", 80, "path", 1, "headbend", 0, "lightest", 7)),
 		Map.entry(ItemID.RAW_TUNA, values(
-			"lakebend", 1, "count", 33, "lightest", 0, "npclight", 1)),
+			"lakebend", 1, "count", 33, "npclight", 1)),
 		Map.entry(ItemID.RAW_SWORDFISH, values(
-			"lakebend", 1, "laketurn", 1.6, "count", 6, "wag", 12, "wave", 0.04, "thickness", 70, "ring", 1.1,
-			"room", 2.5, "schools", 0, "through", 1, "depthweight", 3, "depthspread", 120, "dashevery", 6, "dash", 3,
-			"dashfor", 1, "slowease", 0.008)),
+			"lakebend", 1, "laketurn", 1.6, "count", 6, "wave", 0.04, "ring", 1.1, "schools", 0, "depthspread", 120,
+			"dashevery", 6, "dash", 3, "dashfor", 1, "slowease", 0.008)),
 		Map.entry(ItemID.TBWT_RAW_KARAMBWAN, values(
 			"flock", 0)),
 		Map.entry(ItemID.RAW_ANGLERFISH, values(
-			"lakebend", 1, "count", 17, "flock", 0, "lanebend", 1, "shape", 1, "radius", 420, "space", 2, "cohere", 0,
-			"depthweight", 0, "depthspread", 220, "lean", 340, "leanstep", 5, "layer", 1)),
+			"lakebend", 1, "flock", 0, "lanebend", 1, "lean", 340, "leanstep", 5)),
 		Map.entry(ItemID.RAW_MONKFISH, values(
-			"lakebend", 1, "count", 66, "flock", 0, "lanebend", 1, "lean", 150, "leanstep", 5, "depth", 9)),
+			"lakebend", 1, "flock", 0, "lanebend", 1, "lean", 150, "leanstep", 5, "depth", 9)),
 		Map.entry(ItemID.RAW_TROUT, values(
 			"lakebend", 1, "inlandbeats", 1.6, "inlandwag", 0.7, "riverbend", 1)),
 		Map.entry(ItemID.RAW_SALMON, values(
@@ -310,7 +284,7 @@ final class SeaTuning
 	}
 
 	/**
-	 * Gives the model maker each kind's body wave, thickness, least lightness, lighting and tail joint.
+	 * Gives the model maker each kind's body wave, least lightness, lighting and tail joint.
 	 */
 	static void apply()
 	{
@@ -320,10 +294,6 @@ final class SeaTuning
 			if (tune.wave > 0)
 			{
 				waves.put(item, new double[]{tune.wave, tune.waveCount, tune.waveHead, tune.poses});
-			}
-			if (tune.thickness > 0)
-			{
-				FishModels.setThickness(item, (int) Math.round(tune.thickness));
 			}
 			if (tune.wagFrom > 0)
 			{

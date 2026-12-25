@@ -4,7 +4,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntPredicate;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.NpcID;
@@ -122,9 +121,9 @@ final class ShoreFish
 		Map.entry(NpcID.LUBUFU_KARAMBWAN, KARAMBWAN),
 		// Karamja (karambwanji): the Holy Lake south of Tai Bwo Wannai.
 		Map.entry(NpcID._0_43_47_KARAMBWANJI, KARAMBWANJI), Map.entry(NpcID.GENERAL_KARAMBWANJI, KARAMBWANJI));
-	// Every shore fish (any spot's), for the "sea" kind.
+	// Every shore fish (any spot's), for the "sea" kind; sorted, so the order is the same every run.
 	static final int[] FISH = SPOTS.values().stream().flatMapToInt(spot -> Arrays.stream(spot[0]))
-		.distinct().toArray();
+		.distinct().sorted().toArray();
 	// Shore fish that only come with see-through, deep water (117 HD), as at sea.
 	static final Set<Integer> UNDER_WATER = Set.of(ItemID.RAW_LOBSTER, ItemID.RAW_DARK_CRAB, SHRIMP, ANCHOVIES,
 		ItemID.TBWT_RAW_KARAMBWANJI);
@@ -248,7 +247,7 @@ final class ShoreFish
 	/**
 	 * Client ticks until the next fish of a kind grows in on a ring, at random within its sort's gap.
 	 */
-	static int ringGap(int item, ThreadLocalRandom random)
+	static int ringGap(int item, FishRandom random)
 	{
 		return isKrill(item) ? random.nextInt(RING_SPAWN_KRILL_GAP_LEAST, RING_SPAWN_KRILL_GAP_MOST + 1)
 			: isBig(item) ? random.nextInt(RING_SPAWN_BIG_GAP_LEAST, RING_SPAWN_BIG_GAP_MOST + 1)

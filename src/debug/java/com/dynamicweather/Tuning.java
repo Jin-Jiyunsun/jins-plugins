@@ -125,6 +125,36 @@ class Tuning
 		rain.colour = colour("rain.colour", Rain.COLOUR);
 		weather.snow.colour = colour("snow.colour", Snow.COLOUR);
 		weather.sand.colour = colour("sand.colour", Sand.COLOUR);
+		Ash ash = weather.ash;
+		ash.colour = colour("ash.colour", Ash.COLOUR);
+		ash.hdBrightness = number("ash.hdBrightness", Ash.HD_BRIGHTNESS);
+		ash.hdTint = corners(number("ash.hdTint", Ash.HD_TINT));
+		ash.hdSunBrightness = number("ash.hdSunBrightness", Ash.HD_SUN_BRIGHTNESS);
+		ash.hdSunTint = corners(number("ash.hdSunTint", Ash.HD_SUN_TINT));
+		ash.hdNightBrightness = number("ash.hdNightBrightness", Ash.HD_NIGHT_BRIGHTNESS);
+		ash.hdNightTint = corners(number("ash.hdNightTint", Ash.HD_NIGHT_TINT));
+		ash.hdWarmth = Math.round(number("ash.hdWarmth", Ash.HD_WARMTH));
+		ash.size = Math.round(number("ash.size", Ash.SIZE));
+		ash.restMillis = Math.round(number("ash.restMillis", Ash.REST_MILLIS));
+		ash.fullPixels = number("ash.fullPixels", Snow.FULL_PIXELS);
+		ash.farPixels = number("ash.farPixels", Snow.FAR_PIXELS);
+		ash.startHeight = (int) number("ash.startHeight", Ash.START_HEIGHT);
+		ash.radius = number("ash.radius", Ash.RADIUS);
+		Embers embers = weather.embers;
+		embers.colour = colour("ember.colour", Embers.COLOUR);
+		embers.hotColour = colour("ember.hotColour", Embers.HOT_COLOUR);
+		embers.radius = number("ember.radius", Embers.RADIUS);
+		embers.perTile = number("ember.perTile", Embers.PER_TILE);
+		embers.most = Math.round(number("ember.most", Embers.MOST));
+		embers.seconds = Math.max(0.1f, number("ember.seconds", Embers.SECONDS));
+		embers.rise = number("ember.rise", Embers.RISE);
+		embers.wind = number("ember.wind", Embers.WIND);
+		embers.gust = number("ember.gust", Embers.GUST);
+		embers.sway = number("ember.sway", Embers.SWAY);
+		embers.size = number("ember.size", Embers.SIZE);
+		embers.flickers = number("ember.flickers", Embers.FLICKERS);
+		embers.shrink = Math.max(0, number("ember.shrink", Embers.SHRINK));
+		embers.flicker = number("ember.flicker", Embers.FLICKER);
 		weather.rebuild();
 		rain.startHeight = (int) number("rain.startHeight", Rain.START_HEIGHT);
 		rain.radius = number("rain.radius", Falling.RADIUS);
@@ -220,6 +250,9 @@ class Tuning
 			new WeatherSettings.Fall(number(t + "flakes", s.snow.drops), number(t + "snowAngle", s.snow.angle), number(t + "snowSpeed", s.snow.speed),
 				number(t + "snowGust", s.snow.gust)),
 			number(t + "sway", s.sway),
+			new WeatherSettings.Fall(number(t + "ash", s.ash.drops), number(t + "ashAngle", s.ash.angle), number(t + "ashSpeed", s.ash.speed),
+				number(t + "ashGust", s.ash.gust)),
+			number(t + "ashSway", s.ashSway),
 			number(t + "sand", s.sand), number(t + "sandSpeed", s.sandSpeed), number(t + "sandGust", s.sandGust),
 			number(t + "fog", s.fogDepth), number(t + "groundFog", s.groundFog), number(t + "clouds", s.clouds),
 			number(t + "night", s.night), number(t + "nightBlue", s.nightBlue),

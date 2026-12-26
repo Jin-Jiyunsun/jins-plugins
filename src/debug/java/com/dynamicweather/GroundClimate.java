@@ -42,9 +42,17 @@ class GroundClimate
 	private final int baseX;
 	private final int baseY;
 	private final Place[][] places = new Place[TILES][TILES];
+	// How uneven the edges around islands are, as a share of how uneven the borders between regions are.
+	private static final float ISLAND_WANDER = 0.5f;
+	// The desert's sandy floors, and how far around a tile they're counted to tell whether it's desert.
+	private static final int[] SAND_UNDERLAYS = {61, 62, 68, 99, 124, 126, 129};
+	private static final int SAND_REACH = 5;
+
 	private final boolean[][] water = new boolean[WIDE_TILES][WIDE_TILES];
 	// The islands in the scene, and each square's regions, worked out as they're needed.
 	private final Island[] islands;
+	private final int[][] landCount;
+	private final int[][] sandCount;
 	private final Region.Nearby[] regions = new Region.Nearby[SQUARES * SQUARES];
 
 	// The floors of the scene with the given corner and its margin, on the plane shown (the bridge's, over a bridge).
@@ -61,6 +69,18 @@ class GroundClimate
 		boolean[][] known = new boolean[WIDE_TILES][WIDE_TILES];
 		boolean[][] snow = new boolean[WIDE_TILES][WIDE_TILES];
 		boolean anySnow = readGround(underlays, overlays, land, water, known, snow);
+		boolean[][] sand = new boolean[WIDE_TILES][WIDE_TILES];
+		boolean[][] dry = new boolean[WIDE_TILES][WIDE_TILES];
+		for (int x = 0; x < WIDE_TILES; x++)
+		{
+			for (int y = 0; y < WIDE_TILES; y++)
+			{
+				dry[x][y] = land[x][y] && !water[x][y];
+				sand[x][y] = dry[x][y] && contains(SAND_UNDERLAYS, underlays[x][y]);
+			}
+		}
+		landCount = count(dry);
+		sandCount = count(sand);
 
 		// Most scenes have no snow and no cold island, and then nothing in them can be cold.
 		boolean[][] cold = null;
@@ -79,7 +99,8 @@ class GroundClimate
 				int worldX = baseX - MARGIN + from / WIDE_TILES;
 				int worldY = baseY - MARGIN + from % WIDE_TILES;
 				boolean isCold = cold != null && cold[x + MARGIN][y + MARGIN];
-				Island island = Island.at(worldX, worldY, islands);
+				Island island = Island.at(worldX + Wander.shift(worldX, worldY, true, ISLAND_WANDER),
+					worldY + Wander.shift(worldX, worldY, false, ISLAND_WANDER), islands);
 				if (island != null && island.isCold() && !isCold)
 				{
 					island = null;
@@ -123,7 +144,7 @@ class GroundClimate
 		return overlay == 6 || overlay >= 442 && overlay <= 625;
 	}
 
-	// The region a place in world coordinates in the wide scene is in.
+	// The region a place in world coordinates in the wide scene is in, with uneven borders.
 	private Region regionAt(int x, int y)
 	{
 		int squareX = (x - (baseX - MARGIN)) / SQUARE;
@@ -133,9 +154,24 @@ class GroundClimate
 		{
 			int west = baseX - MARGIN + squareX * SQUARE;
 			int south = baseY - MARGIN + squareY * SQUARE;
-			regions[square] = Region.nearby(west, south, west + SQUARE - 1, south + SQUARE - 1);
+			regions[square] = Region.nearby(west - Wander.MOST, south - Wander.MOST, west + SQUARE - 1 + Wander.MOST, south + SQUARE - 1 + Wander.MOST);
 		}
-		return regions[square].at(x, y);
+		Region straight = regions[square].at(x, y);
+		Region bent = regions[square].at(x + Wander.shift(x, y, true, 1), y + Wander.shift(x, y, false, 1));
+		if ((straight == Region.DESERT) == (bent == Region.DESERT))
+		{
+			return bent;
+		}
+		// Along the edge of the desert, the ground decides where there is any.
+		int sceneX = x - (baseX - MARGIN);
+		int sceneY = y - (baseY - MARGIN);
+		int ground = around(landCount, sceneX, sceneY, SAND_REACH);
+		if (ground == 0)
+		{
+			return bent;
+		}
+		boolean sandy = around(sandCount, sceneX, sceneY, SAND_REACH) * 2 >= ground;
+		return sandy == (bent == Region.DESERT) ? bent : straight;
 	}
 
 	// Whether any of the islands that are cold all over has a part in the area, given in world coordinates.

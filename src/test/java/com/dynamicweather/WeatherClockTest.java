@@ -226,7 +226,8 @@ public class WeatherClockTest
 		assertSame(Region.ISLE_OF_SOULS, Region.at(2210, 2857));
 		assertSame(Region.FREMENNIK, Region.at(2335, 3807));
 		assertSame(Region.KOUREND, Region.at(1630, 3945));
-		assertSame(Region.WILDERNESS, Region.at(3093, 3530));
+		assertSame(Region.MISTHALIN, Region.at(3093, 3530));
+		assertSame(Region.WILDERNESS, Region.at(3093, 3590));
 		assertSame(Region.DESERT, Region.at(3293, 3174));
 	}
 
@@ -289,6 +290,7 @@ public class WeatherClockTest
 		assertSame(Island.WINTERTODT, Island.at(1630, 4007, Island.values()));
 		assertEquals("Storm 100% ", shares(Island.TEMPOROSS_COVE));
 		assertEquals("Rain 100% ", shares(Island.STORM_TEMPOR));
+		assertTrue(shares(Island.LAVA_COUNTRY), shares(Island.LAVA_COUNTRY).startsWith("Light ash "));
 		assertSame(Island.TEMPOROSS_COVE, Island.at(3030, 2850, Island.values()));
 		assertSame(Island.TEMPOROSS_COVE, Island.at(3005, 2850, Island.values()));
 		assertSame(Island.STORM_TEMPOR, Island.at(2996, 2850, Island.values()));
@@ -319,9 +321,9 @@ public class WeatherClockTest
 	@Test
 	public void walkingAlongABorderDoesntFlicker()
 	{
-		assertSame(Region.WILDERNESS, Region.at(3093, 3524));
-		assertSame(Region.MISTHALIN, Region.near(3093, 3524, Region.MISTHALIN));
-		assertSame(Region.WILDERNESS, Region.near(3093, 3535, Region.MISTHALIN));
+		assertSame(Region.WILDERNESS, Region.at(3093, 3578));
+		assertSame(Region.MISTHALIN, Region.near(3093, 3578, Region.MISTHALIN));
+		assertSame(Region.WILDERNESS, Region.near(3093, 3585, Region.MISTHALIN));
 	}
 
 	@Test

@@ -32,8 +32,9 @@ class SkyTint
 	private float strength;
 	// Whether it changes all at once in the next frame.
 	private boolean sudden;
-	// How much of the tint is for snow rather than rain, and for sand rather than either.
+	// How much of the tint is for snow rather than rain, for ash rather than those, and for sand rather than either.
 	private float snowShare;
+	private float ashShare;
 	private float sandShare;
 	private int base;
 	// The colour last written, or -1 when the sky is the base again.
@@ -46,7 +47,7 @@ class SkyTint
 	}
 
 	// Called every frame, after the Skybox plugin, with the weather overhead. It clears when there's none, given as null.
-	void update(Sky sky, Color rain, Color snow, Color sand, float dt)
+	void update(Sky sky, Color rain, Color snow, Color ash, Color sand, float dt)
 	{
 		float step = sudden ? 1 : dt / FADE_SECONDS;
 		sudden = false;
@@ -55,14 +56,16 @@ class SkyTint
 		{
 			float progress = sky.skyProgress();
 			WeatherSettings weather = WeatherSettings.mix(sky.before(), sky.goal(), progress);
-			float falling = weather.rain.drops + weather.snow.drops;
+			float wet = weather.rain.drops + weather.snow.drops;
+			float falling = wet + weather.ash.drops;
 			float total = falling + weather.sand;
 			// Clearing up, it fades away in the colour it had.
 			if (total > 0)
 			{
 				// With no tint showing yet, it starts in the right colour.
 				float shift = strength == 0 ? 1 : step;
-				snowShare = towards(snowShare, falling == 0 ? 0 : weather.snow.drops / falling, shift);
+				snowShare = towards(snowShare, wet == 0 ? 0 : weather.snow.drops / wet, shift);
+				ashShare = towards(ashShare, falling == 0 ? 0 : weather.ash.drops / falling, shift);
 				sandShare = towards(sandShare, weather.sand / total, shift);
 			}
 			// Between the strengths before and after, as deep fog would otherwise reach the strongest tint early on.
@@ -82,7 +85,7 @@ class SkyTint
 			reset();
 			return;
 		}
-		Color colour = ColorUtil.colorLerp(ColorUtil.colorLerp(rain, snow, snowShare), sand, sandShare);
+		Color colour = ColorUtil.colorLerp(ColorUtil.colorLerp(ColorUtil.colorLerp(rain, snow, snowShare), ash, ashShare), sand, sandShare);
 		int tinted = ColorUtil.colorLerp(new Color(base), colour, strength * most).getRGB() & 0xFFFFFF;
 		// -1 is kept to mean nothing written, and no 24-bit colour is -1.
 		client.setSkyboxColor(tinted);

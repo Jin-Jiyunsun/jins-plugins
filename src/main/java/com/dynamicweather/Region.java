@@ -17,6 +17,8 @@ enum Region
 		{3105, 3090}, {3090, 3040},
 		// Along its borders
 		{3052, 3472}, {3084, 3336}, {3056, 3500}, {3080, 3304}, {3368, 3524},
+		// The green south of the Wilderness, which has rain instead of ash
+		{3093, 3551}, {3160, 3551}, {3230, 3551}, {3300, 3551}, {3365, 3551},
 	}),
 	ASGARNIA(new int[][]{
 		// Falador, Port Sarim, Rimmington, Taverley, Burthorpe, Goblin Village, the Crafting Guild, Entrana
@@ -27,7 +29,9 @@ enum Region
 		{3008, 3480},
 		{2847, 3500}, {2825, 3520}, {2866, 3500}, {2868, 3524}, {2862, 3460},
 		// Along its borders
-		{2840, 3272}, {2836, 3252}, {2804, 3500}, {3064, 3324}, {3064, 3284},
+		{2804, 3500}, {3064, 3324}, {3064, 3284},
+		// The green south of the Wilderness, which has rain instead of ash
+		{2970, 3551}, {3040, 3551},
 	}),
 	KANDARIN(new int[][]{
 		// Ardougne, Yanille, Seers' Village, Catherby, the Fishing Guild, the Gnome Stronghold, the Barbarian Outpost
@@ -49,11 +53,11 @@ enum Region
 		{3396, 3580},
 	}),
 	WILDERNESS(new int[][]{
-		{2970, 3551}, {3040, 3551}, {3093, 3551}, {3160, 3551}, {3230, 3551}, {3300, 3551}, {3360, 3590},
+		{2970, 3599}, {3040, 3599}, {3093, 3599}, {3160, 3599}, {3230, 3599}, {3300, 3599}, {3360, 3599},
 		{3000, 3650}, {3120, 3650}, {3240, 3650}, {3350, 3680}, {3000, 3760}, {3120, 3760}, {3240, 3760}, {3350, 3780},
 		{3010, 3850}, {3120, 3860}, {3240, 3860}, {3350, 3880}, {3060, 3940}, {3160, 3940}, {3270, 3940},
 		// Along its borders
-		{3000, 3916}, {2952, 3744}, {2968, 3612}, {2964, 3696}, {2968, 3832}, {3372, 3548},
+		{3000, 3916}, {2952, 3744}, {2968, 3612}, {2964, 3696}, {2968, 3832},
 	}),
 	FREMENNIK(new int[][]{
 		// Rellekka, the Golden Apple Tree, south of Rellekka, Miscellania, Etceteria, Lunar Isle, Pirates' Cove
@@ -79,7 +83,7 @@ enum Region
 	}),
 	KARAMJA(new int[][]{
 		// Brimhaven, Musa Point, Shilo Village, Tai Bwo Wannai, the Kharazi Jungle, the Shipyard, Crandor
-		{2760, 3180}, {2915, 3160}, {2850, 2970}, {2790, 3065}, {2850, 2915}, {2965, 3035}, {2840, 3260}, {2840, 3120},
+		{2760, 3180}, {2915, 3160}, {2850, 2970}, {2790, 3065}, {2850, 2915}, {2965, 3035}, {2840, 3260}, {2838, 3290}, {2840, 3120},
 		// Ape Atoll, Crash Island
 		{2760, 2780}, {2910, 2725},
 		// Along its borders

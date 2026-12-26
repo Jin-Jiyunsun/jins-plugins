@@ -14,6 +14,8 @@ final class Extensions
 	static
 	{
 		AREAS.put(Region.MISTHALIN, new int[][]{
+			// Clan Wars and Last Man Standing, which have rain and no ash
+			{3392, 4864, 3455, 5055}, {3384, 5096, 3391, 5112}, {3392, 5760, 3519, 5951}, {3456, 6016, 3647, 6207},
 			// Misthalin Mystery
 			{1600, 4780, 1682, 4863},
 			// The clan hall
@@ -83,12 +85,6 @@ final class Extensions
 			{3202, 4800, 3263, 4863},
 			// Ver Sinhaza's copy
 			{2064, 4880, 2087, 4903},
-		});
-		AREAS.put(Region.WILDERNESS, new int[][]{
-			// Clan Wars, which is by Ferox Enclave
-			{3392, 4864, 3455, 5055}, {3384, 5096, 3391, 5112},
-			// Last Man Standing
-			{3392, 5760, 3519, 5951}, {3456, 6016, 3647, 6207},
 		});
 		AREAS.put(Region.KARAMJA, new int[][]{
 			// Its copies

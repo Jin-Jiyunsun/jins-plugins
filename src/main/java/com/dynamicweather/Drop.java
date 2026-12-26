@@ -30,8 +30,9 @@ class Drop
 	int roofTile;
 	// Which way the wall it ends on faces, or none.
 	int wall;
-	// Lands on water.
+	// Lands on water, or on lava.
 	boolean onWater;
+	boolean onLava;
 	// Not drawn this time, as it lands where there's none or less of its sky's weather.
 	boolean absent;
 	// Not replaced once it lands.

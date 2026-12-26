@@ -1,9 +1,12 @@
 package com.dynamicweather;
 
+import java.util.Arrays;
+import java.util.stream.IntStream;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Constants;
 import net.runelite.api.Perspective;
 import net.runelite.api.Scene;
+import net.runelite.api.SceneTileModel;
 import net.runelite.api.Tile;
 import net.runelite.api.WorldView;
 
@@ -19,6 +22,27 @@ class Terrain
 	private static final float STEEPEST = 2;
 	// Floor paint in this colour isn't drawn.
 	private static final int HIDDEN_COLOUR = 12345678;
+
+	// The floor paint of the lava in the Wilderness, as the scene numbers it. It isn't drawn: it leaves a gap in the
+	// ground, which the lava under it shows through.
+	private static final int LAVA = 152;
+	// Which of a tile's triangles have its paint rather than the ground around it, for each shape from 1 on.
+	private static final boolean[][] PAINTED = {
+		{true, true},
+		{false, true},
+		{false, false, true},
+		{false, false, true},
+		{false, true, true},
+		{false, true, true},
+		{false, false, true, true},
+		{false, false, false, true},
+		{false, true, true, true},
+		{false, false, false, true, true, true},
+		{true, true, true, false, false, false},
+		{true, true, false, false, false, false},
+	};
+	// The scene's floors are kept with a margin of this many tiles around it.
+	private static final int FLOOR_MARGIN = (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE) / 2;
 
 	final int plane;
 	private final int sizeX;
@@ -36,6 +60,11 @@ class Terrain
 	private final byte[][] upperPlane;
 	// The floor the roof over each roofed tile is on, where it has to be guessed.
 	private final byte[][] roofPlane;
+	// The corners of the painted triangles of each tile that's only partly painted, six numbers for each, or null.
+	private final int[][][] painted;
+	private final boolean[][] lava;
+	// The same tiles, packed as x << 8 | y.
+	private final int[] lavaTiles;
 
 	Terrain(WorldView wv, Roofs roofs, Walls walls)
 	{
@@ -55,12 +84,14 @@ class Terrain
 		upper = new int[sizeX][sizeY][][];
 		upperPlane = new byte[sizeX][sizeY];
 		roofPlane = new byte[sizeX][sizeY];
+		painted = new int[sizeX][sizeY][];
 		for (int x = 0; x < sizeX; x++)
 		{
 			for (int y = 0; y < sizeY; y++)
 			{
 				int floor = groundFloor(tiles, plane, x, y);
 				level[x][y] = (byte) (floor < 3 && (settings[1][x][y] & Constants.TILE_FLAG_BRIDGE) != 0 ? floor + 1 : floor);
+				painted[x][y] = tiles == null || tiles[floor][x][y] == null ? null : paintedParts(tiles[floor][x][y].getSceneTileModel());
 				int top = floor;
 				// Nothing can be over the top floor.
 				while (top < settings.length - 1 && (settings[top][x][y] & Constants.TILE_FLAG_UNDER_ROOF) != 0)
@@ -82,7 +113,106 @@ class Terrain
 				}
 			}
 		}
+		lava = findLava(scene);
+		lavaTiles = IntStream.range(0, sizeX * sizeY).filter(i -> lava[i / sizeY][i % sizeY]).map(i -> i / sizeY << 8 | i % sizeY).toArray();
 		log.debug("Terrain read in {} ms", (System.nanoTime() - start) / 100_000 / 10.0);
+	}
+
+	// Whether there's lava anywhere in a scene, for skipping everything else where there's none.
+	static boolean hasLava(Scene scene)
+	{
+		short[][][] floors = scene == null ? null : scene.getOverlayIds();
+		for (int x = 0; floors != null && x < Constants.SCENE_SIZE; x++)
+		{
+			for (int y = 0; y < Constants.SCENE_SIZE; y++)
+			{
+				if (floors[0][x + FLOOR_MARGIN][y + FLOOR_MARGIN] == LAVA)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private boolean[][] findLava(Scene scene)
+	{
+		boolean[][] lava = new boolean[sizeX][sizeY];
+		short[][][] floors = scene == null ? null : scene.getOverlayIds();
+		for (int x = 0; floors != null && x < sizeX; x++)
+		{
+			for (int y = 0; y < sizeY; y++)
+			{
+				// Where something crosses over it, as the floor of the Mage Arena does, it's out of sight.
+				lava[x][y] = level[x][y] == 0 && floors[0][x + FLOOR_MARGIN][y + FLOOR_MARGIN] == LAVA;
+			}
+		}
+		return lava;
+	}
+
+	private static int[] paintedParts(SceneTileModel model)
+	{
+		int shape = model == null ? 0 : model.getShape();
+		if (shape < 2 || shape > PAINTED.length)
+		{
+			return null;
+		}
+		boolean[] has = PAINTED[shape - 1];
+		int[][] corners = {model.getFaceX(), model.getFaceY(), model.getFaceZ()};
+		int[] parts = new int[6 * has.length];
+		int at = 0;
+		for (int i = 0; i < Math.min(has.length, corners[0].length); i++)
+		{
+			for (int corner = 0; has[i] && corner < 3; corner++)
+			{
+				parts[at++] = model.getVertexX()[corners[corner][i]];
+				parts[at++] = model.getVertexZ()[corners[corner][i]];
+			}
+		}
+		return Arrays.copyOf(parts, at);
+	}
+
+	// Whether a spot is on the painted part of its tile, such as the water of one the shore runs through.
+	boolean isPaintedAt(int x, int y)
+	{
+		int sx = x >> Perspective.LOCAL_COORD_BITS;
+		int sy = y >> Perspective.LOCAL_COORD_BITS;
+		if (sx < 0 || sy < 0 || sx >= sizeX || sy >= sizeY || painted[sx][sy] == null)
+		{
+			return true;
+		}
+		int[] parts = painted[sx][sy];
+		for (int i = 0; i < parts.length; i += 6)
+		{
+			int a = side(parts, i, i + 2, x, y);
+			int b = side(parts, i + 2, i + 4, x, y);
+			int c = side(parts, i + 4, i, x, y);
+			if (a >= 0 && b >= 0 && c >= 0 || a <= 0 && b <= 0 && c <= 0)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// Which side of the line from one corner to another a spot is on.
+	private static int side(int[] parts, int from, int to, int x, int y)
+	{
+		return (parts[to] - parts[from]) * (y - parts[from + 1]) - (parts[to + 1] - parts[from + 1]) * (x - parts[from]);
+	}
+
+	// Whether lava can be seen at a spot.
+	boolean isLavaAt(int x, int y)
+	{
+		int sx = x >> Perspective.LOCAL_COORD_BITS;
+		int sy = y >> Perspective.LOCAL_COORD_BITS;
+		return sx >= 0 && sy >= 0 && sx < sizeX && sy < sizeY && lava[sx][sy] && isPaintedAt(x, y);
+	}
+
+	// The tiles with any lava.
+	int[] lavaTiles()
+	{
+		return lavaTiles;
 	}
 
 	// The floor a tile's ground is on. Upstairs, tiles outside have no floor, so it's one of those below.

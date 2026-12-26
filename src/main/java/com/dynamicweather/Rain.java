@@ -120,7 +120,7 @@ class Rain extends Falling
 	}
 
 	@Override
-	Landed land(Drop drop)
+	Landed land(Drop drop, View view)
 	{
 		ThreadLocalRandom r = ThreadLocalRandom.current();
 		if (r.nextFloat() * 100 >= splashes)
@@ -133,10 +133,11 @@ class Rain extends Falling
 			return new Landed(drop.landEast, drop.ground - drop.stopHeight, drop.landNorth,
 				splashShape >= 0 ? splashShape : r.nextInt(splashShapes.length), splashSize / 100, (float) Math.sin(turn), (float) Math.cos(turn));
 		}
-		if (drop.onWater)
+		float size = 1 + (r.nextFloat() * 2 - 1) * RIPPLE_VARIATION;
+		if (drop.onWater && hasRoom(drop, view, rippleSize * size))
 		{
 			double turn = r.nextDouble(2 * Math.PI);
-			return new Landed(drop.landEast, drop.ground, drop.landNorth, RIPPLE, 1 + (r.nextFloat() * 2 - 1) * RIPPLE_VARIATION,
+			return new Landed(drop.landEast, drop.ground, drop.landNorth, RIPPLE, size,
 				(float) Math.sin(turn), (float) Math.cos(turn));
 		}
 		int shape = splashShape >= 0 ? splashShape : r.nextInt(splashShapes.length);
@@ -144,6 +145,18 @@ class Rain extends Falling
 		boolean downwind = shape == RainShapes.SIDEWAYS && (drop.driftEast != 0 || drop.driftNorth != 0);
 		double turn = Math.toRadians(downwind ? r.nextDouble(-15, 15) - windDegrees : r.nextDouble(360));
 		return new Landed(drop.landEast, drop.ground - drop.stopHeight, drop.landNorth, shape, splashSize / 100, (float) Math.sin(turn), (float) Math.cos(turn));
+	}
+
+	// Whether a ripple stays on the water all round. By the shore there's a splash instead.
+	private static boolean hasRoom(Drop drop, View view, float reach)
+	{
+		int straight = Math.round(reach);
+		int slanted = Math.round(reach * 0.7f);
+		int x = drop.landEast;
+		int y = drop.landNorth;
+		return view.isWaterAt(x - straight, y) && view.isWaterAt(x + straight, y) && view.isWaterAt(x, y - straight) && view.isWaterAt(x, y + straight)
+			&& view.isWaterAt(x - slanted, y - slanted) && view.isWaterAt(x + slanted, y - slanted)
+			&& view.isWaterAt(x - slanted, y + slanted) && view.isWaterAt(x + slanted, y + slanted);
 	}
 
 	@Override

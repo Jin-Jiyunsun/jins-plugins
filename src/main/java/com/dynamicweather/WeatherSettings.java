@@ -16,6 +16,9 @@ class WeatherSettings
 	final Fall snow;
 	// How far snowflakes swing to each side, in local units.
 	final float sway;
+	// The same for ash.
+	final Fall ash;
+	final float ashSway;
 	// How much sand blows around the player, and how fast in tiles per second.
 	final float sand;
 	final float sandSpeed;
@@ -32,7 +35,7 @@ class WeatherSettings
 	final float sunlight;
 	final float ambientLight;
 
-	// How much rain or snow there is, and how it falls.
+	// How much rain, snow or ash there is, and how it falls.
 	@AllArgsConstructor
 	static class Fall
 	{
@@ -66,7 +69,7 @@ class WeatherSettings
 	// Nothing falls or blows.
 	boolean isClear()
 	{
-		return rain.drops == 0 && snow.drops == 0 && sand == 0;
+		return rain.drops == 0 && snow.drops == 0 && ash.drops == 0 && sand == 0;
 	}
 
 	// Gusts grow with how hard it's blown sideways.
@@ -91,21 +94,23 @@ class WeatherSettings
 		float fogDepth = config.skyTintStrength() / 100f * customMix(config, SkyTint.FULL_DEPTH, SkyTint.FULL_DEPTH, SkyTint.SAND_FULL_DEPTH);
 		return new WeatherSettings(
 			custom(config.rainDrops(), config.rainAngle(), config.fallSpeed()), config.splashChance(),
-			custom(config.snowflakes(), config.snowAngle(), (float) config.snowSpeed()), config.snowSway(),
+			custom(config.snowflakes(), config.snowAngle(), (float) config.snowSpeed()), config.snowSway(), Fall.NONE, 0,
 			config.sand(), config.sandSpeed(), config.sandSpeed(),
 			fogDepth, customMix(config, rain.groundFog, snow.groundFog, sand.groundFog), Math.min(MOST_CLOUDS, fogDepth * 5),
 			customMix(config, rain.night, snow.night, sand.night), customMix(config, rain.nightBlue, snow.nightBlue, sand.nightBlue),
 			customMix(config, rain.sunlight, snow.sunlight, sand.sunlight), customMix(config, rain.ambientLight, snow.ambientLight, sand.ambientLight));
 	}
 
-	// These settings, with any rain, snow or sand they lack set to move like its lightest type. Blending with the
+	// These settings, with any rain, snow, ash or sand they lack set to move like its lightest type. Blending with the
 	// other then calms the weather down as it thins out, and builds it up as it starts.
 	WeatherSettings calmBeside(WeatherSettings other)
 	{
 		WeatherSettings lightSnow = WeatherType.LIGHT_SNOW.settings;
+		WeatherSettings lightAsh = WeatherType.LIGHT_ASH.settings;
 		return new WeatherSettings(
 			rain.orCalm(other.rain, WeatherType.DRIZZLE.settings.rain), splashes,
 			snow.orCalm(other.snow, lightSnow.snow), snow.drops == 0 ? Math.min(other.sway, lightSnow.sway) : sway,
+			ash.orCalm(other.ash, lightAsh.ash), ash.drops == 0 ? Math.min(other.ashSway, lightAsh.ashSway) : ashSway,
 			sand, sand == 0 ? Math.min(other.sandSpeed, WeatherType.DUSTY_WIND.settings.sandSpeed) : sandSpeed,
 			sand == 0 ? Math.min(other.sandGust, WeatherType.DUSTY_WIND.settings.sandGust) : sandGust,
 			fogDepth, groundFog, clouds, isClear() ? other.night : night, isClear() ? other.nightBlue : nightBlue,
@@ -115,7 +120,8 @@ class WeatherSettings
 	// How long the first or last drops take to come down while one changes into the other, in seconds.
 	static float fallSeconds(WeatherSettings from, WeatherSettings to)
 	{
-		return Math.max(from.snow.drops + to.snow.drops == 0 ? 0 : fallSeconds(Snow.START_HEIGHT, from.snow.speed + to.snow.speed),
+		return Math.max(Math.max(from.snow.drops + to.snow.drops == 0 ? 0 : fallSeconds(Snow.START_HEIGHT, from.snow.speed + to.snow.speed),
+			from.ash.drops + to.ash.drops == 0 ? 0 : fallSeconds(Ash.START_HEIGHT, from.ash.speed + to.ash.speed)),
 			from.rain.drops + to.rain.drops == 0 ? 0 : fallSeconds(Rain.START_HEIGHT, from.rain.speed + to.rain.speed));
 	}
 
@@ -131,6 +137,8 @@ class WeatherSettings
 			mix(from.splashes, to.splashes, t),
 			Fall.mix(from.snow, to.snow, t),
 			mix(from.sway, to.sway, t),
+			Fall.mix(from.ash, to.ash, t),
+			mix(from.ashSway, to.ashSway, t),
 			mix(from.sand, to.sand, t),
 			mix(from.sandSpeed, to.sandSpeed, t),
 			mix(from.sandGust, to.sandGust, t),

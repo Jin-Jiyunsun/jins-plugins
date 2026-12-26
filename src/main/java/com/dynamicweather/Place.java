@@ -53,6 +53,12 @@ class Place
 		return region == Region.DESERT;
 	}
 
+	// Whether ash falls there instead of rain.
+	boolean isAshy()
+	{
+		return region == Region.WILDERNESS && !cold;
+	}
+
 	// The weather it has between spells.
 	WeatherType usual()
 	{

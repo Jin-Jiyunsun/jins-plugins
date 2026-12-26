@@ -248,4 +248,10 @@ class View
 		float distance = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
 		return distance < nearCamera ? -1 : distance;
 	}
+
+	// Whether there's water at a spot, by the shore itself rather than whole tiles.
+	boolean isWaterAt(int x, int y)
+	{
+		return climate.isWaterAt(x >> Perspective.LOCAL_COORD_BITS, y >> Perspective.LOCAL_COORD_BITS) && terrain.isPaintedAt(x, y);
+	}
 }

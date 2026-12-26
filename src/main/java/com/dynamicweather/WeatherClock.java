@@ -44,12 +44,18 @@ class WeatherClock
 	private static final WeatherType[][] SAND_STEPS = {
 		{DUSTY_WIND}, {DUSTY_WIND, SANDSTORM}, {DUSTY_WIND, SANDSTORM, HEAVY_SANDSTORM},
 	};
+	static final WeatherType[][] ASH_OR_STORM = {{ASHFALL}, {ASHFALL, ASH_STORM}};
+	// Away from the lava it only storms on stormy days.
+	private static final WeatherType[][] ASH_STEPS = {
+		{LIGHT_ASH}, {LIGHT_ASH, ASHFALL}, {LIGHT_ASH, ASHFALL}, {LIGHT_ASH, ASHFALL},
+	};
 	// One day in this many is stormy in each region: storms come and go all day, with lighter weather in between.
 	private static final int STORMY_DAYS = 30;
 	static final int STORMY_DAY = -1;
 	private static final WeatherType[] STORMY_RAIN = {DRIZZLE, RAIN, DOWNPOUR, STORM};
 	private static final WeatherType[] STORMY_SNOW = {LIGHT_SNOW, SNOW, HEAVY_SNOW, BLIZZARD};
 	private static final WeatherType[] STORMY_SAND = {DUSTY_WIND, SANDSTORM, SANDSTORM, HEAVY_SANDSTORM};
+	private static final WeatherType[] STORMY_ASH = {LIGHT_ASH, ASHFALL, ASHFALL, ASH_STORM};
 	// The longest a change from one step to the next takes.
 	private static final long LONGEST_CHANGE = MINUTE;
 	// The longest a step on the way to the peak is held; the peak gets the rest of the spell.
@@ -93,10 +99,10 @@ class WeatherClock
 		{
 			if (strength == STORMY_DAY)
 			{
-				return place.isDesert() ? STORMY_SAND : place.cold ? STORMY_SNOW : STORMY_RAIN;
+				return place.isDesert() ? STORMY_SAND : place.isAshy() ? STORMY_ASH : place.cold ? STORMY_SNOW : STORMY_RAIN;
 			}
 			return (place.island != null ? place.island.steps : place.isDesert() ? SAND_STEPS
-				: place.winter ? WINTER_STEPS : place.cold ? SNOW_STEPS : RAIN_STEPS)[strength];
+				: place.isAshy() ? ASH_STEPS : place.winter ? WINTER_STEPS : place.cold ? SNOW_STEPS : RAIN_STEPS)[strength];
 		}
 
 		WeatherType peak(Place place)

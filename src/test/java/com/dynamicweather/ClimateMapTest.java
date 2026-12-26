@@ -65,6 +65,22 @@ public class ClimateMapTest
 		assertEquals(ground || !in, climate.isGroundAt(x - corner[0], y - corner[1]));
 	}
 
+	// Ash in the Wilderness, always by the lava, and rain in its green south.
+	@Test
+	public void theWildernessHasThreeParts()
+	{
+		for (int[] tile : new int[][]{{3070, 3850}, {3250, 3850}, {3238, 3610}, {3037, 3670}, {3366, 3936}, {3000, 3800}})
+		{
+			assertSame(Place.of(Island.LAVA_COUNTRY), place(tile[0], tile[1]));
+		}
+		assertSame(Place.of(Region.WILDERNESS, false), place(3150, 3700));
+		assertSame(Place.of(Region.WILDERNESS, false), place(3130, 3630));
+		assertSame(Place.of(Region.MISTHALIN, false), place(3093, 3545));
+		assertSame(Place.of(Region.ASGARNIA, false), place(3000, 3545));
+		assertTrue(place(3150, 3700).isAshy());
+		assertSame(WeatherType.LIGHT_ASH, place(3070, 3850).usual());
+	}
+
 	// Two places side by side, with a cave across the north: both are there in between, and neither far in the other's.
 	@Test
 	public void weathersOverlapAtBorders()

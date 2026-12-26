@@ -125,7 +125,7 @@ abstract class Falling
 	abstract boolean draw(Drop drop, float distance, View view, Batches batches);
 
 	// What a drop leaves behind where it lands, on the ground or a roof, or null.
-	abstract Landed land(Drop drop);
+	abstract Landed land(Drop drop, View view);
 
 	// How long something landed lasts, in seconds.
 	abstract float lifetime(Landed l);
@@ -187,7 +187,7 @@ abstract class Falling
 			drop.height -= fall * drop.pace;
 			if (drop.height <= drop.stopHeight)
 			{
-				Landed l = leavesMark(drop, view) ? land(drop) : null;
+				Landed l = leavesMark(drop, view) ? land(drop, view) : null;
 				if (l != null)
 				{
 					l.wall = drop.wall;
@@ -420,8 +420,6 @@ abstract class Falling
 
 	private static void setSpot(Drop drop, View view, Layer layer, int x, int y)
 	{
-		int sceneX = x >> Perspective.LOCAL_COORD_BITS;
-		int sceneY = y >> Perspective.LOCAL_COORD_BITS;
 		drop.landEast = x;
 		drop.landNorth = y;
 		drop.wall = Walls.NONE;
@@ -430,7 +428,8 @@ abstract class Falling
 		drop.onRoof = surface > 0;
 		drop.stopHeight = drop.onRoof ? surface : view.terrain.guessedRoofHeight(x, y, drop.ground);
 		drop.roofTile = drop.stopHeight > 0 ? view.terrain.roofTile(x, y) : 0;
-		drop.onWater = drop.stopHeight == 0 && view.climate.isWaterAt(sceneX, sceneY);
+		drop.onWater = drop.stopHeight == 0 && view.isWaterAt(x, y);
+		drop.onLava = drop.stopHeight == 0 && view.terrain.isLavaAt(x, y);
 		drop.absent = ThreadLocalRandom.current().nextFloat() >= view.climate.shareAt(layer.sky.place, x, y);
 	}
 
@@ -583,6 +582,7 @@ abstract class Falling
 		drop.onRoof = false;
 		drop.roofTile = 0;
 		drop.onWater &= drop.stopHeight == 0;
+		drop.onLava &= drop.stopHeight == 0;
 	}
 
 	private static void endOnRoof(Drop drop, Terrain terrain, float east, float north)

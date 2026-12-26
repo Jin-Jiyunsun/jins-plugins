@@ -23,7 +23,9 @@ enum Island
 	// The last three reach over the docks and the shore of the Ruins of Unkah.
 	STORM_TEMPOR(RAIN, new int[]{2947, 2792, 3128, 2886}, new int[]{2961, 2777, 3118, 2892}, new int[]{2976, 2768, 3105, 2924},
 		new int[]{2994, 2760, 3095, 2930}, new int[]{3018, 2754, 3068, 2930}, new int[]{2972, 2893, 3124, 2906},
-		new int[]{3129, 2806, 3158, 2866}, new int[]{3129, 2812, 3163, 2860}, new int[]{3129, 2819, 3166, 2853});
+		new int[]{3129, 2806, 3158, 2866}, new int[]{3129, 2812, 3163, 2860}, new int[]{3129, 2819, 3166, 2853}),
+	// The north of the Wilderness and the ground around its other lava. ClimateMapMaker works out where that is.
+	LAVA_COUNTRY(LIGHT_ASH, WeatherClock.OFTEN, WeatherClock.ASH_OR_STORM);
 
 	final WeatherType usual;
 	final WeatherClock.Rhythm rhythm;

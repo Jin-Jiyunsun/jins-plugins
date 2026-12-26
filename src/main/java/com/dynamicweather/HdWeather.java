@@ -3,7 +3,9 @@ package com.dynamicweather;
 import java.awt.Color;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
@@ -83,7 +85,7 @@ class HdWeather
 
 	// The set and clear methods are called each tick, and only send when something changed. Changes fade over fadeSeconds,
 	// and with 0 even one that's still fading in is there at once.
-	// The night colour is what it turns into after dark. Clouds are how much of the sky it covers, in percent, hiding the
+	// Without a colour, the fog keeps the area's own by day and night. The night colour is what it turns into after dark. Clouds are how much of the sky it covers, in percent, hiding the
 	// stars and the moon.
 	void setFog(int depth, Color colour, Color nightColour, int groundFog, int clouds, float fadeSeconds)
 	{
@@ -92,7 +94,7 @@ class HdWeather
 			clearFog(fadeSeconds);
 			return;
 		}
-		if (depth == fogDepth && colour.equals(fogColour) && nightColour.equals(this.nightColour) && groundFog == this.groundFog && clouds == this.clouds
+		if (depth == fogDepth && Objects.equals(colour, fogColour) && Objects.equals(nightColour, this.nightColour) && groundFog == this.groundFog && clouds == this.clouds
 			&& !cutsShort(fadeSeconds))
 		{
 			return;
@@ -103,7 +105,13 @@ class HdWeather
 		this.groundFog = groundFog;
 		this.clouds = clouds;
 		fades(fadeSeconds);
-		post("command:setFog", Map.of("depth", depth, "color", colour, "nightColor", nightColour, "groundFog", groundFog / 100f, "skyCover", clouds / 100f, "fade", fadeSeconds));
+		Map<String, Object> fog = new HashMap<>(Map.of("depth", depth, "groundFog", groundFog / 100f, "skyCover", clouds / 100f, "fade", fadeSeconds));
+		if (colour != null)
+		{
+			fog.put("color", colour);
+			fog.put("nightColor", nightColour);
+		}
+		post("command:setFog", fog);
 	}
 
 	void clearFog(float fadeSeconds)

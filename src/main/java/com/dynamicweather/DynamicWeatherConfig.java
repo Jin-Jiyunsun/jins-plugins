@@ -68,10 +68,21 @@ public interface DynamicWeatherConfig extends Config
 		return new Color(0xCDAF7A);
 	}
 
+	@ConfigItem(
+		keyName = "ashSkyColour",
+		name = "Ash sky colour",
+		description = "The colour the sky turns in falling ash,<br>with Tint the sky on.",
+		position = 5
+	)
+	default Color ashSkyColour()
+	{
+		return new Color(0x4B4540);
+	}
+
 	@ConfigSection(
 		name = "Custom weather",
 		description = "Used when Weather type is set to Custom.",
-		position = 5
+		position = 6
 	)
 	String customSection = "custom";
 

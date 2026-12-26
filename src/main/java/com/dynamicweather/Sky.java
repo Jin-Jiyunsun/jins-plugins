@@ -8,6 +8,7 @@ class Sky
 	final Place place;
 	final Falling.Layer rain = new Falling.Layer(this);
 	final Falling.Layer snow = new Falling.Layer(this);
+	final Falling.Layer ash = new Falling.Layer(this);
 	final Sand.Layer sand = new Sand.Layer(this);
 	// Clearing up, to be forgotten once its last drop has landed or blown past.
 	boolean leaving;
@@ -93,7 +94,7 @@ class Sky
 	// Nothing in it now, nor on its way.
 	boolean isClear()
 	{
-		return rain.isEmpty() && snow.isEmpty() && sand.isEmpty() && to.isClear() && (from.isClear() || left() == 0);
+		return rain.isEmpty() && snow.isEmpty() && ash.isEmpty() && sand.isEmpty() && to.isClear() && (from.isClear() || left() == 0);
 	}
 
 	boolean isGone()

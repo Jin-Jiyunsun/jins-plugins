@@ -26,6 +26,15 @@ public class ShapesTest
 	}
 
 	@Test
+	public void ashGoesRoundTheSameWay()
+	{
+		for (float[] shape : AshShapes.SHAPES)
+		{
+			assertGoesRound(shape);
+		}
+	}
+
+	@Test
 	public void ripplesGoRoundTheSameWay()
 	{
 		for (int sides : new int[]{6, 10, 14})

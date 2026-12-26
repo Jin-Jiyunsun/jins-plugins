@@ -49,13 +49,23 @@ class Snow extends Falling
 	int detail = DETAIL;
 	float fullPixels = FULL_PIXELS;
 	float farPixels = FAR_PIXELS;
+	// What the flakes look like; ash has its own.
+	float[] sizes = SIZES;
+	float[][] shapes = SnowShapes.SHAPES;
+	int[] middleShapes = SnowShapes.MIDDLE;
+	int farShape = SnowShapes.FAR;
 	// How far flakes swing to each side, in local units.
 	float sway;
 
 	@Inject
 	Snow(Client client)
 	{
-		super(client, START_HEIGHT);
+		this(client, START_HEIGHT);
+	}
+
+	Snow(Client client, int startHeight)
+	{
+		super(client, startHeight);
 		colour = COLOUR;
 		radius = RADIUS;
 		hdBrightness = HD_BRIGHTNESS;
@@ -67,12 +77,17 @@ class Snow extends Falling
 		hdSunTint = HD_SUN_TINT;
 	}
 
+	int randomShape()
+	{
+		return SnowShapes.random();
+	}
+
 	@Override
 	void dress(Drop drop)
 	{
 		ThreadLocalRandom r = ThreadLocalRandom.current();
-		drop.shape = shape >= 0 ? shape : SnowShapes.random();
-		drop.size = SIZES[r.nextInt(SIZES.length)];
+		drop.shape = shape >= 0 ? shape : randomShape();
+		drop.size = sizes[r.nextInt(sizes.length)];
 		drop.pace = 0.75f + r.nextFloat() * 0.5f;
 		drop.phase = r.nextFloat() * (float) (2 * Math.PI);
 		drop.phaseSin = (float) Math.sin(drop.phase);
@@ -92,7 +107,7 @@ class Snow extends Falling
 	@Override
 	float landedReach()
 	{
-		return 2 * SIZES[SIZES.length - 1] * size / 100 + LIE_HEIGHT;
+		return 2 * sizes[sizes.length - 1] * size / 100 + LIE_HEIGHT;
 	}
 
 	@Override
@@ -118,16 +133,16 @@ class Snow extends Falling
 	}
 
 	@Override
-	Landed land(Drop drop)
+	Landed land(Drop drop, View view)
 	{
 		if (landedCount() >= forArea(MAX_RESTING, radius))
 		{
 			return null;
 		}
 		Landed l = new Landed(drop.landEast, drop.ground - drop.stopHeight, drop.landNorth, drop.shape, drop.size, drop.sin, drop.cos);
-		if (drop.onWater)
+		if (drop.onWater || drop.onLava)
 		{
-			// Melts right away.
+			// Melts or burns up right away.
 			l.age = restMillis / 1000f;
 		}
 		return l;
@@ -158,7 +173,7 @@ class Snow extends Falling
 		int north = Walls.outNorth(l.wall);
 		float across = r * l.cos;
 		float up = r * l.sin;
-		batches.addFlat(SnowShapes.SHAPES[shapeFor(l.shape, r * pixels)], l.east + east * LIE_HEIGHT, l.down, l.north + north * LIE_HEIGHT,
+		batches.addFlat(shapes[shapeFor(l.shape, r * pixels)], l.east + east * LIE_HEIGHT, l.down, l.north + north * LIE_HEIGHT,
 			-north * across, -up, east * across,
 			north * up, -across, -east * up);
 	}
@@ -167,7 +182,7 @@ class Snow extends Falling
 	private int shapeFor(int shape, float pixels)
 	{
 		float seen = pixels * detail;
-		return seen >= fullPixels * 100 ? shape : seen >= farPixels * 100 ? SnowShapes.MIDDLE[shape] : SnowShapes.FAR;
+		return seen >= fullPixels * 100 ? shape : seen >= farPixels * 100 ? middleShapes[shape] : farShape;
 	}
 
 	// A flake standing on the given place, tipped up from lying flat and then turned around the upright axis,
@@ -176,7 +191,7 @@ class Snow extends Falling
 		float east, float down, float north, float pixels, Batches batches)
 	{
 		float r = reach * size / 100;
-		batches.addFlat(SnowShapes.SHAPES[shapeFor(shape, r * pixels)], east, down - LIE_HEIGHT - r * Math.abs(tipSin), north,
+		batches.addFlat(shapes[shapeFor(shape, r * pixels)], east, down - LIE_HEIGHT - r * Math.abs(tipSin), north,
 			r * cos, on == null ? 0 : on.drop(r * cos, -r * sin), -r * sin,
 			r * tipCos * sin, on == null ? r * tipSin : on.drop(r * sin, r * cos), r * tipCos * cos);
 	}

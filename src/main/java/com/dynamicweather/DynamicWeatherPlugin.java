@@ -18,6 +18,7 @@ import net.runelite.api.Tile;
 import net.runelite.api.WorldEntity;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
+import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameStateChanged;
@@ -38,7 +39,7 @@ import net.runelite.client.util.ColorUtil;
 @PluginDescriptor(
 	name = "Dynamic Weather",
 	description = "Regional weather that comes and goes, drawn in the game world",
-	tags = {"weather", "rain", "snow", "sandstorm", "immersion"}
+	tags = {"weather", "rain", "snow", "ash", "sandstorm", "immersion"}
 )
 public class DynamicWeatherPlugin extends Plugin
 {
@@ -81,11 +82,22 @@ public class DynamicWeatherPlugin extends Plugin
 	Snow snow;
 
 	@Inject
+	Ash ash;
+
+	@Inject
+	Embers embers;
+
+	@Inject
 	Sand sand;
 
 	// What 117 HD's fog turns by day, through its API.
 	private static final Color RAIN_FOG = new Color(0x8A9099);
 	private static final Color SNOW_FOG = new Color(0xB8C5DB);
+	private static final Color ASH_FOG = new Color(0x57504A);
+	// Where 117 HD has dark fog of its own, in three shades from south to north, in world tiles.
+	private static final WorldArea WILDERNESS = new WorldArea(2937, 3522, 456, 453, 0);
+	// How long 117 HD takes to change from one area's fog to another's.
+	private static final float AREA_BLEND_SECONDS = 3;
 	private static final Color SAND_FOG = new Color(0xCDAF7A);
 	// The deep blue of 117 HD's usual night sky, made brighter so that it can be scaled to any cloud.
 	private static final Color NIGHT_SKY = new Color(0x1D222F);
@@ -109,6 +121,8 @@ public class DynamicWeatherPlugin extends Plugin
 	private volatile ClimateMap climateMap;
 	// Until the next scene load, and only read while there's weather to draw.
 	private Terrain terrain;
+	// Whether the loaded scene has lava, which embers rise from in any weather, or null until it's looked for.
+	private Boolean lava;
 	// The scene's roofs, read over a few frames.
 	private Roofs roofs;
 	private Walls walls;
@@ -119,6 +133,7 @@ public class DynamicWeatherPlugin extends Plugin
 	private int lastTileX = Integer.MIN_VALUE;
 	private int lastTileY;
 	private Color fog;
+	private boolean ownFog;
 	private Color nightFog;
 	// Whether a Wintertodt round is on, and when that last changed on the weather clock.
 	private boolean wintertodtUp;
@@ -154,11 +169,14 @@ public class DynamicWeatherPlugin extends Plugin
 			skyTint.reset();
 			rain.discard();
 			snow.discard();
+			ash.discard();
+			embers.discard();
 			sand.discard();
 			built = false;
 			terrain = null;
 			roofs = null;
 			walls = null;
+			lava = null;
 			lastView = null;
 			skies.clear();
 			home = null;
@@ -176,11 +194,11 @@ public class DynamicWeatherPlugin extends Plugin
 		}
 		if (rain.lit != hdWeather.isActive() || rain.dimmed != hdWeather.isDimming())
 		{
-			rain.lit = snow.lit = sand.lit = hdWeather.isActive();
-			rain.dimmed = snow.dimmed = sand.dimmed = hdWeather.isDimming();
+			rain.lit = snow.lit = ash.lit = sand.lit = hdWeather.isActive();
+			rain.dimmed = snow.dimmed = ash.dimmed = sand.dimmed = hdWeather.isDimming();
 			rebuild();
 		}
-		rain.night = snow.night = sand.night = hdWeather.isNight();
+		rain.night = snow.night = ash.night = sand.night = hdWeather.isNight();
 		updateWeather();
 	}
 
@@ -221,14 +239,26 @@ public class DynamicWeatherPlugin extends Plugin
 		{
 			return;
 		}
-		showInHd(home.goal(), Math.max(home != last ? TYPE_BLEND_SECONDS : QUICK_FADE_SECONDS, home.skyLeft()));
+		WeatherSettings look = home.goal();
+		boolean ownFog = keepsOwnFog(look);
+		float least = home != last ? TYPE_BLEND_SECONDS : ownFog != this.ownFog ? AREA_BLEND_SECONDS : QUICK_FADE_SECONDS;
+		showInHd(look, Math.max(least, home.skyLeft()));
 	}
 
 	// Asks 117 HD for the fog and light of some weather, to be there after this many seconds.
 	private void showInHd(WeatherSettings look, float fade)
 	{
-		hdWeather.setFog(Math.round(look.fogDepth), fogColour(look), nightFog, Math.round(look.groundFog), Math.round(look.clouds), fade);
+		Color colour = fogColour(look);
+		ownFog = keepsOwnFog(look);
+		hdWeather.setFog(Math.round(look.fogDepth), ownFog ? null : colour, ownFog ? null : nightFog, Math.round(look.groundFog), Math.round(look.clouds), fade);
 		hdWeather.setLight(Math.round(look.sunlight), Math.round(look.ambientLight), fade);
+	}
+
+	// Whether 117 HD's fog only gets thicker and keeps the area's colour, as it does for ash and rain in the Wilderness.
+	private boolean keepsOwnFog(WeatherSettings look)
+	{
+		return look.snow.drops == 0 && look.sand == 0 && lastTileX >= WILDERNESS.getX() && lastTileX < WILDERNESS.getX() + WILDERNESS.getWidth()
+			&& lastTileY >= WILDERNESS.getY() && lastTileY < WILDERNESS.getY() + WILDERNESS.getHeight();
 	}
 
 	// Forgets the weather there was when the player is suddenly somewhere else, such as after a teleport. Returns whether
@@ -252,6 +282,8 @@ public class DynamicWeatherPlugin extends Plugin
 			home = null;
 			rain.forgetLanded();
 			snow.forgetLanded();
+			ash.forgetLanded();
+			embers.forget();
 		}
 		return jumped;
 	}
@@ -292,7 +324,7 @@ public class DynamicWeatherPlugin extends Plugin
 		Set<Place> near = new LinkedHashSet<>();
 		near.add(natural ? place : null);
 		// Other skies are looked for as far out as anything is drawn.
-		int reach = Math.round(Math.max(rain.radius, Math.max(snow.radius, sand.radius)));
+		int reach = Math.round(Math.max(rain.radius, Math.max(snow.radius, Math.max(ash.radius, sand.radius))));
 		for (int dx = -reach; natural && dx <= reach; dx += 2)
 		{
 			for (int dy = -reach; dy <= reach; dy += 2)
@@ -398,14 +430,17 @@ public class DynamicWeatherPlugin extends Plugin
 	// The fog colour of whatever is falling or blowing, or a mix. Works out its night colour too.
 	private Color fogColour(WeatherSettings look)
 	{
-		float falling = look.rain.drops + look.snow.drops;
+		float wet = look.rain.drops + look.snow.drops;
+		float falling = wet + look.ash.drops;
 		float total = falling + look.sand;
 		// Clearing up, it fades away in the colour it had.
 		if (fog == null || total > 0 || look.fogDepth > 0)
 		{
-			float snow = falling == 0 ? 0 : look.snow.drops / falling;
+			float snow = wet == 0 ? 0 : look.snow.drops / wet;
+			float ash = falling == 0 ? 0 : look.ash.drops / falling;
 			float sand = total == 0 ? 0 : look.sand / total;
 			fog = ColorUtil.colorLerp(RAIN_FOG, SNOW_FOG, snow);
+			fog = ColorUtil.colorLerp(fog, ASH_FOG, ash);
 			fog = ColorUtil.colorLerp(fog, SAND_FOG, sand);
 			nightFog = night(fog, look.night / 100, look.nightBlue / 100);
 		}
@@ -421,10 +456,13 @@ public class DynamicWeatherPlugin extends Plugin
 		{
 			rain.leaveScene();
 			snow.leaveScene();
+			ash.leaveScene();
+			embers.leaveScene();
 			sand.leaveScene();
 			terrain = null;
 			roofs = null;
 			walls = null;
+			lava = null;
 			lastView = null;
 			climate = null;
 			coveCopy = null;
@@ -492,7 +530,7 @@ public class DynamicWeatherPlugin extends Plugin
 		}
 		else
 		{
-			skyTint.update(home, config.rainSkyColour(), config.snowSkyColour(), config.sandSkyColour(), dt);
+			skyTint.update(home, config.rainSkyColour(), config.snowSkyColour(), config.ashSkyColour(), config.sandSkyColour(), dt);
 		}
 		// Nothing moves while a scene loads, as the game stands still too.
 		if (!active || client.getGameState() == GameState.LOADING)
@@ -500,10 +538,12 @@ public class DynamicWeatherPlugin extends Plugin
 			return;
 		}
 		// The software renderer can't keep up with this many faces, so nothing is drawn without a GPU renderer.
-		if (!client.isGpu() || isClear())
+		if (!client.isGpu() || isClear() && !hasLava())
 		{
 			rain.leaveScene();
 			snow.leaveScene();
+			ash.leaveScene();
+			embers.leaveScene();
 			sand.leaveScene();
 			return;
 		}
@@ -528,7 +568,10 @@ public class DynamicWeatherPlugin extends Plugin
 		gusts.advance(dt, System.currentTimeMillis());
 		rain.begin(view);
 		snow.begin(view);
+		ash.begin(view);
 		sand.begin(view);
+		// Never fewer embers than usual.
+		float ashThere = 1;
 		for (Sky sky : skies)
 		{
 			WeatherSettings weather = sky.now();
@@ -536,10 +579,15 @@ public class DynamicWeatherPlugin extends Plugin
 			rain.update(view, sky.rain, Math.round(weather.rain.drops), weather.rain.speed, weather.rain.angle, weather.rain.gust, gusts);
 			snow.sway = weather.sway;
 			snow.update(view, sky.snow, Math.round(weather.snow.drops), weather.snow.speed, weather.snow.angle, weather.snow.gust, gusts);
+			ash.sway = weather.ashSway;
+			ash.update(view, sky.ash, Math.round(weather.ash.drops), weather.ash.speed, weather.ash.angle, weather.ash.gust, gusts);
+			ashThere = Math.max(ashThere, weather.ash.drops / WeatherType.LIGHT_ASH.settings.ash.drops);
 			sand.update(view, sky.sand, Math.round(weather.sand), weather.sandSpeed, weather.sandGust, gusts);
 		}
 		rain.end();
 		snow.end();
+		ash.end();
+		embers.update(view, ashThere, gusts);
 		sand.end();
 	}
 
@@ -559,10 +607,13 @@ public class DynamicWeatherPlugin extends Plugin
 		{
 			Falling.shift(sky.rain, east, north);
 			Falling.shift(sky.snow, east, north);
+			Falling.shift(sky.ash, east, north);
 			Sand.shift(sky.sand, east, north);
 		}
 		rain.shift(east, north);
 		snow.shift(east, north);
+		ash.shift(east, north);
+		embers.shift(east, north);
 	}
 
 	// Which region each tile of the loaded scene is in, read from the map for each new scene.
@@ -614,7 +665,16 @@ public class DynamicWeatherPlugin extends Plugin
 				return false;
 			}
 		}
-		return rain.landedCount() == 0 && snow.landedCount() == 0;
+		return rain.landedCount() == 0 && snow.landedCount() == 0 && ash.landedCount() == 0;
+	}
+
+	private boolean hasLava()
+	{
+		if (lava == null)
+		{
+			lava = Terrain.hasLava(client.getTopLevelWorldView().getScene());
+		}
+		return lava;
 	}
 
 	// The ground and roofs on the player's floor.
@@ -734,6 +794,8 @@ public class DynamicWeatherPlugin extends Plugin
 	{
 		rain.build();
 		snow.build();
+		ash.build();
+		embers.build();
 		sand.build();
 	}
 
@@ -743,10 +805,14 @@ public class DynamicWeatherPlugin extends Plugin
 		{
 			sky.rain.clear();
 			sky.snow.clear();
+			sky.ash.clear();
 			sky.sand.clear();
 		}
 		rain.clear();
 		snow.clear();
+		ash.clear();
+		embers.forget();
+		embers.leaveScene();
 		sand.leaveScene();
 		active = false;
 	}

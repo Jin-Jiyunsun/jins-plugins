@@ -71,9 +71,12 @@ class WeatherOverlay extends OverlayPanel
 		line("Splashes", String.valueOf(weather.rain.landedCount()));
 		line("Snowflakes", weather.snow.drawn + " / " + skies.stream().mapToInt(sky -> sky.snow.count()).sum());
 		line("Resting flakes", String.valueOf(weather.snow.landedCount()));
+		line("Ash", weather.ash.drawn + " / " + skies.stream().mapToInt(sky -> sky.ash.count()).sum());
+		line("Resting ash", String.valueOf(weather.ash.landedCount()));
+		line("Embers", weather.embers.drawn + " / " + weather.embers.count());
 		line("Sand", weather.sand.drawn + " / " + skies.stream().mapToInt(sky -> sky.sand.count()).sum());
-		line("Objects / faces", weather.rain.objects() + weather.snow.objects() + weather.sand.objects()
-			+ " / " + (weather.rain.faces() + weather.snow.faces() + weather.sand.faces()));
+		line("Objects / faces", weather.rain.objects() + weather.snow.objects() + weather.ash.objects() + weather.embers.objects() + weather.sand.objects()
+			+ " / " + (weather.rain.faces() + weather.snow.faces() + weather.ash.faces() + weather.embers.faces() + weather.sand.faces()));
 		line("Our time / FPS", String.format("%.2f ms / %d", took / 1e6, client.getFPS()));
 		return super.render(graphics);
 	}

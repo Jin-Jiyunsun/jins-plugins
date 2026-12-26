@@ -22,6 +22,8 @@ class Roofs
 	private static final int STEP_BITS = 5;
 	private static final int STEP = 1 << STEP_BITS;
 	private static final int STEPS = Perspective.LOCAL_TILE_SIZE / STEP;
+	// Roofs rise no more than this between two of those points; anything more is a step up to another roof.
+	private static final int STEEPEST = 90;
 
 	private final int sizeX;
 	private final int sizeY;
@@ -211,6 +213,12 @@ class Roofs
 		return owner[sceneX][sceneY];
 	}
 
+	// Whether a low roof meets a higher one between these points, rather than one roof sloping.
+	static boolean isStep(short a, short b, short c, short d)
+	{
+		return Math.max(Math.max(a, b), Math.max(c, d)) - Math.min(Math.min(a, b), Math.min(c, d)) > STEEPEST;
+	}
+
 	// The height of a roof's top over a spot, or NONE where there's none all round it.
 	int topAt(int x, int y)
 	{
@@ -226,6 +234,25 @@ class Roofs
 		}
 		float fx = (x & (STEP - 1)) / (float) STEP;
 		float fy = (y & (STEP - 1)) / (float) STEP;
+		if (isStep(sw, se, nw, ne))
+		{
+			return fx < 0.5f ? fy < 0.5f ? sw : nw : fy < 0.5f ? se : ne;
+		}
 		return Math.round((sw * (1 - fx) + se * fx) * (1 - fy) + (nw * (1 - fx) + ne * fx) * fy);
+	}
+
+	// Lays something landed along the roof's slope at a spot which has a roof all round it.
+	void tilt(Landed l, int x, int y)
+	{
+		int gx = x >> STEP_BITS;
+		int gy = y >> STEP_BITS;
+		short sw = point(gx, gy);
+		short se = point(gx + 1, gy);
+		short nw = point(gx, gy + 1);
+		short ne = point(gx + 1, gy + 1);
+		if (!isStep(sw, se, nw, ne))
+		{
+			Terrain.tilt(l, sw, se, nw, ne, (x & (STEP - 1)) / (float) STEP, (y & (STEP - 1)) / (float) STEP, STEP);
+		}
 	}
 }

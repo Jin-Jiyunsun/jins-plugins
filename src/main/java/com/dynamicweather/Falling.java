@@ -5,10 +5,8 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import net.runelite.api.Client;
-import net.runelite.api.Model;
 import net.runelite.api.Perspective;
 import net.runelite.api.coords.LocalPoint;
 
@@ -16,8 +14,8 @@ import net.runelite.api.coords.LocalPoint;
 // Rain and snow differ in how they look, move and land.
 abstract class Falling
 {
-	// Where the wind blows to, counted from east to north: two tiles east for each tile north.
-	static final float WIND_DEGREES = 26.565f;
+	// Where the wind blows to, counted from east to north: just south of east, the way 117 HD's plants lean on average.
+	static final float WIND_DEGREES = -5;
 	// How many tiles from the player rain lands.
 	static final float RADIUS = 72;
 	// Counts in the weather types are for an area this many tiles from the player; wider areas get more, as dense.
@@ -35,18 +33,40 @@ abstract class Falling
 	static Fade fade = new Fade(FADE_START, FADE_POWER);
 	static float landedTiles = LANDED_TILES;
 	static float landedFadeStart = LANDED_FADE_START;
+	Color colour;
 	float radius = RADIUS;
 	int startHeight;
 	// Drops drawn this frame, for the debug plugin.
 	int drawn;
+	// Whether 117 HD is lighting the scene.
+	boolean lit;
+	// Whether it dims its sun in bad weather, as we ask through its API.
+	boolean dimmed;
+	// Whether it's night there; only drops starting now go by it, so the colour changes little by little.
+	boolean night;
+	// The colour's brightness there, as a share, and its tint, as in HdColour: in dimmed and in full sun, and at night.
+	float hdBrightness;
+	int hdTint;
+	float hdSunBrightness;
+	int hdSunTint;
+	float hdNightBrightness;
+	int hdNightTint;
+	int hdWarmth = HdColour.WARMTH;
 
 	private static final int MAX_ANGLE = 60;
+	// How far up walls are looked for, and how far drops are followed at a time, in local units.
+	private static final int TALLEST_WALL = 1200;
+	// How far roofs may rise above the walls around them.
+	private static final int ROOF_ROOM = 350;
+	// Something this little below a roof's surface has just come through it, in local units.
+	private static final int ROOF_DEPTH = 8;
+	// How far in under a roof drops are followed to find a wall.
+	private static final int DEEPEST_PORCH = 230;
+	private static final float WALL_STEP = 110;
 	// Adding more drops than this in one frame spreads them through the air instead of starting them at the top.
 	private static final int BURST = 50;
 
-	private final Client client;
-
-	private Batches batches;
+	private final DayNight models;
 	private final List<Landed> landed = new ArrayList<>();
 	// In tiles per second, for the drops being drawn.
 	float speed;
@@ -54,10 +74,16 @@ abstract class Falling
 	private float driftEast;
 	private float driftNorth;
 	float lean;
+	// The wind and the speeds of the gusts and the fall in units a second, for the drops being moved.
+	private Gusts.Front wind;
+	private float gustSpeed;
+	private float fallSpeed;
+	// Used to follow a drop's way down.
+	private final Drop probe = new Drop();
 
 	Falling(Client client, int startHeight)
 	{
-		this.client = client;
+		models = new DayNight(client);
 		this.startHeight = startHeight;
 	}
 
@@ -98,14 +124,8 @@ abstract class Falling
 	// Draws a drop that may be on screen, given how far it is from the camera, and returns whether it was.
 	abstract boolean draw(Drop drop, float distance, View view, Batches batches);
 
-	// What a drop reaching open ground leaves behind, or null.
+	// What a drop leaves behind where it lands, on the ground or a roof, or null.
 	abstract Landed land(Drop drop);
-
-	// Whether drops leave something behind on roofs too.
-	boolean landsOnRoofs()
-	{
-		return false;
-	}
 
 	// How long something landed lasts, in seconds.
 	abstract float lifetime(Landed l);
@@ -116,48 +136,49 @@ abstract class Falling
 	// Draws something landed, given how many screen pixels one local unit spans where it is.
 	abstract void draw(Landed l, float pixels, Batches batches);
 
-	// Readies the models in the given colour, replacing any in another.
-	void build(Color colour, Consumer<Model[]> onBuild)
+	// Readies the models in its colours, replacing any in others.
+	void build()
 	{
-		if (batches != null && batches.isFor(colour))
-		{
-			return;
-		}
-		if (batches != null)
-		{
-			batches.clear();
-		}
-		batches = new Batches(client, colour, onBuild);
+		short[] same = HdColour.even(colour);
+		models.build(
+			!lit ? same : dimmed ? HdColour.corners(colour, hdBrightness, hdTint, hdWarmth) : HdColour.corners(colour, hdSunBrightness, hdSunTint, hdWarmth),
+			!lit ? same : HdColour.corners(colour, hdNightBrightness, hdNightTint, hdWarmth));
 	}
 
 	// Starts a frame, with what's on the ground.
 	void begin(View view)
 	{
-		batches.begin(view);
+		models.begin(view);
 		drawn = 0;
 		updateLanded(view);
 	}
 
 	void end()
 	{
-		batches.end();
+		models.end();
 	}
 
 	// Moves and draws one sky's drops. The target is how many there should be, speed is in tiles per second,
-	// and the angle, in degrees from vertical, is for drops starting now.
-	void update(View view, Layer layer, int target, float speed, float angle)
+	// the angle, in degrees from vertical, is for drops starting now, and gust is how much faster the strongest gusts
+	// push them sideways, in tiles per second.
+	void update(View view, Layer layer, int target, float speed, float angle, float gust, Gusts gusts)
 	{
+		Gusts.Front front = gusts.front(windDegrees, view.wv.getBaseX(), view.wv.getBaseY());
+		wind = front;
+		fallSpeed = speed * Perspective.LOCAL_TILE_SIZE;
+		gustSpeed = gust * Perspective.LOCAL_TILE_SIZE;
 		this.speed = speed;
 		double drift = Math.tan(Math.toRadians(Math.min(MAX_ANGLE, angle)));
-		double wind = Math.toRadians(windDegrees);
-		driftEast = (float) (drift * Math.cos(wind));
-		driftNorth = (float) (drift * Math.sin(wind));
-		lean = (float) Math.sqrt(1 + drift * drift);
+		driftEast = (float) drift * front.east;
+		driftNorth = (float) drift * front.north;
+		// The most any of them lean, in the strongest gust.
+		double most = drift + (speed > 0 ? 1.5 * gust * gusts.strength / speed : 0);
+		lean = (float) Math.sqrt(1 + most * most);
 		matchDropCount(view, layer, forArea(target, radius));
 
 		boolean walked = !view.centre.equals(layer.centre);
 		layer.centre = view.centre;
-		float fall = speed * Perspective.LOCAL_TILE_SIZE * view.dt;
+		float fall = fallSpeed * view.dt;
 		float reach = reach();
 		Iterator<Drop> it = layer.drops.iterator();
 		while (it.hasNext())
@@ -169,6 +190,15 @@ abstract class Falling
 				Landed l = leavesMark(drop, view) ? land(drop) : null;
 				if (l != null)
 				{
+					l.wall = drop.wall;
+					l.night = drop.night;
+					l.leanEast = drop.leanEast;
+					l.leanNorth = drop.leanNorth;
+					if (!drop.onWater && drop.wall == Walls.NONE)
+					{
+						view.terrain.tilt(l, drop.landEast, drop.landNorth, drop.onRoof);
+					}
+					l.roofTile = drop.onRoof || drop.wall != Walls.NONE ? drop.roofTile : 0;
 					landed.add(l);
 				}
 				if (drop.last)
@@ -184,7 +214,7 @@ abstract class Falling
 			{
 				keepNear(drop, view, layer);
 			}
-			move(drop);
+			move(drop, front, gustSpeed, fallSpeed, 0);
 			// Most drops are off screen, so that's checked first.
 			float distance = view.distance(drop.east, drop.down, drop.north, reach);
 			if (distance < 0 || drop.absent || !shows(drop, drop.east, drop.north, view))
@@ -196,7 +226,7 @@ abstract class Falling
 			{
 				continue;
 			}
-			if (draw(drop, distance, view, batches))
+			if (draw(drop, distance, view, models.of(drop.night)))
 			{
 				drawn++;
 			}
@@ -219,23 +249,45 @@ abstract class Falling
 			return false;
 		}
 		return drop.stopHeight == 0
-			|| drop.onRoof && landsOnRoofs() && !view.isRoofHidden(drop.roofTile);
+			|| (drop.onRoof || drop.wall != Walls.NONE) && !view.isRoofHidden(drop.roofTile);
 	}
 
-	private static void move(Drop drop)
+	// Puts a drop where it is on its way to its spot, given the speeds of the gusts and of its fall in units a second, or
+	// where it will be when it's at its height some seconds from now.
+	static void move(Drop drop, Gusts.Front wind, float gust, float fall, float later)
 	{
-		drop.east = drop.landEast - drop.driftEast * drop.height;
-		drop.north = drop.landNorth - drop.driftNorth * drop.height;
+		float left = drop.left();
+		drop.east = drop.landEast - drop.driftEast * left;
+		drop.north = drop.landNorth - drop.driftNorth * left;
 		drop.down = drop.ground - drop.height;
+		drop.leanEast = drop.driftEast;
+		drop.leanNorth = drop.driftNorth;
+		drop.force = 0;
+		if (gust <= 0 || fall <= 0)
+		{
+			return;
+		}
+		// How far gusts will carry it before it lands is known already, so it starts that much the other way.
+		double now = wind.timeAt(drop.landEast, drop.landNorth) + later;
+		float pace = fall * drop.pace;
+		double landing = now + left / pace;
+		float along = (wind.carried(landing) - wind.carried(now)) * gust;
+		float aside = (wind.turned(landing) - wind.turned(now)) * gust;
+		drop.east -= wind.east * along - wind.north * aside;
+		drop.north -= wind.north * along + wind.east * aside;
+		// Which way it's going right now.
+		drop.force = wind.force(now);
+		float pushed = drop.force * gust / pace;
+		float turned = wind.turn(now) * gust / pace;
+		drop.leanEast += wind.east * pushed - wind.north * turned;
+		drop.leanNorth += wind.north * pushed + wind.east * turned;
 	}
 
 	// Takes the objects out of a scene that's being loaded; everything is put back on the next frame drawn.
 	void leaveScene()
 	{
-		if (batches != null)
-		{
-			batches.clear();
-		}
+		drawn = 0;
+		models.clear();
 	}
 
 	// Moves what's landed by the given local units, as the scene's corner moved the other way.
@@ -269,7 +321,7 @@ abstract class Falling
 	void discard()
 	{
 		clear();
-		batches = null;
+		models.discard();
 	}
 
 	private void updateLanded(View view)
@@ -283,10 +335,11 @@ abstract class Falling
 		float reach = landedReach();
 		for (Landed l : landed)
 		{
-			float distance = view.distance(l.east, l.down, l.north, reach);
-			if (distance >= 0)
+			// On a slope, its edges reach further up and down.
+			float distance = view.distance(l.east, l.down, l.north, reach * (1 + Math.abs(l.slopeEast) + Math.abs(l.slopeNorth)));
+			if (distance >= 0 && !view.isRoofHidden(l.roofTile))
 			{
-				draw(l, view.scale / distance, batches);
+				draw(l, view.scale / distance, models.of(l.night));
 			}
 		}
 	}
@@ -361,6 +414,7 @@ abstract class Falling
 			setSpot(drop, view, layer,
 				view.centre.getX() + Math.floorMod(dx + reach, 2 * reach) - reach,
 				view.centre.getY() + Math.floorMod(dy + reach, 2 * reach) - reach);
+			findWall(drop, view);
 		}
 	}
 
@@ -370,13 +424,14 @@ abstract class Falling
 		int sceneY = y >> Perspective.LOCAL_COORD_BITS;
 		drop.landEast = x;
 		drop.landNorth = y;
+		drop.wall = Walls.NONE;
 		drop.ground = view.terrain.height(x, y);
 		int surface = view.terrain.surfaceHeight(x, y, drop.ground);
 		drop.onRoof = surface > 0;
 		drop.stopHeight = drop.onRoof ? surface : view.terrain.guessedRoofHeight(x, y, drop.ground);
 		drop.roofTile = drop.stopHeight > 0 ? view.terrain.roofTile(x, y) : 0;
 		drop.onWater = drop.stopHeight == 0 && view.climate.isWaterAt(sceneX, sceneY);
-		drop.absent = !layer.sky.covers(view.climate.at(sceneX, sceneY));
+		drop.absent = ThreadLocalRandom.current().nextFloat() >= view.climate.shareAt(layer.sky.place, x, y);
 	}
 
 	private void place(Drop drop, View view, Layer layer, float height)
@@ -386,17 +441,166 @@ abstract class Falling
 		// Kept for the whole fall, so a streak always points the way it moves.
 		drop.driftEast = driftEast;
 		drop.driftNorth = driftNorth;
+		drop.night = night;
 		dress(drop);
+		findWall(drop, view);
 	}
 
-	// Gives every drop a new spot around the player, still at its height, after a jump such as a teleport.
-	// Otherwise they'd stay thickest around where the player was, until each one lands.
-	void scatter(View view, Layer layer)
+	// Follows a drop down the way the wind will take it, near walls, and ends it at the first roof or wall it meets.
+	// Slanted drops get in under the eaves, which just looking up from the ground would miss.
+	private void findWall(Drop drop, View view)
 	{
-		for (Drop drop : layer.drops)
+		Terrain terrain = view.terrain;
+		Walls walls = terrain.walls;
+		// Only where splashes and flakes are left; further off nobody can tell.
+		float reach = landedTiles * 1.5f * Perspective.LOCAL_TILE_SIZE;
+		if (Math.abs(drop.landEast - view.centre.getX()) > reach || Math.abs(drop.landNorth - view.centre.getY()) > reach)
 		{
-			pickSpot(drop, view, layer);
+			return;
 		}
+		probe.landEast = drop.landEast;
+		probe.landNorth = drop.landNorth;
+		probe.ground = drop.ground;
+		probe.driftEast = drop.driftEast;
+		probe.driftNorth = drop.driftNorth;
+		probe.pace = drop.pace;
+		// Hard-blown snow crosses many tiles on the way, so both ends and the middle are checked for walls nearby.
+		int from = Math.min(TALLEST_WALL, (int) drop.height);
+		int top = walls.topNear(drop.landEast, drop.landNorth);
+		for (int part = 1; part <= 2; part++)
+		{
+			probe.height = from * part / 2f;
+			follow(drop);
+			top = Math.min(top, walls.topNear(probe.east, probe.north));
+		}
+		if (top == Roofs.NONE)
+		{
+			return;
+		}
+		from = Math.min(from, drop.ground - top + ROOF_ROOM);
+		if (from <= 0)
+		{
+			return;
+		}
+		// Short enough steps to stay under a tile sideways, however hard it's blown.
+		float step = WALL_STEP / Math.max(1, lean / drop.pace);
+		probe.height = from;
+		follow(drop);
+		float east = probe.east;
+		float down = probe.down;
+		float north = probe.north;
+		boolean under = down > coverAt(terrain, east, north);
+		// Starting under a roof, there's no telling how it got there.
+		if (under)
+		{
+			return;
+		}
+		float height = probe.height;
+		float inside = 0;
+		while (height > 0)
+		{
+			float lower = Math.max(0, height - step);
+			probe.height = lower;
+			follow(drop);
+			float toEast = probe.east;
+			float toDown = probe.down;
+			float toNorth = probe.north;
+			int wall = walls.hit(east, down, north, toEast, toDown, toNorth);
+			// Only the way up to the wall counts, if there's one.
+			float reached = wall == Walls.NONE ? 1 : Math.max(0, walls.hitShare - 0.01f);
+			boolean below = isUnder(terrain, east, down, north, toEast, toDown, toNorth, reached);
+			if (below && !under)
+			{
+				// Finds where it got under. Going through a roof, it's right at its surface there; coming in below the
+				// eaves, it's well under it.
+				float above = 0;
+				for (int i = 0; i < 5; i++)
+				{
+					float middle = (above + reached) / 2;
+					if (isUnder(terrain, east, down, north, toEast, toDown, toNorth, middle))
+					{
+						reached = middle;
+					}
+					else
+					{
+						above = middle;
+					}
+				}
+				float atEast = east + (toEast - east) * reached;
+				float atDown = down + (toDown - down) * reached;
+				float atNorth = north + (toNorth - north) * reached;
+				if (atDown - coverAt(terrain, atEast, atNorth) < ROOF_DEPTH)
+				{
+					endOnRoof(drop, terrain, atEast, atNorth);
+					return;
+				}
+			}
+			if (wall != Walls.NONE)
+			{
+				end(drop, Math.round(walls.hitEast), Math.round(walls.hitNorth), walls.hitDown);
+				drop.wall = wall;
+				drop.roofTile = walls.hitTile;
+				return;
+			}
+			under = below;
+			boolean roofed = under && terrain.isRoofedTile((int) toEast >> Perspective.LOCAL_COORD_BITS, (int) toNorth >> Perspective.LOCAL_COORD_BITS);
+			inside = roofed ? inside + Math.max(Math.abs(toEast - east), Math.abs(toNorth - north)) : 0;
+			if (roofed && (lower == 0 || inside > DEEPEST_PORCH))
+			{
+				// In a porch, or indoors past something that isn't a wall it knows. It just ends there.
+				end(drop, Math.round(toEast), Math.round(toNorth), Math.min(Math.round(toDown), drop.ground - 1));
+				return;
+			}
+			east = toEast;
+			down = toDown;
+			north = toNorth;
+			height = lower;
+		}
+		// Nothing in the way, so it reaches the ground, also when that's below an eave.
+		end(drop, drop.landEast, drop.landNorth, drop.ground);
+	}
+
+	// Whether something is under a roof or higher floor, this far along a line.
+	private static boolean isUnder(Terrain terrain, float east, float down, float north, float toEast, float toDown, float toNorth, float share)
+	{
+		return down + (toDown - down) * share > coverAt(terrain, east + (toEast - east) * share, north + (toNorth - north) * share);
+	}
+
+	// The height of whatever's over a place, a roof or a higher floor, or Roofs.NONE in the open.
+	private static int coverAt(Terrain terrain, float east, float north)
+	{
+		int ground = terrain.height((int) east, (int) north);
+		int height = terrain.roofHeight((int) east, (int) north, ground);
+		return height > 0 ? ground - height : Roofs.NONE;
+	}
+
+	private static void end(Drop drop, int east, int north, int down)
+	{
+		drop.landEast = east;
+		drop.landNorth = north;
+		drop.stopHeight = drop.ground - down;
+		drop.wall = Walls.NONE;
+		drop.onRoof = false;
+		drop.roofTile = 0;
+		drop.onWater &= drop.stopHeight == 0;
+	}
+
+	private static void endOnRoof(Drop drop, Terrain terrain, float east, float north)
+	{
+		int x = Math.round(east);
+		int y = Math.round(north);
+		int ground = terrain.height(x, y);
+		int surface = terrain.surfaceHeight(x, y, ground);
+		int height = surface > 0 ? surface : terrain.guessedRoofHeight(x, y, ground);
+		end(drop, x, y, ground - height);
+		drop.onRoof = surface > 0;
+		drop.roofTile = terrain.roofTile(x, y);
+	}
+
+	// Moves the probe to where a drop will be once it's down to the probe's height. The wind will have changed by then.
+	private void follow(Drop drop)
+	{
+		move(probe, wind, gustSpeed, fallSpeed, fallSpeed > 0 ? (drop.height - probe.height) / (fallSpeed * drop.pace) : 0);
 	}
 
 	// Forgets what's landed, as it was left where the player was.
@@ -427,11 +631,11 @@ abstract class Falling
 
 	int objects()
 	{
-		return batches == null ? 0 : batches.objects();
+		return models.objects();
 	}
 
 	int faces()
 	{
-		return batches == null ? 0 : batches.faces();
+		return models.faces();
 	}
 }

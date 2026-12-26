@@ -15,6 +15,8 @@ class Terrain
 	// Where no roof model is found over a roofed tile, the roof is taken to be about one storey above its top floor.
 	private static final int ROOF_ABOVE_FLOOR = 300;
 	private static final int TILE = Perspective.LOCAL_TILE_SIZE;
+	// Things landed are tilted no more than this, as with 1 for 45 degrees.
+	private static final float STEEPEST = 2;
 	// Floor paint in this colour isn't drawn.
 	private static final int HIDDEN_COLOUR = 12345678;
 
@@ -28,15 +30,17 @@ class Terrain
 	// The height of the top roofed floor over each roofed tile.
 	private final int[][] roofFloor;
 	private final Roofs roofs;
+	final Walls walls;
 	// The heights of the highest floor drawn above each tile's ground, such as a castle's upper levels, or null.
 	private final int[][][][] upper;
 	private final byte[][] upperPlane;
 	// The floor the roof over each roofed tile is on, where it has to be guessed.
 	private final byte[][] roofPlane;
 
-	Terrain(WorldView wv, Roofs roofs)
+	Terrain(WorldView wv, Roofs roofs, Walls walls)
 	{
 		this.roofs = roofs;
+		this.walls = walls;
 		long start = System.nanoTime();
 		plane = wv.getPlane();
 		sizeX = wv.getSizeX();
@@ -156,7 +160,18 @@ class Terrain
 	{
 		int sx = x >> Perspective.LOCAL_COORD_BITS;
 		int sy = y >> Perspective.LOCAL_COORD_BITS;
-		return sx >= 0 && sy >= 0 && sx < sizeX && sy < sizeY && roofed[sx][sy];
+		return isRoofedTile(sx, sy);
+	}
+
+	boolean isRoofedTile(int sceneX, int sceneY)
+	{
+		return sceneX >= 0 && sceneY >= 0 && sceneX < sizeX && sceneY < sizeY && roofed[sceneX][sceneY];
+	}
+
+	// Whether the roof models are all read, or some roofs may still be guesses.
+	boolean hasRoofs()
+	{
+		return roofs.isRead();
 	}
 
 	// Height above the given ground of a roof model or a higher floor that something coming down meets, or 0 for
@@ -173,7 +188,41 @@ class Terrain
 		return Math.max(0, ground - top);
 	}
 
-	// The same for a roofed tile where no roof was found, or 0 if it's open.
+	// Lays something landed along the ground's slope, or that of the roof or higher floor it's on.
+	void tilt(Landed l, int x, int y, boolean onRoof)
+	{
+		int sx = x >> Perspective.LOCAL_COORD_BITS;
+		int sy = y >> Perspective.LOCAL_COORD_BITS;
+		if (sx < 0 || sy < 0 || sx >= sizeX || sy >= sizeY)
+		{
+			return;
+		}
+		int[][] floor = onRoof ? upper[sx][sy] : heights[level[sx][sy]];
+		int roof = onRoof ? roofs.topAt(x, y) : Roofs.NONE;
+		if (roof != Roofs.NONE && (floor == null || roof <= heightOn(floor, x, y)))
+		{
+			roofs.tilt(l, x, y);
+		}
+		else if (floor != null)
+		{
+			tilt(l, floor[sx][sy], floor[sx + 1][sy], floor[sx][sy + 1], floor[sx + 1][sy + 1],
+				(x & (TILE - 1)) / (float) TILE, (y & (TILE - 1)) / (float) TILE, TILE);
+		}
+	}
+
+	// The slope at a spot in a square with these heights at its corners, given how far across and up it the spot is.
+	static void tilt(Landed l, int sw, int se, int nw, int ne, float across, float up, int size)
+	{
+		l.slopeEast = steepness((se - sw) * (1 - up) + (ne - nw) * up, size);
+		l.slopeNorth = steepness((nw - sw) * (1 - across) + (ne - se) * across, size);
+	}
+
+	private static float steepness(float change, int size)
+	{
+		return Math.max(-STEEPEST, Math.min(STEEPEST, change / size));
+	}
+
+	// The same as surfaceHeight for a roofed tile where no roof was found, or 0 if it's open.
 	int guessedRoofHeight(int x, int y, int ground)
 	{
 		return isRoofed(x, y)

@@ -66,6 +66,18 @@ public interface DynamicWeatherDebugConfig extends Config
 		return 1;
 	}
 
+	@ConfigItem(
+		keyName = "skipToStormyDay",
+		name = "Skip to a stormy day",
+		description = "Switch either way to jump to just before<br>the next stormy day here starts.",
+		section = clockSection,
+		position = 2
+	)
+	default boolean skipToStormyDay()
+	{
+		return false;
+	}
+
 	@ConfigSection(
 		name = "Debug: splashes",
 		description = "Checks for the splash shapes",
@@ -158,5 +170,23 @@ public interface DynamicWeatherDebugConfig extends Config
 	default int flakeDetail()
 	{
 		return Snow.DETAIL;
+	}
+
+	@ConfigSection(
+		name = "Debug: 117 HD",
+		description = "Compares 117 HD with and without its API",
+		position = 4
+	)
+	String hdSection = "hd";
+
+	@ConfigItem(
+		keyName = "hdApi",
+		name = "Use the API",
+		description = "Off shows the weather as in a 117 HD without<br>our API: no fog, no clouds over its sky,<br>and the sun at full strength.",
+		section = hdSection
+	)
+	default boolean hdApi()
+	{
+		return true;
 	}
 }

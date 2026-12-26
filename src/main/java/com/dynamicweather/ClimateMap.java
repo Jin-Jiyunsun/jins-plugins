@@ -7,7 +7,8 @@ import java.io.InputStream;
 import java.util.Arrays;
 import java.util.zip.GZIPInputStream;
 
-// The place and water of every surface tile, worked out ahead from the game's floors by the dev-only ClimateMapMaker
+// The place and water of every surface tile, and of the outdoor places the game keeps among the caves north of it (such
+// as Prifddinas), worked out ahead from the game's floors by the dev-only ClimateMapMaker
 // and read from climate.dat. Each tile is a code: its place, plus WATER if it's water.
 final class ClimateMap
 {
@@ -89,6 +90,14 @@ final class ClimateMap
 			}
 			return new ClimateMap(west, south, width, height, ends, codes);
 		}
+	}
+
+	// The code of one tile, or 0 if it has no weather or is outside the area.
+	int at(int x, int y)
+	{
+		int[] code = new int[1];
+		column(x, y, code);
+		return code[0];
 	}
 
 	// Fills in the codes of a column of tiles, northwards from the given one, with 0 for any outside the area.

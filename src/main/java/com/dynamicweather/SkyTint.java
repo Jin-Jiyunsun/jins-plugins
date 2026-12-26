@@ -12,28 +12,26 @@ import net.runelite.client.util.ColorUtil;
 @Singleton
 class SkyTint
 {
-	static final Color RAIN = new Color(0x5A5D60);
-	static final Color SNOW = new Color(0xE4E8ED);
 	// How much of the sky the weather's colour takes at most.
 	static final float MOST = 0.85f;
 	// The fog depth at which the tint is strongest in rain and snow, and in sand, on 117 HD's scale that the weather
 	// types use.
 	static final float FULL_DEPTH = 30;
 	static final float SAND_FULL_DEPTH = 60;
-	// How long the tint takes to go from none to all, so it never jumps as the weather changes or on going indoors.
+	// How long the tint takes to go from none to all, so it never jumps as the weather changes.
 	private static final float FADE_SECONDS = 2;
 
 	@Inject
 	private Client client;
 
 	// Only the debug plugin changes these.
-	Color rain = RAIN;
-	Color snow = SNOW;
 	float most = MOST;
 	float fullDepth = FULL_DEPTH;
 	float sandFullDepth = SAND_FULL_DEPTH;
 
 	private float strength;
+	// Whether it changes all at once in the next frame.
+	private boolean sudden;
 	// How much of the tint is for snow rather than rain, and for sand rather than either.
 	private float snowShare;
 	private float sandShare;
@@ -41,22 +39,37 @@ class SkyTint
 	// The colour last written, or -1 when the sky is the base again.
 	private int written = -1;
 
-	// Called every frame, after the Skybox plugin. The sky clears when there's no weather, given as null.
-	void update(WeatherSettings weather, Color sand, float dt)
+	// Makes the next change happen at once, for when the player is suddenly somewhere else.
+	void jump()
 	{
-		float step = dt / FADE_SECONDS;
-		float falling = weather == null ? 0 : weather.rain.drops + weather.snow.drops;
-		float total = weather == null ? 0 : falling + weather.sand;
-		// Clearing up, it fades away in the colour it had.
-		if (total > 0)
+		sudden = true;
+	}
+
+	// Called every frame, after the Skybox plugin, with the weather overhead. It clears when there's none, given as null.
+	void update(Sky sky, Color rain, Color snow, Color sand, float dt)
+	{
+		float step = sudden ? 1 : dt / FADE_SECONDS;
+		sudden = false;
+		float target = 0;
+		if (sky != null)
 		{
-			// With no tint showing yet, it starts in the right colour.
-			float shift = strength == 0 ? 1 : step;
-			snowShare = towards(snowShare, falling == 0 ? 0 : weather.snow.drops / falling, shift);
-			sandShare = towards(sandShare, weather.sand / total, shift);
+			float progress = sky.skyProgress();
+			WeatherSettings weather = WeatherSettings.mix(sky.before(), sky.goal(), progress);
+			float falling = weather.rain.drops + weather.snow.drops;
+			float total = falling + weather.sand;
+			// Clearing up, it fades away in the colour it had.
+			if (total > 0)
+			{
+				// With no tint showing yet, it starts in the right colour.
+				float shift = strength == 0 ? 1 : step;
+				snowShare = towards(snowShare, falling == 0 ? 0 : weather.snow.drops / falling, shift);
+				sandShare = towards(sandShare, weather.sand / total, shift);
+			}
+			// Between the strengths before and after, as deep fog would otherwise reach the strongest tint early on.
+			float before = strength(sky.before());
+			target = before + (strength(sky.goal()) - before) * progress;
 		}
-		float full = fullDepth + (sandFullDepth - fullDepth) * sandShare;
-		strength = towards(strength, weather == null ? 0 : Math.min(1, Math.max(0, weather.fogDepth / full)), step);
+		strength = towards(strength, target, step);
 
 		int now = client.getSkyboxColor();
 		if (written == -1 || now != written)
@@ -74,6 +87,11 @@ class SkyTint
 		// -1 is kept to mean nothing written, and no 24-bit colour is -1.
 		client.setSkyboxColor(tinted);
 		written = tinted;
+	}
+
+	private float strength(WeatherSettings weather)
+	{
+		return Math.min(1, Math.max(0, weather.fogDepth / (fullDepth + (sandFullDepth - fullDepth) * sandShare)));
 	}
 
 	private static float towards(float from, float to, float step)

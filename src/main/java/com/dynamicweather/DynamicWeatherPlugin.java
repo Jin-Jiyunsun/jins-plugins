@@ -14,6 +14,7 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Perspective;
 import net.runelite.api.Player;
+import net.runelite.api.Tile;
 import net.runelite.api.WorldEntity;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
@@ -21,6 +22,8 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.WallObjectDespawned;
+import net.runelite.api.events.WallObjectSpawned;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
@@ -43,8 +46,6 @@ public class DynamicWeatherPlugin extends Plugin
 	static final int NEAR_CAMERA = 200;
 	// How far past the edges of the screen weather is still drawn, in local units, besides its own size.
 	static final float VIEW_MARGIN = 10;
-	// Surface world map rows end below this y; higher rows are caves and dungeons.
-	private static final int SURFACE_MAX_Y = 4160;
 	// How long the weather takes to change when the player picks another type or crosses into another region.
 	private static final float TYPE_BLEND_SECONDS = 10;
 	private static final float QUICK_FADE_SECONDS = 1;
@@ -65,12 +66,13 @@ public class DynamicWeatherPlugin extends Plugin
 	private DynamicWeatherConfig config;
 
 	@Inject
-	private HdWeather hdWeather;
+	HdWeather hdWeather;
 
 	@Inject
 	SkyTint skyTint;
 
 	final WeatherClock clock = new WeatherClock();
+	final Gusts gusts = new Gusts();
 
 	@Inject
 	Rain rain;
@@ -81,26 +83,35 @@ public class DynamicWeatherPlugin extends Plugin
 	@Inject
 	Sand sand;
 
-	// Only the debug plugin changes it.
+	// What 117 HD's fog turns by day, through its API.
+	private static final Color RAIN_FOG = new Color(0x8A9099);
+	private static final Color SNOW_FOG = new Color(0xB8C5DB);
+	private static final Color SAND_FOG = new Color(0xCDAF7A);
+	// The deep blue of 117 HD's usual night sky, made brighter so that it can be scaled to any cloud.
+	private static final Color NIGHT_SKY = new Color(0x1D222F);
+
+	// Only the debug plugin changes these.
 	int nearCamera = NEAR_CAMERA;
 	float viewMargin = VIEW_MARGIN;
 	// What each type looks like; only the debug plugin changes it.
 	Function<WeatherType, WeatherSettings> looks = type -> type.settings;
 	private boolean built;
 	private boolean active;
-	private boolean indoors;
 	private long lastFrame;
 	private View lastView;
 	// The weather over each place near the player, and the one they're in; none until they're outdoors.
 	private final List<Sky> skies = new ArrayList<>();
 	private Sky home;
 	private Climate climate;
+	// Whether the loaded scene is the Tempoross fight's copy of the cove, or null until it's looked at.
+	private Boolean coveCopy;
 	// Every surface tile's region, cold and water, read when the plugin starts; null if it couldn't be.
 	private volatile ClimateMap climateMap;
 	// Until the next scene load, and only read while there's weather to draw.
 	private Terrain terrain;
 	// The scene's roofs, read over a few frames.
 	private Roofs roofs;
+	private Walls walls;
 	// The scene's corner when the weather was last moved, in world coordinates.
 	private int sceneBaseX;
 	private int sceneBaseY;
@@ -108,12 +119,15 @@ public class DynamicWeatherPlugin extends Plugin
 	private int lastTileX = Integer.MIN_VALUE;
 	private int lastTileY;
 	private Color fog;
+	private Color nightFog;
 	// Whether a Wintertodt round is on, and when that last changed on the weather clock.
 	private boolean wintertodtUp;
 	private long wintertodtChanged;
 	private Region region;
 	private Place place;
 	private boolean wasNatural;
+	// Whether 117 HD shows its winter theme; it mostly snows where that turns the ground white.
+	private boolean winter;
 
 	@Override
 	protected void startUp()
@@ -144,6 +158,7 @@ public class DynamicWeatherPlugin extends Plugin
 			built = false;
 			terrain = null;
 			roofs = null;
+			walls = null;
 			lastView = null;
 			skies.clear();
 			home = null;
@@ -154,7 +169,24 @@ public class DynamicWeatherPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick tick)
 	{
-		indoors = isIndoors();
+		// Loading more of the map, nothing changes until it's there.
+		if (client.getGameState() == GameState.LOADING)
+		{
+			return;
+		}
+		if (rain.lit != hdWeather.isActive() || rain.dimmed != hdWeather.isDimming())
+		{
+			rain.lit = snow.lit = sand.lit = hdWeather.isActive();
+			rain.dimmed = snow.dimmed = sand.dimmed = hdWeather.isDimming();
+			rebuild();
+		}
+		rain.night = snow.night = sand.night = hdWeather.isNight();
+		updateWeather();
+	}
+
+	// Goes by where the player is now.
+	private void updateWeather()
+	{
 		boolean outdoors = isOutdoors();
 		if (outdoors && !active)
 		{
@@ -169,22 +201,67 @@ public class DynamicWeatherPlugin extends Plugin
 		{
 			skies.clear();
 			home = null;
-			hdWeather.clearFog(QUICK_FADE_SECONDS);
-			hdWeather.clearLight(QUICK_FADE_SECONDS);
+			hdWeather.clearFog(0);
+			hdWeather.clearLight(0);
+			skyTint.jump();
 			return;
 		}
+		forgetAfterJump();
 		Sky last = home;
 		updateSkies();
+		if (last == null)
+		{
+			// After a teleport, coming out of a cave or logging in, everything is there at once, as it is at this moment.
+			showInHd(WeatherSettings.mix(home.before(), home.goal(), home.skyProgress()), 0);
+			skyTint.jump();
+			return;
+		}
 		// 117 HD's fog and dimmed light are for the whole view, so they follow the sky the player is under.
-		float fade = Math.max(home != last && last != null ? TYPE_BLEND_SECONDS : QUICK_FADE_SECONDS, home.left());
-		WeatherSettings goal = home.goal();
-		hdWeather.setFog(Math.round(goal.fogDepth), fogColour(goal), Math.round(goal.groundFog), fade);
-		hdWeather.setLight(Math.round(goal.sunlight), Math.round(goal.ambientLight), fade);
+		if (home.isSkyWaiting())
+		{
+			return;
+		}
+		showInHd(home.goal(), Math.max(home != last ? TYPE_BLEND_SECONDS : QUICK_FADE_SECONDS, home.skyLeft()));
 	}
+
+	// Asks 117 HD for the fog and light of some weather, to be there after this many seconds.
+	private void showInHd(WeatherSettings look, float fade)
+	{
+		hdWeather.setFog(Math.round(look.fogDepth), fogColour(look), nightFog, Math.round(look.groundFog), Math.round(look.clouds), fade);
+		hdWeather.setLight(Math.round(look.sunlight), Math.round(look.ambientLight), fade);
+	}
+
+	// Forgets the weather there was when the player is suddenly somewhere else, such as after a teleport. Returns whether
+	// they are.
+	private boolean forgetAfterJump()
+	{
+		WorldView wv = client.getTopLevelWorldView();
+		LocalPoint lp = playerPoint();
+		if (lp == null)
+		{
+			return false;
+		}
+		int x = wv.getBaseX() + lp.getSceneX();
+		int y = wv.getBaseY() + lp.getSceneY();
+		boolean jumped = lastTileX != Integer.MIN_VALUE && Math.max(Math.abs(x - lastTileX), Math.abs(y - lastTileY)) > JUMP_TILES;
+		lastTileX = x;
+		lastTileY = y;
+		if (jumped)
+		{
+			skies.clear();
+			home = null;
+			rain.forgetLanded();
+			snow.forgetLanded();
+		}
+		return jumped;
+	}
+
 
 	// Finds out which skies are near the player, and what the weather should be in each.
 	private void updateSkies()
 	{
+		boolean wasWinter = winter;
+		winter = hdWeather.isWinter();
 		WorldView wv = client.getTopLevelWorldView();
 		LocalPoint lp = playerPoint();
 		WorldPoint wp = WorldPoint.fromLocal(wv, lp.getX(), lp.getY(), wv.getPlane());
@@ -192,19 +269,24 @@ public class DynamicWeatherPlugin extends Plugin
 		int sceneX = wp.getX() - wv.getBaseX();
 		int sceneY = wp.getY() - wv.getBaseY();
 		place = climate.at(sceneX, sceneY);
+		if (wv.isInstance() || wp.getY() >= Climate.SURFACE_MAX_Y)
+		{
+			region = place.region;
+		}
 		// The sea off a cold coast goes by the coast's region, whichever one it's in itself.
-		if (place.island == null)
+		else if (place.island == null)
 		{
 			boolean offCoast = place.region != Region.at(wp.getX(), wp.getY());
 			region = offCoast ? place.region : Region.near(wp.getX(), wp.getY(), region);
-			place = Place.of(region, place.cold);
+			// Just across a border, it's still the season of the region it counts as.
+			place = winter && region.turnsWhite(wp.getY()) ? Place.inWinter(region) : Place.of(region, place.cold && !place.winter);
 		}
 		watchWintertodt();
 		WeatherType picked = config.weatherType();
 		boolean natural = picked == WeatherType.NATURAL;
 		// Logging in or coming outdoors, the weather is already there.
 		boolean fresh = skies.isEmpty();
-		boolean switched = !fresh && natural != wasNatural;
+		boolean switched = !fresh && (natural != wasNatural || natural && winter != wasWinter);
 		wasNatural = natural;
 
 		Set<Place> near = new LinkedHashSet<>();
@@ -232,6 +314,7 @@ public class DynamicWeatherPlugin extends Plugin
 		}
 		skies.removeIf(Sky::isGone);
 		home = null;
+		near.remove(Place.NONE);
 		for (Place p : near)
 		{
 			Sky sky = skies.stream().filter(s -> s.place == p).findFirst().orElse(null);
@@ -290,7 +373,29 @@ public class DynamicWeatherPlugin extends Plugin
 		return type == WeatherType.CUSTOM ? WeatherSettings.custom(config) : looks.apply(type);
 	}
 
-	// The fog colour of whatever is falling or blowing, or a mix.
+	// A fog colour after dark: this much of its brightness, half greyed, then drawn towards the night sky's blue.
+	static Color night(Color colour, float brightness, float blue)
+	{
+		float grey = brightness(colour);
+		float sky = grey / brightness(NIGHT_SKY);
+		return new Color(
+			night(colour.getRed(), grey, NIGHT_SKY.getRed() * sky, brightness, blue),
+			night(colour.getGreen(), grey, NIGHT_SKY.getGreen() * sky, brightness, blue),
+			night(colour.getBlue(), grey, NIGHT_SKY.getBlue() * sky, brightness, blue));
+	}
+
+	private static int night(int part, float grey, float sky, float brightness, float blue)
+	{
+		float dull = (part + grey) / 2;
+		return Math.min(255, Math.round((dull + (sky - dull) * blue) * brightness));
+	}
+
+	private static float brightness(Color colour)
+	{
+		return 0.3f * colour.getRed() + 0.59f * colour.getGreen() + 0.11f * colour.getBlue();
+	}
+
+	// The fog colour of whatever is falling or blowing, or a mix. Works out its night colour too.
 	private Color fogColour(WeatherSettings look)
 	{
 		float falling = look.rain.drops + look.snow.drops;
@@ -298,8 +403,11 @@ public class DynamicWeatherPlugin extends Plugin
 		// Clearing up, it fades away in the colour it had.
 		if (fog == null || total > 0 || look.fogDepth > 0)
 		{
-			fog = ColorUtil.colorLerp(config.fogColour(), config.snowFog(), falling == 0 ? 0 : look.snow.drops / falling);
-			fog = ColorUtil.colorLerp(fog, config.sandFogColour(), total == 0 ? 0 : look.sand / total);
+			float snow = falling == 0 ? 0 : look.snow.drops / falling;
+			float sand = total == 0 ? 0 : look.sand / total;
+			fog = ColorUtil.colorLerp(RAIN_FOG, SNOW_FOG, snow);
+			fog = ColorUtil.colorLerp(fog, SAND_FOG, sand);
+			nightFog = night(fog, look.night / 100, look.nightBlue / 100);
 		}
 		return fog;
 	}
@@ -316,7 +424,31 @@ public class DynamicWeatherPlugin extends Plugin
 			sand.leaveScene();
 			terrain = null;
 			roofs = null;
+			walls = null;
 			lastView = null;
+			climate = null;
+			coveCopy = null;
+		}
+	}
+
+	// Doors opening and closing change the walls. Ones from a scene load are read along with the rest.
+	@Subscribe
+	public void onWallObjectSpawned(WallObjectSpawned event)
+	{
+		Tile tile = event.getTile();
+		if (walls != null && walls.isRead() && event.getWallObject().getWorldView().isTopLevel())
+		{
+			walls.add(event.getWallObject(), tile.getPlane(), tile.getSceneLocation().getX(), tile.getSceneLocation().getY());
+		}
+	}
+
+	@Subscribe
+	public void onWallObjectDespawned(WallObjectDespawned event)
+	{
+		Tile tile = event.getTile();
+		if (walls != null && walls.isRead() && event.getWallObject().getWorldView().isTopLevel())
+		{
+			walls.remove(tile.getPlane(), tile.getSceneLocation().getX(), tile.getSceneLocation().getY());
 		}
 	}
 
@@ -327,21 +459,8 @@ public class DynamicWeatherPlugin extends Plugin
 		{
 			return;
 		}
-		clientThread.invoke(() ->
-		{
-			// Changes of type are picked up on the next tick.
-			if (event.getKey().equals("rainColour") || event.getKey().equals("snowColour") || event.getKey().equals("sandTint"))
-			{
-				if (built)
-				{
-					buildModels();
-				}
-			}
-			else
-			{
-				refresh();
-			}
-		});
+		// Changes of type are picked up on the next tick.
+		clientThread.invoke(this::refresh);
 	}
 
 	// Moves to the looks of the current types again, after they may have changed.
@@ -360,15 +479,20 @@ public class DynamicWeatherPlugin extends Plugin
 		long now = System.nanoTime();
 		float dt = Math.min((now - lastFrame) / 1e9f, 0.1f);
 		lastFrame = now;
-		// The sky follows the weather the player is under and clears indoors. 117 HD gets its fog colour through its
-		// own API instead, and would show this on top when its sky follows RuneLite's.
-		if (!config.skyTint() || hdWeather.isActive())
+		// The first frame after a teleport already has the weather of the new place.
+		if (client.getGameState() == GameState.LOGGED_IN && forgetAfterJump())
+		{
+			updateWeather();
+		}
+		// The sky follows the weather the player is under and clears indoors. In 117 HD it only shows when its sky follows
+		// RuneLite's, and with its API the fog has its colour already.
+		if (!config.skyTint() || hdWeather.isActive() && (hdWeather.isDimming() || !hdWeather.followsSkybox()))
 		{
 			skyTint.reset();
 		}
 		else
 		{
-			skyTint.update(home == null ? null : home.now(), config.sandFogColour(), dt);
+			skyTint.update(home, config.rainSkyColour(), config.snowSkyColour(), config.sandSkyColour(), dt);
 		}
 		// Nothing moves while a scene loads, as the game stands still too.
 		if (!active || client.getGameState() == GameState.LOADING)
@@ -393,10 +517,15 @@ public class DynamicWeatherPlugin extends Plugin
 		followScene(wv);
 
 		Terrain ground = terrain();
+		// Walls wait for the roofs, so a frame never spends longer than this on both.
+		if (roofs.isRead())
+		{
+			walls.read(ROOF_READ_NANOS);
+		}
 		roofs.read(ROOF_READ_NANOS);
-		View view = new View(client, wv, climate(wv), ground, centre, indoors, nearCamera, viewMargin, dt, lastView);
+		View view = new View(client, wv, climate(wv), ground, centre, shownPoint(centre), nearCamera, viewMargin, dt, lastView);
 		lastView = view;
-		followJump(wv, centre, view);
+		gusts.advance(dt, System.currentTimeMillis());
 		rain.begin(view);
 		snow.begin(view);
 		sand.begin(view);
@@ -404,37 +533,14 @@ public class DynamicWeatherPlugin extends Plugin
 		{
 			WeatherSettings weather = sky.now();
 			rain.splashes = weather.splashes;
-			rain.update(view, sky.rain, Math.round(weather.rain.drops), weather.rain.speed, weather.rain.angle);
+			rain.update(view, sky.rain, Math.round(weather.rain.drops), weather.rain.speed, weather.rain.angle, weather.rain.gust, gusts);
 			snow.sway = weather.sway;
-			snow.update(view, sky.snow, Math.round(weather.snow.drops), weather.snow.speed, weather.snow.angle);
-			sand.update(view, sky.sand, Math.round(weather.sand), weather.sandSpeed);
+			snow.update(view, sky.snow, Math.round(weather.snow.drops), weather.snow.speed, weather.snow.angle, weather.snow.gust, gusts);
+			sand.update(view, sky.sand, Math.round(weather.sand), weather.sandSpeed, weather.sandGust, gusts);
 		}
 		rain.end();
 		snow.end();
 		sand.end();
-	}
-
-	// After a jump such as a teleport, the weather is spread around the player's new spot at once.
-	private void followJump(WorldView wv, LocalPoint centre, View view)
-	{
-		int tileX = wv.getBaseX() + centre.getSceneX();
-		int tileY = wv.getBaseY() + centre.getSceneY();
-		boolean jumped = lastTileX != Integer.MIN_VALUE
-			&& Math.max(Math.abs(tileX - lastTileX), Math.abs(tileY - lastTileY)) > JUMP_TILES;
-		lastTileX = tileX;
-		lastTileY = tileY;
-		if (!jumped)
-		{
-			return;
-		}
-		for (Sky sky : skies)
-		{
-			rain.scatter(view, sky.rain);
-			snow.scatter(view, sky.snow);
-			sand.scatter(view, sky.sand);
-		}
-		rain.forgetLanded();
-		snow.forgetLanded();
 	}
 
 	// Local coordinates count from the scene's corner, which a scene load can move. Everything is moved back by as
@@ -462,9 +568,9 @@ public class DynamicWeatherPlugin extends Plugin
 	// Which region each tile of the loaded scene is in, read from the map for each new scene.
 	private Climate climate(WorldView wv)
 	{
-		if (climate == null || !climate.isFor(wv))
+		if (climate == null || !climate.isFor(wv, winter))
 		{
-			climate = new Climate(climateMap, wv.getBaseX(), wv.getBaseY());
+			climate = wv.isInstance() ? new Climate(climateMap, client, wv, placeInCopy(), winter) : new Climate(climateMap, wv.getBaseX(), wv.getBaseY(), winter);
 		}
 		return climate;
 	}
@@ -475,6 +581,19 @@ public class DynamicWeatherPlugin extends Plugin
 		return place;
 	}
 
+	// How much stronger or weaker than average the wind is where the player is.
+	float gustNow()
+	{
+		LocalPoint lp = playerPoint();
+		WorldView wv = client.getTopLevelWorldView();
+		if (lp == null)
+		{
+			return 0;
+		}
+		Gusts.Front wind = gusts.front(home != null && home.now().sand > 0 ? sand.windDegrees : Falling.windDegrees, wv.getBaseX(), wv.getBaseY());
+		return wind.force(wind.timeAt(lp.getX(), lp.getY()));
+	}
+
 	boolean isWintertodtUp()
 	{
 		return wintertodtUp;
@@ -483,12 +602,6 @@ public class DynamicWeatherPlugin extends Plugin
 	List<Sky> skies()
 	{
 		return skies;
-	}
-
-	private boolean isIndoors()
-	{
-		LocalPoint lp = playerPoint();
-		return lp != null && Terrain.isRoofed(client.getTopLevelWorldView(), lp.getSceneX(), lp.getSceneY());
 	}
 
 	// Nothing is falling, blowing or left on the ground, nor about to be.
@@ -511,22 +624,57 @@ public class DynamicWeatherPlugin extends Plugin
 		if (roofs == null)
 		{
 			roofs = new Roofs(wv);
+			walls = new Walls(wv);
 		}
 		if (terrain == null || terrain.plane != wv.getPlane())
 		{
-			terrain = new Terrain(wv, roofs);
+			terrain = new Terrain(wv, roofs, walls);
 		}
 		return terrain;
 	}
 
+	// The fight has the cove's weather. It's the same all the way through, and has nothing to do with what happens in it.
+	private boolean isAtTempoross()
+	{
+		WorldView wv = client.getTopLevelWorldView();
+		if (coveCopy == null)
+		{
+			coveCopy = wv.isInstance() && Climate.isCoveCopy(wv.getInstanceTemplateChunks());
+		}
+		return coveCopy;
+	}
+
+	// The place the player is in by where their part of the copy they're in is from. Copies of the surface have no weather,
+	// apart from the Tempoross fight's.
+	private Place placeInCopy()
+	{
+		if (isAtTempoross())
+		{
+			return Place.of(Island.TEMPOROSS_COVE);
+		}
+		WorldPoint from = WorldPoint.fromLocalInstance(client, playerPoint());
+		return climateMap == null || from.getY() < Climate.SURFACE_MAX_Y ? Place.NONE
+			: Climate.placeOf(climateMap.at(from.getX(), from.getY()), from.getY(), winter);
+	}
+
 	private boolean isOutdoors()
 	{
-		if (client.getGameState() != GameState.LOGGED_IN || client.getTopLevelWorldView().isInstance())
+		if (client.getGameState() != GameState.LOGGED_IN)
 		{
 			return false;
 		}
 		LocalPoint lp = playerPoint();
-		return lp != null && client.getTopLevelWorldView().getBaseY() + lp.getSceneY() < SURFACE_MAX_Y;
+		if (lp == null)
+		{
+			return false;
+		}
+		WorldView wv = client.getTopLevelWorldView();
+		if (wv.isInstance())
+		{
+			return placeInCopy() != Place.NONE;
+		}
+		int y = wv.getBaseY() + lp.getSceneY();
+		return y < Climate.SURFACE_MAX_Y || climateMap != null && climateMap.at(wv.getBaseX() + lp.getSceneX(), y) != 0;
 	}
 
 	// The middle of the player's tile in the main world, or null if that isn't known. A boat is a small world of its
@@ -549,6 +697,14 @@ public class DynamicWeatherPlugin extends Plugin
 		return lp == null ? null : LocalPoint.fromScene(lp.getSceneX(), lp.getSceneY(), wv);
 	}
 
+	// Where the player is drawn, which trails behind their tile as they walk. The game hides roofs by this.
+	private LocalPoint shownPoint(LocalPoint centre)
+	{
+		Player player = client.getLocalPlayer();
+		WorldView own = player.getWorldView();
+		return own == null || own.isTopLevel() ? player.getLocalLocation() : centre;
+	}
+
 	private void startWeather()
 	{
 		if (!built)
@@ -564,12 +720,21 @@ public class DynamicWeatherPlugin extends Plugin
 		active = true;
 	}
 
+	// Changes the models' colours, if there are any yet.
+	void rebuild()
+	{
+		if (built)
+		{
+			buildModels();
+		}
+	}
+
 	// Readies the models in the chosen colours; only ones whose colour changed are made again.
 	private void buildModels()
 	{
-		rain.build(config.rainColour(), hdWeather::setUnlit);
-		snow.build(config.snowColour(), hdWeather::setUnlit);
-		sand.build(config.sandTint(), hdWeather::setUnlit);
+		rain.build();
+		snow.build();
+		sand.build();
 	}
 
 	private void stopWeather()

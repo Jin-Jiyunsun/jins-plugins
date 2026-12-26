@@ -146,6 +146,27 @@ enum Region
 		this.marks = marks;
 	}
 
+	// Whether 117 HD's winter theme turns the ground white this far north, in world coordinates. The warm parts of the
+	// south never do. It matches about 95% of its ground.
+	boolean turnsWhite(int y)
+	{
+		switch (this)
+		{
+			case DESERT:
+			case KARAMJA:
+			case EASTERN_SEA:
+				return false;
+			case VARLAMORE:
+				return y >= 3192;
+			case FELDIP:
+				return y >= 2951;
+			case ISLE_OF_SOULS:
+				return y >= 2744;
+			default:
+				return true;
+		}
+	}
+
 	// The region a place in world coordinates is in.
 	static Region at(int x, int y)
 	{

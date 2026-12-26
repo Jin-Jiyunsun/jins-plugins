@@ -62,8 +62,9 @@ class View
 	// How far past the edges of the screen things are still drawn, besides their own size.
 	private final float margin;
 
+	// The centre is the player's tile, and the player is where they're drawn.
 	// The view of the last frame, if there was one, shows how fast the camera is moving.
-	View(Client client, WorldView wv, Climate climate, Terrain terrain, LocalPoint centre, boolean indoors,
+	View(Client client, WorldView wv, Climate climate, Terrain terrain, LocalPoint centre, LocalPoint player,
 		int nearCamera, float margin, float dt, View last)
 	{
 		this.wv = wv;
@@ -117,12 +118,13 @@ class View
 		Scene scene = wv.getScene();
 		int mode = scene == null ? 0 : scene.getRoofRemovalMode();
 		// A roof removal plugin turns the game's option on, then hides only some roofs, such as the one over the player.
-		upperHidden = mode == 0 && (indoors || client.getVarbitValue(VarbitID.OPTION_HIDE_ROOFTOPS) != 0);
+		upperHidden = mode == 0 && (Terrain.isRoofed(wv, player.getSceneX(), player.getSceneY())
+			|| client.getVarbitValue(VarbitID.OPTION_HIDE_ROOFTOPS) != 0);
 		roofIds = mode == 0 ? null : scene.getRoofs();
 		if (roofIds != null)
 		{
 			roofOffset = (roofIds[0].length - wv.getSizeX()) / 2;
-			findHiddenRoofs(client, wv, mode);
+			findHiddenRoofs(client, wv, player, mode);
 		}
 	}
 
@@ -134,12 +136,12 @@ class View
 
 	// Works out which roofs the roof removal plugin is hiding, the way the game does from the tiles it names: the
 	// player's, the hovered one, the walk destination's, and those between the camera and the player.
-	private void findHiddenRoofs(Client client, WorldView wv, int mode)
+	private void findHiddenRoofs(Client client, WorldView wv, LocalPoint player, int mode)
 	{
 		hiddenRoofs = new int[MAX_HIDDEN];
 		if ((mode & Constants.ROOF_FLAG_POSITION) != 0)
 		{
-			hideRoofsAt(centre.getX(), centre.getY());
+			hideRoofsAt(player.getX(), player.getY());
 		}
 		if ((mode & Constants.ROOF_FLAG_HOVERED) != 0)
 		{
@@ -159,8 +161,8 @@ class View
 		}
 		if ((mode & Constants.ROOF_FLAG_BETWEEN) != 0)
 		{
-			float dx = centre.getX() - cameraEast;
-			float dy = centre.getY() - cameraNorth;
+			float dx = player.getX() - cameraEast;
+			float dy = player.getY() - cameraNorth;
 			int steps = Math.min(64, (int) (Math.sqrt(dx * dx + dy * dy) / (Perspective.LOCAL_TILE_SIZE / 2f)));
 			for (int i = 0; i < steps; i++)
 			{

@@ -1,12 +1,10 @@
 package com.dynamicweather;
 
-import java.awt.Color;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import net.runelite.api.Client;
-import net.runelite.api.JagexColor;
 import net.runelite.api.Model;
 import net.runelite.api.ModelData;
 
@@ -45,9 +43,8 @@ class Batches
 	}
 
 	private final Client client;
-	private final Color colour;
-	// Told about each new model.
-	private final Consumer<Model[]> onBuild;
+	// Packed, for each corner of a triangle.
+	private final short[] colours;
 
 	private final List<Batch> batches = new ArrayList<>();
 	// How many of them are in use this frame.
@@ -70,9 +67,9 @@ class Batches
 		return CIRCLES[sides];
 	}
 
-	boolean isFor(Color colour)
+	boolean isFor(short[] colours)
 	{
-		return this.colour.equals(colour);
+		return Arrays.equals(this.colours, colours);
 	}
 
 	void begin(View view)
@@ -115,7 +112,8 @@ class Batches
 	}
 
 	// Draws a thin upright shape between two places, always turned to show its full width to the camera.
-	// It's a strip of two triangles, or with a point at its top just one.
+	// It's a strip of two triangles, or with a point at its top just one. That one can lean back, with its point up to this
+	// many times its length further away: it looks the same, but faces the sky more for renderers which light it.
 	void addLine(float east, float down, float north, float topEast, float topDown, float topNorth, float width, boolean pointed)
 	{
 		float ux = topEast - east;
@@ -249,10 +247,25 @@ class Batches
 		}
 		Model model = base.shallowCopy().cloneVertices()
 			.light(AMBIENT, CONTRAST, ModelData.DEFAULT_X, ModelData.DEFAULT_Y, ModelData.DEFAULT_Z);
+		if (colours[0] != colours[1])
+		{
+			Arrays.fill(model.getFaceColors1(), colours[0] & 0xffff);
+		}
 		// Measured now, while the triangles reach all the way out; the renderers keep this from here on.
 		model.calculateBoundsCylinder();
-		onBuild.accept(new Model[]{model});
 		return new Batch(model);
+	}
+
+	// Puts a triangle's corners where no other's are, as merging joins corners which share a place. It has to face up:
+	// 117 HD lights every triangle by the way it faced when the model was made, however it's drawn later.
+	static void spread(int i, float[] x, float[] y, float[] z)
+	{
+		for (int v = 0; v < 3; v++)
+		{
+			x[v] = (i % 2 == 0 ? REACH : -REACH) + v;
+			y[v] = (i % 4 < 2 ? -REACH_UP : REACH) + i;
+			z[v] = (v == 1 ? -REACH : REACH) + i;
+		}
 	}
 
 	private ModelData buildBase(int size)
@@ -262,17 +275,11 @@ class Batches
 		{
 			// Loaded for each one, as cloneVertices copies the arrays in place and returns the same model.
 			ModelData md = client.loadModelData(TRIANGLE_MODEL).cloneVertices();
-			// Every corner gets a place of its own, as merging joins corners which share one.
-			for (int v = 0; v < 3; v++)
-			{
-				md.getVerticesX()[v] = (i % 2 == 0 ? REACH : -REACH) + v;
-				md.getVerticesY()[v] = (i % 4 < 2 ? -REACH_UP : REACH) + i;
-				md.getVerticesZ()[v] = (v == 1 ? REACH : -REACH) + i;
-			}
+			spread(i, md.getVerticesX(), md.getVerticesY(), md.getVerticesZ());
 			triangles[i] = md;
 		}
 		return client.mergeModels(triangles).cloneColors()
-			.recolor(TRIANGLE_COLOUR, JagexColor.rgbToHSL(colour.getRGB(), 1.0));
+			.recolor(TRIANGLE_COLOUR, colours[1]);
 	}
 
 	// For the debug plugin.

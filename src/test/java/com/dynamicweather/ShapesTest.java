@@ -37,6 +37,26 @@ public class ShapesTest
 	}
 
 	@Test
+	public void splashesOnWallsAlwaysFall()
+	{
+		for (float[][] frames : RainShapes.wallSplashes())
+		{
+			for (int i = 0; i < frames[0].length; i += 4)
+			{
+				float last = 0;
+				for (float[] droplets : frames)
+				{
+					assertTrue("Falls", droplets[i + 2] > last);
+					assertTrue("In front of the wall", droplets[i + 1] > 0);
+					last = droplets[i + 2];
+					double reach = Math.hypot(Math.hypot(droplets[i], droplets[i + 1]), droplets[i + 2]) + Rain.DROPLET_WIDTH / 2;
+					assertTrue("Reaches " + reach, reach <= RainShapes.WALL_REACH && droplets[i + 3] <= RainShapes.WALL_REACH);
+				}
+			}
+		}
+	}
+
+	@Test
 	public void dropletsStayWithinTheSplashReach()
 	{
 		for (float[][] frames : RainShapes.splashes())

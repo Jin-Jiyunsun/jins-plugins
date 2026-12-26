@@ -21,6 +21,9 @@ class RainShapes
 	static final int SPLASH_FRAMES = SPLASH_OUT.length;
 	// No droplet gets further than this from where the drop landed.
 	static final float SPLASH_REACH = 30;
+	// How far droplets off a wall fall besides being thrown, and the furthest any of them gets.
+	private static final float WALL_FALL = 14;
+	static final float WALL_REACH = 45;
 
 	// Fills in a flat ring, with two triangles of 6 numbers each for every side.
 	static void ring(float[] ring, float reach, float width)
@@ -70,6 +73,37 @@ class RainShapes
 					frame[d * 4 + 1] = -droplets[d][2] * SPLASH_UP[f];
 					frame[d * 4 + 2] = (float) Math.sin(direction) * out;
 					frame[d * 4 + 3] = droplets[d][3] * SPLASH_LENGTH[f];
+				}
+				splashes[s][f] = frame;
+			}
+		}
+		return splashes;
+	}
+
+	// The same shapes coming off a wall, where every droplet is thrown out and falls. There are 4 numbers for each: how far
+	// along the wall, out from it and down it is, and its length.
+	static float[][][] wallSplashes()
+	{
+		float[][][] splashes = new float[SPLASHES.length][SPLASH_FRAMES][];
+		for (int s = 0; s < splashes.length; s++)
+		{
+			float[][] droplets = SPLASHES[s];
+			for (int f = 0; f < SPLASH_FRAMES; f++)
+			{
+				float t = SPLASH_OUT[f];
+				float[] frame = new float[droplets.length * 4];
+				for (int d = 0; d < droplets.length; d++)
+				{
+					double direction = Math.toRadians(droplets[d][0]);
+					// How far it gets each way over the whole splash, before falling.
+					float along = (float) Math.cos(direction) * droplets[d][1] * 0.8f;
+					float down = droplets[d][1] * (0.3f + 0.25f * (1 + (float) Math.sin(direction)));
+					float out = droplets[d][2] / 2;
+					int at = d * 4;
+					frame[at] = along * t;
+					frame[at + 1] = out * (1 + t);
+					frame[at + 2] = down * t + WALL_FALL * t * t;
+					frame[at + 3] = droplets[d][3] * SPLASH_LENGTH[f];
 				}
 				splashes[s][f] = frame;
 			}

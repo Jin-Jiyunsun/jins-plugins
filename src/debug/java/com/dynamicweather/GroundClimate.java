@@ -79,7 +79,11 @@ class GroundClimate
 				int worldX = baseX - MARGIN + from / WIDE_TILES;
 				int worldY = baseY - MARGIN + from % WIDE_TILES;
 				boolean isCold = cold != null && cold[x + MARGIN][y + MARGIN];
-				Island island = isCold ? Island.at(worldX, worldY, islands) : null;
+				Island island = Island.at(worldX, worldY, islands);
+				if (island != null && island.isCold() && !isCold)
+				{
+					island = null;
+				}
 				places[x][y] = island != null ? Place.of(island) : Place.of(regionAt(worldX, worldY), isCold);
 			}
 		}
@@ -156,7 +160,8 @@ class GroundClimate
 				return true;
 			}
 		}
-		return Island.at(x, y, islands) != null;
+		Island island = Island.at(x, y, islands);
+		return island != null && island.isCold();
 	}
 
 	// Returns whether any of the ground is snow.

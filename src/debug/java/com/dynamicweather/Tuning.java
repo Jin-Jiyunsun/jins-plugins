@@ -101,9 +101,31 @@ class Tuning
 		rain.rippleMillis = number("rain.rippleMillis", Rain.RIPPLE_MILLIS);
 		rain.rippleWidth = number("rain.rippleWidth", Rain.RIPPLE_WIDTH);
 		rain.ripplePixels = number("rain.ripplePixels", Rain.RIPPLE_PIXELS);
+		weather.snow.hdBrightness = number("snow.hdBrightness", Snow.HD_BRIGHTNESS);
+		weather.snow.hdNightBrightness = number("snow.hdNightBrightness", Snow.HD_NIGHT_BRIGHTNESS);
+		weather.snow.hdTint = corners(number("snow.hdTint", Snow.HD_TINT));
+		weather.snow.hdNightTint = corners(number("snow.hdNightTint", Snow.HD_NIGHT_TINT));
+		weather.snow.hdSunBrightness = number("snow.hdSunBrightness", Snow.HD_SUN_BRIGHTNESS);
+		weather.snow.hdSunTint = corners(number("snow.hdSunTint", Snow.HD_SUN_TINT));
+		weather.snow.hdWarmth = Math.round(number("snow.hdWarmth", Snow.HD_WARMTH));
 		weather.snow.fullPixels = number("snow.fullPixels", Snow.FULL_PIXELS);
 		weather.snow.farPixels = number("snow.farPixels", Snow.FAR_PIXELS);
 		rain.dropletWidth = number("rain.dropletWidth", Rain.DROPLET_WIDTH);
+		rain.dropletLength = number("rain.dropletLength", Rain.DROPLET_LENGTH);
+		rain.hdBrightness = number("rain.hdBrightness", Rain.HD_BRIGHTNESS);
+		rain.hdNightBrightness = number("rain.hdNightBrightness", Rain.HD_NIGHT_BRIGHTNESS);
+		rain.hdTint = corners(number("rain.hdTint", Rain.HD_TINT));
+		rain.hdNightTint = corners(number("rain.hdNightTint", Rain.HD_NIGHT_TINT));
+		rain.hdSunBrightness = number("rain.hdSunBrightness", Rain.HD_SUN_BRIGHTNESS);
+		rain.hdSunTint = corners(number("rain.hdSunTint", Rain.HD_SUN_TINT));
+		rain.hdWarmth = Math.round(number("rain.hdWarmth", HdColour.WARMTH));
+		weather.sand.hdSaturation = number("sand.hdSaturation", Sand.HD_SATURATION);
+		weather.sand.hdSunLightness = number("sand.hdSunLightness", Sand.HD_SUN_LIGHTNESS);
+		weather.sand.hdLightness = number("sand.hdLightness", Sand.HD_LIGHTNESS);
+		rain.colour = colour("rain.colour", Rain.COLOUR);
+		weather.snow.colour = colour("snow.colour", Snow.COLOUR);
+		weather.sand.colour = colour("sand.colour", Sand.COLOUR);
+		weather.rebuild();
 		rain.startHeight = (int) number("rain.startHeight", Rain.START_HEIGHT);
 		rain.radius = number("rain.radius", Falling.RADIUS);
 		weather.snow.startHeight = (int) number("snow.startHeight", Snow.START_HEIGHT);
@@ -119,13 +141,55 @@ class Tuning
 		sand.weave = number("sand.weave", Sand.WEAVE);
 		sand.speedVariation = number("sand.speedVariation", Sand.SPEED_VARIATION);
 		sand.climb = number("sand.climb", Sand.CLIMB);
+		sand.waveThickness = Math.max(0.01f, number("sand.waveThickness", Sand.WAVE_THICKNESS));
+		sand.waveLength = Math.max(0.1f, number("sand.waveLength", Sand.WAVE_LENGTH));
+		sand.waveSqueeze = Math.max(0, Math.min(1.5f, number("sand.waveSqueeze", Sand.WAVE_SQUEEZE)));
+		sand.shelter.length = Math.max(0, number("sand.shelter", Shelter.LENGTH));
+		sand.waterSeconds = Math.max(0, number("sand.waterSeconds", Sand.WATER_SECONDS));
+		sand.waveHeight = number("sand.waveHeight", Sand.WAVE_HEIGHT);
+		sand.waveSpeed = number("sand.waveSpeed", Sand.WAVE_SPEED);
+		sand.waveStrays = Math.max(0, Math.min(1, number("sand.waveStrays", Sand.WAVE_STRAYS)));
+		SandWaves front = sand.front;
+		front.spread = Math.max(0, Math.min(1, number("sand.waveSpread", SandWaves.SPREAD)));
+		front.curve = Math.max(0, Math.min(1, number("sand.waveCurve", SandWaves.CURVE)));
+		front.bend = Math.max(0, Math.min(0.95f, number("sand.waveBend", SandWaves.BEND)));
+		front.bendLength = Math.max(0.1f, number("sand.waveBendLength", SandWaves.BEND_LENGTH));
+		front.stretch = Math.max(0.5f, number("sand.waveStretch", SandWaves.STRETCH));
+		front.missing = Math.max(0, Math.min(1, number("sand.waveBreak", SandWaves.BREAK)));
+		Whirlwinds whirlwinds = weather.sand.whirlwinds;
+		whirlwinds.share = number("sand.whirlShare", Whirlwinds.SHARE);
+		whirlwinds.seconds = Math.max(1, number("sand.whirlSeconds", Whirlwinds.SECONDS));
+		whirlwinds.loop = number("sand.whirlLoop", Whirlwinds.LOOP);
+		whirlwinds.core = Math.max(0, Math.min(0.9f, number("sand.whirlCore", Whirlwinds.CORE)));
+		whirlwinds.lift = number("sand.whirlLift", Whirlwinds.LIFT);
+		whirlwinds.size = Math.max(0.1f, number("sand.whirlSize", 1));
+		DustDevils devils = weather.sand.dustDevils;
+		devils.share = number("sand.devilShare", DustDevils.SHARE);
+		devils.seconds = Math.max(1, number("sand.devilSeconds", DustDevils.SECONDS));
+		devils.life = number("sand.devilLife", DustDevils.LIFE);
+		devils.form = Math.max(0.1f, number("sand.devilForm", DustDevils.FORM));
+		devils.scatter = Math.max(0.1f, number("sand.devilScatter", DustDevils.SCATTER));
+		devils.spread = number("sand.devilSpread", DustDevils.SPREAD);
+		devils.specks = Math.round(number("sand.devilSpecks", DustDevils.SPECKS));
+		devils.width = number("sand.devilWidth", DustDevils.WIDTH);
+		devils.height = number("sand.devilHeight", DustDevils.HEIGHT);
+		devils.spin = number("sand.devilSpin", DustDevils.SPIN);
+		devils.rise = Math.max(0.1f, number("sand.devilRise", DustDevils.RISE));
+		devils.wander = number("sand.devilWander", DustDevils.WANDER);
+		devils.wanderSeconds = Math.max(1, number("sand.devilWanderSeconds", DustDevils.WANDER_SECONDS));
+		Gusts gusts = weather.gusts;
+		gusts.strength = number("gust.strength", 1);
+		gusts.sweep = Math.max(1, number("gust.sweep", Gusts.SWEEP));
+		gusts.swing = number("gust.swing", Gusts.SWING);
+		float shortest = Math.max(0.5f, number("gust.shortest", Gusts.SHORTEST));
+		gusts.build(shortest, Math.max(shortest, number("gust.longest", Gusts.LONGEST)),
+			Math.max(0, number("gust.calm", Gusts.CALM)), number("gust.bursts", Gusts.BURSTS));
 		Falling.windDegrees = number("wind.degrees", Falling.WIND_DEGREES);
 		Falling.fade = new Fade(number("fade.start", Falling.FADE_START), number("fade.power", Falling.FADE_POWER));
 		Falling.landedTiles = number("landed.tiles", Falling.LANDED_TILES);
 		Falling.landedFadeStart = number("landed.fadeStart", Falling.LANDED_FADE_START);
 		SkyTint sky = weather.skyTint;
-		sky.rain = colour("gpu.rainColour", SkyTint.RAIN);
-		sky.snow = colour("gpu.snowColour", SkyTint.SNOW);
+		Sky.skyWait = Math.max(0, number("sky.wait", Sky.SKY_WAIT));
 		sky.most = number("gpu.most", SkyTint.MOST);
 		sky.fullDepth = number("gpu.fullDepth", SkyTint.FULL_DEPTH);
 		sky.sandFullDepth = number("gpu.sandFullDepth", SkyTint.SAND_FULL_DEPTH);
@@ -150,12 +214,15 @@ class Tuning
 	{
 		String t = type.name() + ".";
 		return new WeatherSettings(
-			new WeatherSettings.Fall(number(t + "drops", s.rain.drops), number(t + "angle", s.rain.angle), number(t + "speed", s.rain.speed)),
+			new WeatherSettings.Fall(number(t + "drops", s.rain.drops), number(t + "angle", s.rain.angle), number(t + "speed", s.rain.speed),
+				number(t + "gust", s.rain.gust)),
 			number(t + "splashes", s.splashes),
-			new WeatherSettings.Fall(number(t + "flakes", s.snow.drops), number(t + "snowAngle", s.snow.angle), number(t + "snowSpeed", s.snow.speed)),
+			new WeatherSettings.Fall(number(t + "flakes", s.snow.drops), number(t + "snowAngle", s.snow.angle), number(t + "snowSpeed", s.snow.speed),
+				number(t + "snowGust", s.snow.gust)),
 			number(t + "sway", s.sway),
-			number(t + "sand", s.sand), number(t + "sandSpeed", s.sandSpeed),
-			number(t + "fog", s.fogDepth), number(t + "groundFog", s.groundFog),
+			number(t + "sand", s.sand), number(t + "sandSpeed", s.sandSpeed), number(t + "sandGust", s.sandGust),
+			number(t + "fog", s.fogDepth), number(t + "groundFog", s.groundFog), number(t + "clouds", s.clouds),
+			number(t + "night", s.night), number(t + "nightBlue", s.nightBlue),
 			number(t + "sun", s.sunlight), number(t + "ambient", s.ambientLight));
 	}
 
@@ -172,6 +239,11 @@ class Tuning
 			log.warn("Tuning has a bad colour for {}: {}", name, value);
 			return usual;
 		}
+	}
+
+	private static int corners(float value)
+	{
+		return Math.max(-3, Math.min(3, Math.round(value)));
 	}
 
 	private float number(String name, float usual)

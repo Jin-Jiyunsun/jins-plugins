@@ -2,6 +2,8 @@ package com.dynamicweather;
 
 import com.google.inject.Provides;
 import javax.inject.Inject;
+import net.runelite.client.eventbus.EventBus;
+import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
@@ -26,6 +28,9 @@ public class DynamicWeatherDebugPlugin extends Plugin
 	private ClientThread clientThread;
 
 	@Inject
+	private EventBus eventBus;
+
+	@Inject
 	private PluginManager pluginManager;
 
 	@Inject
@@ -40,15 +45,24 @@ public class DynamicWeatherDebugPlugin extends Plugin
 	@Inject
 	private Tuning tuning;
 
+	private EventBus.Subscriber before;
+	private EventBus.Subscriber after;
+	private long frameStart;
+
 	@Override
 	protected void startUp()
 	{
+		// Around the main plugin's own, which runs at -1.
+		before = eventBus.register(BeforeRender.class, e -> frameStart = System.nanoTime(), -0.9f);
+		after = eventBus.register(BeforeRender.class, e -> overlay.frameTook(System.nanoTime() - frameStart), -1.1f);
 		overlayManager.add(overlay);
 	}
 
 	@Override
 	protected void shutDown()
 	{
+		eventBus.unregister(before);
+		eventBus.unregister(after);
 		overlayManager.remove(overlay);
 		tuning.stop();
 		if (overlay.weather != null)
@@ -56,6 +70,7 @@ public class DynamicWeatherDebugPlugin extends Plugin
 			overlay.weather.rain.splashShape = -1;
 			overlay.weather.clock.reset();
 			overlay.weather.nearCamera = DynamicWeatherPlugin.NEAR_CAMERA;
+			overlay.weather.hdWeather.setSending(true);
 			tuneSnow(overlay.weather, Snow.SIZE, -1, Snow.REST_MILLIS, Snow.DETAIL);
 		}
 		overlay.weather = null;
@@ -85,6 +100,7 @@ public class DynamicWeatherDebugPlugin extends Plugin
 				overlay.weather.clock.setSpeed(config.clockSpeed());
 			}
 			overlay.weather.nearCamera = config.nearCamera();
+			overlay.weather.hdWeather.setSending(config.hdApi());
 			tuneSnow(overlay.weather, config.flakeSize(), config.flakeShape().ordinal() - 1, config.restMillis(), config.flakeDetail());
 		}
 	}
@@ -92,10 +108,35 @@ public class DynamicWeatherDebugPlugin extends Plugin
 	@Subscribe
 	public void onConfigChanged(ConfigChanged event)
 	{
-		if (event.getGroup().equals("dynamic-weather-debug") && event.getKey().equals("skipAhead") && overlay.weather != null)
+		if (!event.getGroup().equals("dynamic-weather-debug") || overlay.weather == null)
+		{
+			return;
+		}
+		if (event.getKey().equals("skipAhead"))
 		{
 			clientThread.invoke(this::skipAhead);
 		}
+		else if (event.getKey().equals("skipToStormyDay"))
+		{
+			clientThread.invoke(this::skipToStormyDay);
+		}
+	}
+
+	// Islands have none, as they have weather of their own.
+	private void skipToStormyDay()
+	{
+		DynamicWeatherPlugin weather = overlay.weather;
+		if (weather == null || weather.place() == null || weather.place().island != null)
+		{
+			return;
+		}
+		WeatherClock.Spell spell = WeatherClock.spell(weather.place(), weather.clock.now());
+		do
+		{
+			spell = WeatherClock.spell(weather.place(), spell.end);
+		}
+		while (spell.strength != WeatherClock.STORMY_DAY);
+		weather.clock.move(spell.start - SKIP_EARLY);
 	}
 
 	// Moves the clock to just before the next spell where the player is, or the end of the one going on.

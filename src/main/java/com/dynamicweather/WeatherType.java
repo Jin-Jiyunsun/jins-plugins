@@ -6,21 +6,23 @@ public enum WeatherType
 {
 	// Follows the weather clock.
 	NATURAL("Natural", null),
-	CLEAR("Clear", new WeatherSettings(Fall.NONE, 100, Fall.NONE, 0, 0, 0, 0, 0, 100, 100)),
-	// Rain drops, angle and speed, then 117 HD's fog depth, ground fog, sunlight and ambient light.
-	DRIZZLE("Drizzle", rain(400, 5, 16, 10, 1, 30, 90)),
-	RAIN("Rain", rain(1000, 17, 20, 20, 5, 21, 80)),
-	DOWNPOUR("Downpour", rain(1500, 8, 22, 30, 6, 17, 80)),
-	STORM("Storm", rain(2000, 40, 25, 40, 8, 10, 80)),
+	CLEAR("Clear", new WeatherSettings(Fall.NONE, 100, Fall.NONE, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 100)),
+	// Rain drops, angle, speed and how hard gusts blow, then for 117 HD: fog depth, ground fog, clouds,
+	// how bright and how blue those are at night, sunlight and ambient light. Light weather lets the most of the night
+	// sky through, and the heaviest is darkest.
+	DRIZZLE("Drizzle", rain(400, 5, 16, 1.5f, 10, 1, 45, 20, 80, 30, 90)),
+	RAIN("Rain", rain(1000, 17, 20, 4, 20, 5, 95, 25, 60, 21, 80)),
+	DOWNPOUR("Downpour", rain(1500, 8, 22, 4, 30, 6, 98, 21, 50, 17, 80)),
+	STORM("Storm", rain(2000, 40, 25, 10, 40, 8, 99, 17, 40, 10, 80)),
 	// The same for snowflakes, with how far they sway after their speed.
-	LIGHT_SNOW("Light snow", snow(500, 10, 1.3f, 30, 10, 2, 70, 95)),
-	SNOW("Snow", snow(1500, 15, 2, 30, 25, 5, 50, 90)),
-	HEAVY_SNOW("Heavy snow", snow(2500, 15, 2, 30, 40, 8, 40, 88)),
-	BLIZZARD("Blizzard", snow(2500, 50, 3.5f, 45, 60, 10, 30, 85)),
-	// Sand, its speed, then the same for 117 HD, whose desert has a fog depth of up to 50 already.
-	DUSTY_WIND("Dusty wind", sand(350, 5, 50, 4, 80, 96)),
-	SANDSTORM("Sandstorm", sand(1100, 7.5f, 60, 10, 40, 88)),
-	HEAVY_SANDSTORM("Heavy sandstorm", sand(1600, 9, 75, 18, 20, 80)),
+	LIGHT_SNOW("Light snow", snow(800, 10, 1.3f, 0.8f, 30, 10, 2, 50, 34, 75, 70, 95)),
+	SNOW("Snow", snow(2000, 15, 2, 1.8f, 30, 25, 5, 96, 42, 50, 50, 90)),
+	HEAVY_SNOW("Heavy snow", snow(2500, 15, 2, 2.2f, 30, 40, 8, 98, 36, 45, 40, 88)),
+	BLIZZARD("Blizzard", snow(2500, 50, 3.5f, 5, 45, 60, 10, 99, 30, 35, 30, 85)),
+	// Sand, its speed and how hard gusts blow it, then the same for 117 HD, whose desert has a fog depth of up to 50 already.
+	DUSTY_WIND("Dusty wind", sand(350, 4.2f, 2, 50, 4, 30, 28, 0, 80, 96)),
+	SANDSTORM("Sandstorm", sand(7000, 4.4f, 2, 60, 10, 92, 28, 0, 40, 88)),
+	HEAVY_SANDSTORM("Heavy sandstorm", sand(10500, 5, 3, 75, 18, 99, 28, 0, 20, 80)),
 	// Uses the player's own settings.
 	CUSTOM("Custom", null);
 
@@ -33,19 +35,19 @@ public enum WeatherType
 		this.settings = settings;
 	}
 
-	private static WeatherSettings rain(int drops, int angle, int speed, int fogDepth, int groundFog, int sunlight, int ambientLight)
+	private static WeatherSettings rain(int drops, int angle, int speed, float gust, int fogDepth, int groundFog, int clouds, int night, int nightBlue, int sunlight, int ambientLight)
 	{
-		return new WeatherSettings(new Fall(drops, angle, speed), 100, Fall.NONE, 0, 0, 0, fogDepth, groundFog, sunlight, ambientLight);
+		return new WeatherSettings(new Fall(drops, angle, speed, gust), 100, Fall.NONE, 0, 0, 0, 0, fogDepth, groundFog, clouds, night, nightBlue, sunlight, ambientLight);
 	}
 
-	private static WeatherSettings snow(int flakes, int angle, float speed, int sway, int fogDepth, int groundFog, int sunlight, int ambientLight)
+	private static WeatherSettings snow(int flakes, int angle, float speed, float gust, int sway, int fogDepth, int groundFog, int clouds, int night, int nightBlue, int sunlight, int ambientLight)
 	{
-		return new WeatherSettings(Fall.NONE, 100, new Fall(flakes, angle, speed), sway, 0, 0, fogDepth, groundFog, sunlight, ambientLight);
+		return new WeatherSettings(Fall.NONE, 100, new Fall(flakes, angle, speed, gust), sway, 0, 0, 0, fogDepth, groundFog, clouds, night, nightBlue, sunlight, ambientLight);
 	}
 
-	private static WeatherSettings sand(int sand, float speed, int fogDepth, int groundFog, int sunlight, int ambientLight)
+	private static WeatherSettings sand(int sand, float speed, float gust, int fogDepth, int groundFog, int clouds, int night, int nightBlue, int sunlight, int ambientLight)
 	{
-		return new WeatherSettings(Fall.NONE, 100, Fall.NONE, 0, sand, speed, fogDepth, groundFog, sunlight, ambientLight);
+		return new WeatherSettings(Fall.NONE, 100, Fall.NONE, 0, sand, speed, gust, fogDepth, groundFog, clouds, night, nightBlue, sunlight, ambientLight);
 	}
 
 	@Override

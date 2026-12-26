@@ -1,6 +1,7 @@
 package com.dynamicweather;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public class WeatherSettingsTest
@@ -40,6 +41,45 @@ public class WeatherSettingsTest
 	public void snowAndSandCalmDownToo()
 	{
 		assertEquals(1.3, between(WeatherType.BLIZZARD, WeatherType.CLEAR, 1).snow.speed, 0.01);
-		assertEquals(5, between(WeatherType.HEAVY_SANDSTORM, WeatherType.CLEAR, 1).sandSpeed, 0.01);
+		assertEquals(WeatherType.DUSTY_WIND.settings.sandSpeed, between(WeatherType.HEAVY_SANDSTORM, WeatherType.CLEAR, 1).sandSpeed, 0.01);
+	}
+
+	@Test
+	public void customWeatherIsLitLikeWhatItsMadeOf()
+	{
+		WeatherSettings custom = WeatherSettings.custom(new DynamicWeatherConfig()
+		{
+			@Override
+			public int rainDrops()
+			{
+				return 0;
+			}
+
+			@Override
+			public int snowflakes()
+			{
+				return 1000;
+			}
+
+			@Override
+			public int skyTintStrength()
+			{
+				return 100;
+			}
+		});
+		assertEquals(WeatherType.SNOW.settings.sunlight, custom.sunlight, 0.01f);
+		assertEquals(SkyTint.FULL_DEPTH, custom.fogDepth, 0.01f);
+	}
+
+	@Test
+	public void slowSnowTakesLongerToComeDownThanRain()
+	{
+		WeatherSettings clear = WeatherType.CLEAR.settings;
+		WeatherSettings light = WeatherType.LIGHT_SNOW.settings;
+		WeatherSettings storm = WeatherType.STORM.settings;
+		assertEquals(12, WeatherSettings.fallSeconds(clear.calmBeside(light), light.calmBeside(clear)), 0.1f);
+		float rain = WeatherSettings.fallSeconds(clear.calmBeside(storm), storm.calmBeside(clear));
+		assertTrue(rain > 0.9f && rain < 1.6f);
+		assertEquals(0, WeatherSettings.fallSeconds(clear, clear), 0);
 	}
 }

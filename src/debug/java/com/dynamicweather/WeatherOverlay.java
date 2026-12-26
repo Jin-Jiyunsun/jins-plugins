@@ -5,6 +5,7 @@ import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.util.List;
 import javax.inject.Inject;
+import net.runelite.api.Client;
 import net.runelite.client.ui.overlay.OverlayPanel;
 import net.runelite.client.ui.overlay.OverlayPosition;
 import net.runelite.client.ui.overlay.components.LineComponent;
@@ -14,17 +15,30 @@ import org.apache.commons.text.WordUtils;
 // Debug panel: the weather now, what it turns into and when, and how much is being drawn.
 class WeatherOverlay extends OverlayPanel
 {
+	// Of one spell; a stormy day has dozens.
+	private static final int MOST_CHANGES = 6;
 	private static final Color TITLE = new Color(0xFFB83F);
 	private static final Color NOW = new Color(0x7FD6FF);
 	private static final Color PEAK = new Color(0xFF9F7F);
 
+	@Inject
+	private Client client;
+
 	DynamicWeatherPlugin weather;
+	// The main plugin's time each frame, in nanoseconds.
+	private double took;
 
 	@Inject
 	WeatherOverlay()
 	{
 		setPosition(OverlayPosition.TOP_LEFT);
 		panelComponent.setPreferredSize(new Dimension(220, 0));
+	}
+
+	// Averaged over about a second.
+	void frameTook(long nanos)
+	{
+		took += (nanos - took) / 60;
 	}
 
 	@Override
@@ -50,6 +64,7 @@ class WeatherOverlay extends OverlayPanel
 			showClock(place, skies);
 		}
 
+		line("Wind now", String.format("%+.0f%%", weather.gustNow() * 100));
 		title("Drawn");
 		// Drawn this frame, then how many are moving, including those faded out or off screen.
 		line("Rain drops", weather.rain.drawn + " / " + skies.stream().mapToInt(sky -> sky.rain.count()).sum());
@@ -59,6 +74,7 @@ class WeatherOverlay extends OverlayPanel
 		line("Sand", weather.sand.drawn + " / " + skies.stream().mapToInt(sky -> sky.sand.count()).sum());
 		line("Objects / faces", weather.rain.objects() + weather.snow.objects() + weather.sand.objects()
 			+ " / " + (weather.rain.faces() + weather.snow.faces() + weather.sand.faces()));
+		line("Our time / FPS", String.format("%.2f ms / %d", took / 1e6, client.getFPS()));
 		return super.render(graphics);
 	}
 
@@ -90,14 +106,30 @@ class WeatherOverlay extends OverlayPanel
 			}
 			return;
 		}
-		title(now < spell.start ? "Next weather" : "Coming up");
+		if (now >= spell.start)
+		{
+			showChanges("Coming up", place, spell, now);
+			spell = WeatherClock.spell(place, spell.end);
+		}
+		showChanges("Next weather", place, spell, now);
+	}
+
+	// What's still to come of a spell, and when, if anything is.
+	private void showChanges(String title, Place place, WeatherClock.Spell spell, long now)
+	{
+		int shown = 0;
+		WeatherType peak = spell.peak(place);
 		for (WeatherClock.Change change : WeatherClock.changes(place, spell))
 		{
-			if (change.start > now)
+			if (change.start > now && shown < MOST_CHANGES)
 			{
+				if (shown++ == 0)
+				{
+					title(spell.strength == WeatherClock.STORMY_DAY ? title + " (stormy day)" : title);
+				}
 				long left = (change.start - now) / 1000;
 				line(change.to == WeatherType.CLEAR ? "Clears up" : change.to.toString(), String.format("in %d:%02d", left / 60, left % 60),
-					change.to == spell.peak(place) ? PEAK : Color.WHITE);
+					change.to == peak && peak != WeatherType.CLEAR ? PEAK : Color.WHITE);
 			}
 		}
 	}
@@ -106,7 +138,7 @@ class WeatherOverlay extends OverlayPanel
 	private static String name(Place place)
 	{
 		String name = (place.island != null ? place.island.name() : place.region.name()).replace('_', ' ').toLowerCase();
-		return WordUtils.capitalize(name) + (place.island == null && place.cold ? " (snow)" : "");
+		return WordUtils.capitalize(name) + (place.winter ? " (winter)" : place.island == null && place.cold ? " (snow)" : "");
 	}
 
 	private void title(String text)

@@ -18,6 +18,11 @@ class Sky
 	private WeatherSettings to;
 	private long start;
 	private float seconds;
+	// How long the colour of the sky and the light wait before they change too, for the first drops to come into view.
+	private float wait;
+	// The share of the first drops' fall they wait for. Only the debug plugin changes it.
+	static final float SKY_WAIT = 0.8f;
+	static float skyWait = SKY_WAIT;
 
 	Sky(Place place, WeatherSettings weather)
 	{
@@ -25,21 +30,17 @@ class Sky
 		from = to = weather;
 	}
 
-	// Whether it has the say at a place.
-	boolean covers(Place other)
-	{
-		return place == null || place == other;
-	}
-
 	// Starts changing to another type or look, from how it is now.
 	void change(WeatherType type, WeatherSettings look, float seconds)
 	{
 		WeatherSettings now = now();
+		boolean sameType = type == this.type;
 		this.type = type;
 		this.seconds = Math.max(seconds, left());
 		to = look.calmBeside(now);
 		from = now.calmBeside(look);
 		start = System.nanoTime();
+		wait = sameType || this.seconds == 0 ? 0 : skyWait * WeatherSettings.fallSeconds(from, to);
 	}
 
 	// Seconds until it has finished changing.
@@ -53,6 +54,30 @@ class Sky
 	{
 		float left = left();
 		return left > 0 ? WeatherSettings.mix(from, to, 1 - left / seconds) : to;
+	}
+
+	// Whether the sky and light still wait for the first drops.
+	boolean isSkyWaiting()
+	{
+		return skyLeft() > seconds;
+	}
+
+	// Seconds until the sky and light have finished changing.
+	float skyLeft()
+	{
+		return Math.max(0, seconds + wait - (System.nanoTime() - start) / 1e9f);
+	}
+
+	// How far the sky has changed, from 0 to 1, starting and ending gently.
+	float skyProgress()
+	{
+		float left = Math.min(skyLeft(), seconds);
+		return left > 0 ? Quick.ease(1 - left / seconds) : 1;
+	}
+
+	WeatherSettings before()
+	{
+		return from;
 	}
 
 	WeatherSettings goal()

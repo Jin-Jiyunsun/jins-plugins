@@ -1,23 +1,21 @@
 package com.dynamicweather;
 
 import java.awt.Color;
-import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Map;
-import java.util.Objects;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.Model;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.PluginMessage;
 import net.runelite.client.plugins.PluginManager;
 
-// Asks 117 HD for fog, dimmed light and unlit drops through its plugin API. Without 117 HD nothing answers, and nothing happens.
+// Asks 117 HD for fog and dimmed light through its plugin API. Without 117 HD nothing answers, and nothing happens.
 @Slf4j
 @Singleton
 class HdWeather
@@ -26,6 +24,7 @@ class HdWeather
 	private static final String SENDER = API + ":dynamic-weather";
 	private static final String FROM_HD = API + ":117hd:";
 	private static final String HD_NAME = "117 HD";
+	private static final String HD_CONFIG = "hd";
 
 	@Inject
 	private EventBus eventBus;
@@ -36,17 +35,26 @@ class HdWeather
 	@Inject
 	private PluginManager pluginManager;
 
+	@Inject
+	private ConfigManager configManager;
+
 	// Whether 117 HD was running at the last tick.
 	private boolean active;
+	// Whether its API answered then.
+	private boolean answering;
+	// Whether anything is sent; only the debug plugin changes it.
+	private boolean sending = true;
 
 	// What 117 HD was last asked for; -1 means nothing.
 	private int fogDepth = -1;
 	private Color fogColour;
+	private Color nightColour;
 	private int groundFog;
+	private int clouds;
 	private int sunlight = -1;
 	private int ambientLight;
-	// Kept to send again if 117 HD restarts. Held weakly, so the ones the plugin has let go of are forgotten.
-	private final List<WeakReference<Model>> unlitModels = new ArrayList<>();
+	// When the last change will have faded in, by the system's timer.
+	private long fadeEnd = System.nanoTime();
 
 	void start()
 	{
@@ -61,31 +69,56 @@ class HdWeather
 		forget();
 	}
 
-	// The set and clear methods are called each tick, and only send when something changed. Changes fade over fadeSeconds.
-	void setFog(int depth, Color colour, int groundFog, float fadeSeconds)
+	// Off takes back everything 117 HD was asked for, and on asks again at the next tick.
+	void setSending(boolean sending)
+	{
+		if (sending == this.sending)
+		{
+			return;
+		}
+		post("command:reset", Map.of());
+		forget();
+		this.sending = sending;
+	}
+
+	// The set and clear methods are called each tick, and only send when something changed. Changes fade over fadeSeconds,
+	// and with 0 even one that's still fading in is there at once.
+	// The night colour is what it turns into after dark. Clouds are how much of the sky it covers, in percent, hiding the
+	// stars and the moon.
+	void setFog(int depth, Color colour, Color nightColour, int groundFog, int clouds, float fadeSeconds)
 	{
 		if (depth <= 0)
 		{
 			clearFog(fadeSeconds);
 			return;
 		}
-		if (depth == fogDepth && colour.equals(fogColour) && groundFog == this.groundFog)
+		if (depth == fogDepth && colour.equals(fogColour) && nightColour.equals(this.nightColour) && groundFog == this.groundFog && clouds == this.clouds
+			&& !cutsShort(fadeSeconds))
 		{
 			return;
 		}
 		fogDepth = depth;
 		fogColour = colour;
+		this.nightColour = nightColour;
 		this.groundFog = groundFog;
-		post("command:setFog", Map.of("depth", depth, "color", colour, "groundFog", groundFog / 100f, "fade", fadeSeconds));
+		this.clouds = clouds;
+		fades(fadeSeconds);
+		post("command:setFog", Map.of("depth", depth, "color", colour, "nightColor", nightColour, "groundFog", groundFog / 100f, "skyCover", clouds / 100f, "fade", fadeSeconds));
 	}
 
 	void clearFog(float fadeSeconds)
 	{
 		if (fogDepth == -1)
 		{
-			return;
+			if (!cutsShort(fadeSeconds))
+			{
+				return;
+			}
+			// Clearing what's cleared already would do nothing.
+			post("command:setFog", Map.of("depth", 0, "fade", fadeSeconds));
 		}
 		fogDepth = -1;
+		fades(fadeSeconds);
 		post("command:setFog", Map.of("depth", -1, "fade", fadeSeconds));
 	}
 
@@ -98,6 +131,7 @@ class HdWeather
 		}
 		this.sunlight = sunlight;
 		this.ambientLight = ambientLight;
+		fades(fadeSeconds);
 		post("command:setLight", Map.of("directional", sunlight / 100f, "ambient", ambientLight / 100f, "fade", fadeSeconds));
 	}
 
@@ -108,23 +142,18 @@ class HdWeather
 			return;
 		}
 		sunlight = -1;
+		fades(fadeSeconds);
 		post("command:setLight", Map.of("fade", fadeSeconds));
 	}
 
-	// Draws the models in exactly their own colour, without 117 HD's lighting or shadows.
-	void setUnlit(Model[] models)
+	private boolean cutsShort(float fadeSeconds)
 	{
-		unlitModels.removeIf(model -> model.get() == null);
-		for (Model model : models)
-		{
-			unlitModels.add(new WeakReference<>(model));
-		}
-		sendUnlit(models);
+		return fadeSeconds == 0 && fadeEnd - System.nanoTime() > 0;
 	}
 
-	private void sendUnlit(Model[] models)
+	private void fades(float seconds)
 	{
-		post("command:setUnlit", Map.of("models", models, "unlit", true));
+		fadeEnd = System.nanoTime() + (long) (seconds * 1e9f);
 	}
 
 	// Whether 117 HD was running at the last tick.
@@ -133,12 +162,46 @@ class HdWeather
 		return active;
 	}
 
+	// Whether it dims its light when asked, which takes its API.
+	boolean isDimming()
+	{
+		return active && answering;
+	}
+
+	// Whether its sky takes RuneLite's colour. At night, its day-night cycle uses its own instead.
+	boolean followsSkybox()
+	{
+		return "RUNELITE".equals(setting("defaultSkyColor"));
+	}
+
+	// Whether it's night in 117 HD, as far as its settings tell.
+	boolean isNight()
+	{
+		return active && HdClock.isNight(setting("daylightCycle"),
+			HdClock.place(setting("preciseLatitudeLongitude"), setting("latitudeDegrees"), setting("longitudeDegrees")),
+			System.currentTimeMillis());
+	}
+
+	// Whether 117 HD shows its winter theme.
+	boolean isWinter()
+	{
+		return active && HdClock.isWinter(setting("seasonalTheme"), setting("seasonalHemisphere"), LocalDate.now(ZoneOffset.UTC).getMonth());
+	}
+
+	private String setting(String key)
+	{
+		return configManager.getConfiguration(HD_CONFIG, key);
+	}
+
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
 		// Looked for each time, as the Plugin Hub can load it, update it or take it away at any point.
 		active = pluginManager.getPlugins().stream()
 			.anyMatch(p -> HD_NAME.equals(p.getName()) && pluginManager.isPluginActive(p));
+		// The answer comes before this returns.
+		answering = false;
+		post("command:ping", Map.of());
 	}
 
 	@Subscribe
@@ -151,17 +214,13 @@ class HdWeather
 		if (message.getName().equals("event:startup"))
 		{
 			// 117 HD (re)started without our requests; fog and light are sent again on the next tick.
-			clientThread.invoke(() ->
-			{
-				forget();
-				Model[] models = unlitModels.stream().map(WeakReference::get).filter(Objects::nonNull).toArray(Model[]::new);
-				if (models.length > 0)
-				{
-					sendUnlit(models);
-				}
-			});
+			clientThread.invoke(this::forget);
 		}
-		else if (message.getName().startsWith("error:") && message.getNamespace().equals(FROM_HD + "dynamic-weather"))
+		else if (message.getNamespace().equals(FROM_HD + "dynamic-weather") && message.getName().equals("result:ping"))
+		{
+			answering = true;
+		}
+		else if (message.getNamespace().equals(FROM_HD + "dynamic-weather") && message.getName().startsWith("error:"))
 		{
 			log.debug("117 HD refused a request: {}", message.getData().get("message"));
 		}
@@ -175,6 +234,9 @@ class HdWeather
 
 	private void post(String name, Map<String, Object> data)
 	{
-		eventBus.post(new PluginMessage(SENDER, name, data));
+		if (sending)
+		{
+			eventBus.post(new PluginMessage(SENDER, name, data));
+		}
 	}
 }

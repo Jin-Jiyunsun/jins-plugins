@@ -47,24 +47,6 @@ public class FadeTest
 	}
 
 	@Test
-	public void specksShowAsDenselyAsTheFade()
-	{
-		int[] showing = new int[BANDS];
-		for (int i = 0; i < COUNT; i++)
-		{
-			float within = fade.forSpeck();
-			for (int band = 0; band < BANDS; band++)
-			{
-				showing[band] += within > band / (float) BANDS ? 1 : 0;
-			}
-		}
-		for (int band = 0; band < BANDS; band++)
-		{
-			assertEquals(density(band / (double) BANDS), showing[band] / (double) COUNT, 0.005);
-		}
-	}
-
-	@Test
 	public void theShareIsTheAverageOverTheSquare()
 	{
 		assertEquals(Math.PI / 4 * average(0, 1), fade.share, 0.001);

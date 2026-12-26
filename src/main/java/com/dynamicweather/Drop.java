@@ -16,15 +16,23 @@ class Drop
 	// Sideways travel for each unit fallen.
 	float driftEast;
 	float driftNorth;
+	// The same right now, with gusts, and how strong the wind is, up to about 1 and under 0 in a lull.
+	float leanEast;
+	float leanNorth;
+	float force;
+	// Started falling when it was night in 117 HD.
+	boolean night;
 	// Height above the ground where the drop ends: 0, or a roof's height over the ground.
 	int stopHeight;
 	// Ends on a roof model or a higher floor, not a guessed roof.
 	boolean onRoof;
 	// The tile that roof belongs to, packed as in Roofs.
 	int roofTile;
+	// Which way the wall it ends on faces, or none.
+	int wall;
 	// Lands on water.
 	boolean onWater;
-	// Not drawn this time, as it lands where another sky has the say.
+	// Not drawn this time, as it lands where there's none or less of its sky's weather.
 	boolean absent;
 	// Not replaced once it lands.
 	boolean last;
@@ -41,4 +49,10 @@ class Drop
 	float phaseCos;
 	float sin;
 	float cos;
+
+	// How much further it has to fall.
+	float left()
+	{
+		return height - stopHeight;
+	}
 }

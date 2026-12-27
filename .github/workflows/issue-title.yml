@@ -1,0 +1,41 @@
+name: Add plugin name to issue title
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add plugin name
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          # The form puts the chosen plugin under this heading
+          plugin=$(awk '{ sub(/\r$/, "") } found && NF { print; exit } $0 == "### Which plugin?" { found = 1 }' <<< "$BODY")
+
+          case "$plugin" in
+            ""|"_No response_"|"Not listed / not sure") exit 0 ;;
+          esac
+
+          # Leave titles that already name the plugin
+          if [[ "${TITLE,,}" == *"${plugin,,}"* ]]; then
+            exit 0
+          fi
+
+          if [[ "$TITLE" =~ ^(\[(Bug|Feature)\])\ *(.*)$ ]]; then
+            title="${BASH_REMATCH[1]} [$plugin] ${BASH_REMATCH[3]}"
+          else
+            title="[$plugin] $TITLE"
+          fi
+
+          gh issue edit "$NUMBER" --title "$title"

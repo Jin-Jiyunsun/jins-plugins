@@ -20,6 +20,7 @@ body:
         - Skill Bubbles
         - Tab Keybind Display
         - Trawling Plus
+        - Not listed / not sure
     validations:
       required: true
   - type: textarea
@@ -33,11 +34,22 @@ body:
     id: steps
     attributes:
       label: How can I reproduce it?
-      description: Where were you, what were you doing, and which settings did you change?
+      description: Where were you, and what were you doing?
       placeholder: |
         1. Go to ...
         2. Click ...
         3. See ...
+  - type: textarea
+    id: settings
+    attributes:
+      label: Which plugin settings did you change?
+      description: Leave this empty if you use the defaults.
+  - type: textarea
+    id: log
+    attributes:
+      label: Error or log output
+      description: If you saw an error, paste it here. The log is client.log, in the .runelite/logs folder inside your user folder.
+      render: text
   - type: textarea
     id: screenshots
     attributes:

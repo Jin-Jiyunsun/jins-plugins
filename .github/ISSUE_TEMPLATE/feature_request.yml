@@ -20,6 +20,7 @@ body:
         - Skill Bubbles
         - Tab Keybind Display
         - Trawling Plus
+        - Not listed / not sure
     validations:
       required: true
   - type: textarea

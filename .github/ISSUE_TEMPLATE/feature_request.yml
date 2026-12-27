@@ -1,7 +1,7 @@
 name: Feature request
 description: Suggest an idea or improvement for one of the plugins
 title: "[Feature] "
-labels: ["enhancement"]
+labels: ["feature request"]
 body:
   - type: dropdown
     id: plugin

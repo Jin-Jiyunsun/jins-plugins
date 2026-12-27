@@ -1,10 +1,13 @@
 package com.makeoverapprentice;
 
 import java.awt.Color;
+import net.runelite.client.config.Alpha;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
+import net.runelite.client.config.Range;
+import net.runelite.client.config.Units;
 
 @ConfigGroup(MakeoverApprenticeConfig.GROUP)
 public interface MakeoverApprenticeConfig extends Config
@@ -38,6 +41,13 @@ public interface MakeoverApprenticeConfig extends Config
 		position = 3
 	)
 	String pipeSection = "pipeSection";
+
+	@ConfigSection(
+		name = "Outline",
+		description = "An outline around your character.",
+		position = 4
+	)
+	String outlineSection = "outlineSection";
 
 	@ConfigItem(
 		keyName = "headBodyTypeA",
@@ -205,5 +215,57 @@ public interface MakeoverApprenticeConfig extends Config
 	default Color pipeColour()
 	{
 		return new Color(96, 69, 27);
+	}
+
+	@ConfigItem(
+		keyName = "outline",
+		name = "Outline",
+		description = "Draws an outline around your character and the<br>hairstyle you've chosen. Turn off the Player<br>Outline plugin if you use this.",
+		position = 0,
+		section = outlineSection
+	)
+	default boolean outline()
+	{
+		return false;
+	}
+
+	@Alpha
+	@ConfigItem(
+		keyName = "outlineColour",
+		name = "Outline colour",
+		description = "The colour of the outline.",
+		position = 1,
+		section = outlineSection
+	)
+	default Color outlineColour()
+	{
+		return new Color(0, 0, 0, 150);
+	}
+
+	@Range(min = 1, max = 50)
+	@Units(Units.PIXELS)
+	@ConfigItem(
+		keyName = "outlineWidth",
+		name = "Outline width",
+		description = "How wide the outline is.",
+		position = 2,
+		section = outlineSection
+	)
+	default int outlineWidth()
+	{
+		return 4;
+	}
+
+	@Range(max = 4)
+	@ConfigItem(
+		keyName = "outlineFeather",
+		name = "Outline feather",
+		description = "How much the outline fades towards its edge,<br>from 0 to 4.",
+		position = 3,
+		section = outlineSection
+	)
+	default int outlineFeather()
+	{
+		return 4;
 	}
 }

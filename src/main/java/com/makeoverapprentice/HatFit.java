@@ -191,9 +191,11 @@ final class HatFit
 	 * @param chathead whether it's for dialogue
 	 * @param skin which of the head's faces are skin
 	 * @param hair which of them are hair
+	 * @param endsStay whether short ends of hair always stay out from under the hat
 	 * @return the points of the hat's parts that are drawn over a head
 	 */
-	static int[] putOn(Model model, int ears, int start, int end, boolean chathead, boolean[] skin, boolean[] hair)
+	static int[] putOn(Model model, int ears, int start, int end, boolean chathead, boolean[] skin, boolean[] hair,
+		boolean endsStay)
 	{
 		float[] x = model.getVerticesX();
 		float[] y = model.getVerticesY();
@@ -233,7 +235,7 @@ final class HatFit
 		{
 			trimmings[face] = shown[face] != -2 && !skin[face] && !hair[face];
 		}
-		fit.tuckIn(trimmings);
+		fit.tuckIn(trimmings, endsStay);
 		if (priorities != null)
 		{
 			// In dialogue and without a graphics plugin the order decides, so the hat comes after what's under it.
@@ -318,8 +320,9 @@ final class HatFit
 	 * Moves the parts of the head outside the hat to just inside.
 	 *
 	 * @param trimmings which faces are neither skin nor hair
+	 * @param endsStay whether short ends of hair always stay out from under it
 	 */
-	private void tuckIn(boolean[] trimmings)
+	private void tuckIn(boolean[] trimmings, boolean endsStay)
 	{
 		int count = under.length;
 		// Whether the hat is open at the top.
@@ -358,7 +361,7 @@ final class HatFit
 		}
 		if (!open)
 		{
-			follow(moved, any);
+			follow(moved, any, endsStay);
 		}
 		// Faces can still stick out between tucked corners where the hat bends inwards.
 		for (int face = 0; face < corners[0].length; face++)
@@ -451,8 +454,9 @@ final class HatFit
 	 *
 	 * @param moved how far the points of overhanging hair have moved
 	 * @param any whether there are any
+	 * @param endsStay whether short ends stay where they are
 	 */
-	private void follow(double[][] moved, boolean any)
+	private void follow(double[][] moved, boolean any, boolean endsStay)
 	{
 		int count = under.length;
 		int[] group = groups(corners, under);
@@ -505,7 +509,7 @@ final class HatFit
 		for (int point : points)
 		{
 			int part = group[point];
-			stays[point] = under[point] || keeps[part] || pulled[part] < PULLED_IN * size * tied[part]
+			stays[point] = endsStay || under[point] || keeps[part] || pulled[part] < PULLED_IN * size * tied[part]
 				|| out[part] <= STICKS_OUT * size * tied[part] || lowest[part] - highest[part] > SHORT * size;
 			all &= stays[point];
 		}

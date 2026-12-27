@@ -46,8 +46,13 @@ import net.runelite.client.callback.RenderCallback;
 import net.runelite.client.callback.RenderCallbackManager;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.PluginChanged;
+import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.ui.DrawManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayManager;
 
@@ -58,7 +63,7 @@ import net.runelite.client.ui.overlay.OverlayManager;
 @PluginDescriptor(
 	name = "Makeover Apprentice",
 	description = "Wear NPC hairstyles, beards, glasses, earrings and pipes that only you can see",
-	tags = {"hair", "hairstyle", "head", "beard", "glasses", "earring", "pipe", "elf", "cosmetic", "transmog", "npc", "fashion"}
+	tags = {"hair", "hairstyle", "head", "beard", "glasses", "earring", "pipe", "elf", "cosmetic", "transmog", "npc", "fashion", "outline"}
 )
 public class MakeoverApprenticePlugin extends Plugin
 {
@@ -139,6 +144,11 @@ public class MakeoverApprenticePlugin extends Plugin
 		InterfaceID.HcSummary.PLAYER_MODEL_GRAPHIC
 	};
 
+	// The plugin that clears tiles in the player's shape, and its setting for that. See HeadCutout.
+	private static final String TILE_PLUGIN = "Improved Tile Indicators";
+	private static final String TILE_GROUP = "improvedtileindicators";
+	private static final String TILES_BELOW_PLAYER = "currentTileBelowPlayer";
+
 	@Inject
 	private Client client;
 
@@ -155,6 +165,15 @@ public class MakeoverApprenticePlugin extends Plugin
 	private OverlayManager overlayManager;
 
 	@Inject
+	private DrawManager drawManager;
+
+	@Inject
+	private PluginManager pluginManager;
+
+	@Inject
+	private ConfigManager configManager;
+
+	@Inject
 	private HeadBuilder headBuilder;
 
 	@Inject
@@ -162,6 +181,9 @@ public class MakeoverApprenticePlugin extends Plugin
 
 	@Inject
 	private PlayerBody body;
+
+	@Inject
+	private WornOutline wornOutline;
 
 	// Whether the head is shown this frame, so the draw hook can move it.
 	private boolean tracking;
@@ -235,6 +257,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	private float[] headRestX;
 	private float[] headRestY;
 	private float[] headRestZ;
+	// A point of the head that no shown face uses, or -1. See evenOut.
+	private int sparePoint = -1;
 	// The head's own transparency, and the fade last copied from the player.
 	private byte[] headAlpha;
 	private int headFade;
@@ -257,10 +281,18 @@ public class MakeoverApprenticePlugin extends Plugin
 	// The choices everything has been preloaded for, see preload.
 	private List<Object> preloaded;
 
-	// Whether an interface shows the player's model, and whether the last scene was drawn.
-	private boolean inInterface;
+	// Whether the last scene was drawn.
 	private boolean sceneDrawn;
-	private final Overlay afterScene = new AfterScene(this::showPlayer);
+	private final Overlay afterScene = new AfterScene(this::endScene, Overlay.PRIORITY_DEFAULT);
+	// Shows the player's own head again, for interfaces and other plugins that use the model between frames. Overlays
+	// on the scene go by what's hidden, so it's after all of those.
+	private final Overlay afterOverlays = new AfterScene(() -> body.showHead(), Overlay.PRIORITY_HIGHEST + 1);
+	// The same for frames without a scene, as while it's loading, when overlays don't run.
+	private final Runnable afterFrame = this::endFrame;
+	// Whether Improved Tile Indicators keeps tiles below the player, so they should be below the worn head too.
+	private volatile boolean tilesBelow;
+	private final Overlay beforeTiles = new AfterScene(this::flattenHead, HeadCutout.BEFORE_TILES);
+	private Overlay headCutout;
 	// The headgear's replaced colours, and the equipment id they're for.
 	private ColorTextureOverride headgearColours;
 	private int colouredHeadgear;
@@ -271,6 +303,13 @@ public class MakeoverApprenticePlugin extends Plugin
 		renderCallbackManager.register(drawCallback);
 		overlayManager.add(dialogueHead);
 		overlayManager.add(afterScene);
+		overlayManager.add(afterOverlays);
+		drawManager.registerEveryFrameListener(afterFrame);
+		overlayManager.add(beforeTiles);
+		headCutout = new HeadCutout(client, this::headToClear);
+		overlayManager.add(headCutout);
+		overlayManager.add(wornOutline);
+		findTiles();
 	}
 
 	@Override
@@ -279,12 +318,50 @@ public class MakeoverApprenticePlugin extends Plugin
 		renderCallbackManager.unregister(drawCallback);
 		overlayManager.remove(dialogueHead);
 		overlayManager.remove(afterScene);
+		overlayManager.remove(afterOverlays);
+		drawManager.unregisterEveryFrameListener(afterFrame);
+		overlayManager.remove(beforeTiles);
+		overlayManager.remove(headCutout);
+		overlayManager.remove(wornOutline);
 		clientThread.invoke(() ->
 		{
 			dialogueHead.show(null);
 			clear();
 			headBuilder.forget();
 		});
+	}
+
+	@Subscribe
+	public void onPluginChanged(PluginChanged event)
+	{
+		if (TILE_PLUGIN.equals(event.getPlugin().getName()))
+		{
+			findTiles();
+		}
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (TILE_GROUP.equals(event.getGroup()))
+		{
+			findTiles();
+		}
+	}
+
+	@Subscribe
+	public void onProfileChanged(ProfileChanged event)
+	{
+		findTiles();
+	}
+
+	/** Checks whether Improved Tile Indicators is on and set to keep tiles below the player. */
+	private void findTiles()
+	{
+		// It's on unless switched off.
+		tilesBelow = !"false".equals(configManager.getConfiguration(TILE_GROUP, TILES_BELOW_PLAYER))
+			&& pluginManager.getPlugins().stream()
+				.anyMatch(plugin -> TILE_PLUGIN.equals(plugin.getName()) && pluginManager.isPluginActive(plugin));
 	}
 
 	@Subscribe
@@ -386,15 +463,43 @@ public class MakeoverApprenticePlugin extends Plugin
 		return composition != null && composition.getTransformedNpcId() != -1;
 	}
 
-	/** Puts the headgear back once the scene is drawn, and the player's own head if an interface shows it. */
-	private void showPlayer()
+	/** Puts headgear back that was taken off. */
+	private void endScene()
 	{
 		sceneDrawn = true;
 		body.putGearBack();
-		if (inInterface)
+	}
+
+	/** Shows the player as they really are until the next frame. */
+	private void endFrame()
+	{
+		body.putGearBack();
+		body.showHead();
+	}
+
+	/** Keeps tiles from being cleared in the shape of the player's own hidden head. */
+	private void flattenHead()
+	{
+		if (tilesBelow && tracking && followed != null)
 		{
-			body.showHead();
+			followed.flatten();
 		}
+	}
+
+	private void unflattenHead()
+	{
+		if (followed != null)
+		{
+			followed.unflatten();
+		}
+	}
+
+	/** Puts the hidden head's shape back, and gives the worn head if tiles should be below it, or null. */
+	@Nullable
+	private RuneLiteObject headToClear()
+	{
+		unflattenHead();
+		return tilesBelow && tracking ? headObject : null;
 	}
 
 	/** Whether an interface shows the player's own model. */
@@ -417,10 +522,11 @@ public class MakeoverApprenticePlugin extends Plugin
 		boolean drawn = sceneDrawn;
 		sceneDrawn = false;
 		lookForPlayer(drawn);
-		inInterface = isInInterface();
 		tracking = false;
-		// In case the last scene wasn't drawn.
+		// In case the last scene wasn't drawn, or an overlay broke off halfway.
 		body.putGearBack();
+		unflattenHead();
+		wornOutline.start(!gone);
 
 		Player player = client.getLocalPlayer();
 		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
@@ -446,13 +552,13 @@ public class MakeoverApprenticePlugin extends Plugin
 			return;
 		}
 
-		if (inInterface && !drawn)
+		if (!drawn && isInInterface())
 		{
 			// The scene is covered, so there's nothing to hide.
 			body.showHead();
 			return;
 		}
-		PlayerBody.Found found = inInterface ? body.dressFully(player, composition) : body.dress(player, composition);
+		PlayerBody.Found found = body.dress(player, composition);
 		WorldView view = player.getWorldView();
 		if (found == null || view == null || player.getLocalLocation() == null)
 		{
@@ -465,7 +571,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			skinTries = found == followed ? skinTries : 0;
 			followed = found;
 			// The neck is copied with the game's own light.
-			found.restore();
+			found.start();
 			findSkin(model, composition);
 			gap = cutAt > 0 && hasGap(model);
 			findKept(model);
@@ -475,17 +581,18 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 		else if (!found.isHidden())
 		{
-			hideOwnHead(model, composition);
-			neckFaces.forEach(found::hide);
+			found.hideAgain();
 		}
+		found.follow(model);
 		joinNeck(model);
 		found.relight(model, relit);
 		for (int i = 0; i < keptFaces.size(); i++)
 		{
 			// Every other face is turned the other way.
-			found.turn(model, keptFaces.get(i), keptPoints[0], keptPoints[1 + i % 2], keptPoints[2 - i % 2]);
+			found.turn(keptFaces.get(i), keptPoints[0], keptPoints[1 + i % 2], keptPoints[2 - i % 2]);
 		}
 		track(player, model);
+		wornOutline.follow(model, headObject);
 		if (view != headView)
 		{
 			// The object is still in the old world.
@@ -665,9 +772,29 @@ public class MakeoverApprenticePlugin extends Plugin
 				Viewpoint.bringForward(headModel, hatPoints, camera, Viewpoint.HAT_NEARER);
 			}
 		}
+		evenOut();
 		// Clears the measured bounds, so they're worked out again.
 		headModel.translate(0, 0, 0);
 		headModel.calculateBoundsCylinder();
+	}
+
+	/**
+	 * Puts the spare point as far below the player's feet as the head is above them. The GPU plugin sorts faces into
+	 * slots by the model's size, which has too few of them for a head that's only high up, with the camera level.
+	 */
+	private void evenOut()
+	{
+		if (sparePoint == -1)
+		{
+			return;
+		}
+		float[] y = headModel.getVerticesY();
+		float top = 0;
+		for (int point = 0; point < headRestY.length; point++)
+		{
+			top = Math.max(top, -y[point]);
+		}
+		y[sparePoint] = top;
 	}
 
 	/** Joins the worn head and the player's own neck. */
@@ -685,6 +812,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		takeNeck(model);
 		lightWithBody(model);
 		coverKept(model);
+		sparePoint = HeadBuilder.usedPoints(headModel).previousClearBit(headRestY.length - 1);
 		headTint = 0;
 		neckJoined = true;
 	}
@@ -951,7 +1079,8 @@ public class MakeoverApprenticePlugin extends Plugin
 		float[][] head = {headRestX, headRestY, headRestZ};
 		float[][] body = {followed.getRestX(), followed.getRestY(), followed.getRestZ()};
 		float[][] at = {headRestX.clone(), headRestY.clone(), headRestZ.clone()};
-		for (int i = 0; i < neckPairs.size(); i++)
+		// A head's own neck keeps its place, as its offsets are from there.
+		for (int i = 0; i < neckPairs.size() && !gap; i++)
 		{
 			int[] pair = neckPairs.get(i);
 			for (int axis = 0; axis < at.length; axis++)
@@ -1420,6 +1549,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		// Hair can hang near the bottom of the neck, so this is only for corners that some hairstyles leave out.
 		Set<Integer> neck = below(player, ownNeck::contains, followed.getRestY(), neckBottom() - NECK_END);
 		Set<Integer> bottom = below(player, followed.getRanges()::contains, followed.getRestY(), neckBottom() - NECK_END);
+		Set<Integer> neckCorners = gap ? points(headModel, headNeck()) : new HashSet<>();
 		for (int point : below(headModel, face -> face < headExtras, headRestY, neckBottom() - SCARF_BOTTOM))
 		{
 			int own = nearest(point, neck, SCARF_JOIN);
@@ -1430,6 +1560,37 @@ public class MakeoverApprenticePlugin extends Plugin
 				neckOffsets.add(!gap ? new float[3] : new float[]{headRestX[point] - followed.getRestX()[own],
 					headRestY[point] - followed.getRestY()[own], headRestZ[point] - followed.getRestZ()[own]});
 			}
+			else if (neckCorners.contains(point))
+			{
+				attachToTop(player, point);
+			}
+		}
+	}
+
+	/** Attaches a bottom corner of a head's own neck to the player's top, for a hairstyle without that corner. */
+	private void attachToTop(Model player, int point)
+	{
+		float[][] body = followed.getBody();
+		float[] offset = null;
+		int nearest = -1;
+		double least = NECK_JOIN * NECK_JOIN;
+		for (int corner = 0; corner < body[0].length; corner++)
+		{
+			float x = headRestX[point] - body[0][corner];
+			float y = headRestY[point] - body[1][corner];
+			float z = headRestZ[point] - body[2][corner];
+			if (x * x + y * y + z * z <= least)
+			{
+				least = x * x + y * y + z * z;
+				nearest = corner;
+				offset = new float[]{x, y, z};
+			}
+		}
+		int own = nearest == -1 ? -1 : followed.bodyPoint(player, nearest);
+		if (own != -1)
+		{
+			neckPairs.add(new int[]{point, own, -1});
+			neckOffsets.add(offset);
 		}
 	}
 
@@ -1594,6 +1755,12 @@ public class MakeoverApprenticePlugin extends Plugin
 		return view.getTileHeight(x, y, plane);
 	}
 
+	/** Whether a model is the worn head. */
+	boolean isHead(Model model)
+	{
+		return model == headModel;
+	}
+
 	private void hideObject()
 	{
 		if (headObject != null && client.isRuneLiteObjectRegistered(headObject))
@@ -1607,6 +1774,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	{
 		hideObject();
 		body.clear();
+		wornOutline.forget();
 		tracking = false;
 		headObject = null;
 		headModel = null;

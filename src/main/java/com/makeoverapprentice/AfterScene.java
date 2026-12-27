@@ -11,9 +11,11 @@ class AfterScene extends Overlay
 {
 	private final Runnable action;
 
-	AfterScene(Runnable action)
+	/** @param priority overlays with a higher one are drawn later */
+	AfterScene(Runnable action, float priority)
 	{
 		this.action = action;
+		setPriority(priority);
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ABOVE_SCENE);
 	}

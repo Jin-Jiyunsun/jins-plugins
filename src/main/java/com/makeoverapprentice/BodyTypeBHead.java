@@ -14,6 +14,8 @@ public enum BodyTypeBHead implements Head
 	VARLAMORE_CITIZEN_NORMAL_F_3("Blunt bob", NpcID.VARLAMORE_CITIZEN_NORMAL_F_3, new int[]{0}),
 	// Cook (servant)
 	COOK("Bow tail", NpcID.POH_SERVANT_COOK_WOMAN, new int[]{0, 1}),
+	// Marla
+	MARLA("Choppy fringe", NpcID.PORT_ROBERTS_VEG_TRADER, new int[]{0}),
 	// Port master (Prifddinas)
 	PORT_MASTER_PRIFDDINAS("Elven half-up", NpcID.PORT_TASK_MASTER_PRIFDDINAS, new int[]{0}),
 	// Gwyna
@@ -56,6 +58,10 @@ public enum BodyTypeBHead implements Head
 	AUB("Spiked ponytail", NpcID.FARMING_GARDENER_TREE_7, new int[]{0}),
 	// Litlihui, Teoki of Ralos
 	LITLIHUI("Spiked tail", NpcID.AUBURN_TEOKI_RALOS, new int[]{0}),
+	// Worker (Red Rock, woman 1)
+	RED_ROCK_WORKER_F_1("Strands & buns", NpcID.RED_ROCK_WORKER_F_1, new int[]{0}),
+	// Ava
+	AVA("Swept spikes", NpcID.ANMA_ASSISTANT, new int[]{0}),
 	// Crew Registrar
 	CREW_REGISTRAR("Top bun", NpcID.SAILING_CREW_MANAGER_1OP, new int[]{0}),
 	// Sailor (Red Rock, woman 1)

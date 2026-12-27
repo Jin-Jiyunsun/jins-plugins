@@ -61,6 +61,7 @@ class HeadBuilder
 
 	// Hidden parts that are built into head models, as their unique colours by model id.
 	private static final Map<Integer, short[]> BUILT_INTO_HEADS = Map.of(
+		20461, new short[]{33, -32653}, // Ava's goggles
 		57190, new short[]{2733}, // Auburn citizen (rich woman)'s earrings, the same as Gem
 		57187, new short[]{14775, 15907, 16819, 16916, 16929} // Aub's hat of leaves
 	);
@@ -68,6 +69,18 @@ class HeadBuilder
 	// The NPC with a loose ponytail behind the hair, and how far it moves in to close the gap.
 	private static final int LOOSE_TAIL = NpcID.FARMING_GARDENER_TREE_7;
 	private static final int TAIL_IN = 3;
+	// The NPC whose head has gaps, and the points that cause them: where they are, and how far to the side they go. The
+	// corners below the ears go onto the jaw's. Those halfway along the bottom of the neck, which nothing on the body
+	// holds in place, go onto its corners.
+	private static final int GAPS = NpcID.TRR_RED_ROCK_RECEPTIONIST;
+	private static final int[][] GAP_POINTS = {{6, -174, -2, 7}, {0, -162, 5, 5}, {0, -161, -3, 4}};
+	// Ava, whose face in dialogue is narrower than players', and how much larger that hair gets to go on theirs, and how
+	// far up and forward it moves.
+	private static final int NARROW_FACE = NpcID.ANMA_ASSISTANT;
+	private static final float HAIR_WIDER = 1.25f;
+	private static final float HAIR_LARGER = 1.08f;
+	private static final int HAIR_UP = 1;
+	private static final int HAIR_FORWARD = 6;
 	// The dialogue model of the Hairdresser's ponytail, which that NPC's chathead lacks. It's one of Reldo's.
 	private static final int HAIRDRESSER_TAIL = 77;
 
@@ -120,6 +133,8 @@ class HeadBuilder
 	private static final short[] ELF_FACE = {BASE_SKIN, 0, 127, 2454, 2469, 2489, 30922, -22464};
 	// The same for Aub's chathead.
 	private static final short[] AUB_FACE = {BASE_SKIN, 0, 127, 1944, 4661, 5648, -22233};
+	// The same for Ava's chathead.
+	private static final short[] AVA_FACE = {BASE_SKIN, 0, 8, 127, 1944, 4661, 28077};
 	// The hat band on Aub's chathead that's used as hair at the temples: how high up those faces reach at least, how
 	// far out they go, and how far out at the top.
 	private static final short AUB_BAND = 14775;
@@ -139,6 +154,8 @@ class HeadBuilder
 	private static final float NOSE_SHADE = 0.85f;
 	// How far up it is while the head is lit, so it doesn't darken the nose and cheeks.
 	private static final int NOSE_APART = 1500;
+	// How far apart the copies in room are.
+	private static final int COPIES_APART = 1000;
 	// All world models of player jaws and beards, by body type.
 	private static final int[] PLAYER_BEARDS_A = {
 		246, 247, 248, 249, 250, 251, 252, 253, 28327, 28328, 28329, 28330, 28331, 28332, 28333
@@ -182,6 +199,7 @@ class HeadBuilder
 
 	// The same as BUILT_INTO_HEADS for chatheads.
 	private static final Map<Integer, short[]> BUILT_INTO_CHATHEADS = Map.of(
+		20459, new short[]{33, -32653}, // Ava's goggles
 		56373, new short[]{2993}, // Auburn citizen (rich woman)'s earrings
 		59018, new short[]{5404}, // Ros's glasses, which she has a second time as a model of their own
 		56367, new short[]{14775, 15907, 16916, 16929}, // Aub's hat of leaves
@@ -281,6 +299,10 @@ class HeadBuilder
 		{
 			parts[0] = tailIn(parts[0], hidden, 1);
 		}
+		if (head.getNpcId() == GAPS)
+		{
+			parts[0] = withoutGaps(parts[0]);
+		}
 		if (ownJaw != null)
 		{
 			parts[0] = BuiltInJaw.cut(parts[0], ownJaw, plainJaw[0]);
@@ -344,11 +366,29 @@ class HeadBuilder
 		}
 		// Done after lighting, so the hair keeps its shades.
 		int[] hatPoints = hat.length == 0 || own ? new int[0]
-			: HatFit.putOn(model, before == null ? unlit.hatStart : before.getFaceCount(), unlit.hatStart, unlit.hatEnd, false, unlit.skin, unlit.hair);
+			: HatFit.putOn(model, before == null ? unlit.hatStart : before.getFaceCount(), unlit.hatStart, unlit.hatEnd, false, unlit.skin, unlit.hair, false);
 		HatLayers layers = hat.length == 0 || !own ? null : HatLayers.find(model, unlit.hatStart, unlit.hatEnd,
 			Arrays.stream(hat).mapToInt(ModelData::getFaceCount).sum());
 		int extras = joined.getFaceCount() - (worn[2] == null ? 0 : worn[2].getFaceCount());
 		return new WornHead(model, unlit.skin, unlit.data.getFaceColors().clone(), extras, hatPoints, layers);
+	}
+
+	/** A model with at least this many points and faces, to copy others into, or null while it's loading. */
+	@Nullable
+	Model room(int points, int faces)
+	{
+		ModelData piece = load(PLAYER_FACE_A[0]);
+		if (piece == null)
+		{
+			return null;
+		}
+		ModelData[] copies = new ModelData[1 + Math.max(points / piece.getVerticesCount(), faces / piece.getFaceCount())];
+		for (int i = 0; i < copies.length; i++)
+		{
+			// Points in the same place would be joined.
+			copies[i] = piece.shallowCopy().cloneVertices().translate(0, i * COPIES_APART, 0);
+		}
+		return client.mergeModels(copies).light();
 	}
 
 	/** Forgets the loaded models. */
@@ -459,6 +499,19 @@ class HeadBuilder
 	/** Moves points that no shown face uses onto one that's used, so they don't count towards the model's size. */
 	private static void gatherSpare(Model model)
 	{
+		BitSet used = usedPoints(model);
+		int to = Math.max(0, used.nextSetBit(0));
+		for (int point = used.nextClearBit(0); point < model.getVerticesCount(); point = used.nextClearBit(point + 1))
+		{
+			model.getVerticesX()[point] = model.getVerticesX()[to];
+			model.getVerticesY()[point] = model.getVerticesY()[to];
+			model.getVerticesZ()[point] = model.getVerticesZ()[to];
+		}
+	}
+
+	/** The points of a model's shown faces. */
+	static BitSet usedPoints(Model model)
+	{
 		int[] shown = model.getFaceColors3();
 		BitSet used = new BitSet();
 		for (int[] corner : corners(model))
@@ -471,13 +524,7 @@ class HeadBuilder
 				}
 			}
 		}
-		int to = Math.max(0, used.nextSetBit(0));
-		for (int point = used.nextClearBit(0); point < model.getVerticesCount(); point = used.nextClearBit(point + 1))
-		{
-			model.getVerticesX()[point] = model.getVerticesX()[to];
-			model.getVerticesY()[point] = model.getVerticesY()[to];
-			model.getVerticesZ()[point] = model.getVerticesZ()[to];
-		}
+		return used;
 	}
 
 	/**
@@ -653,8 +700,13 @@ class HeadBuilder
 		if (onPlayerFace(look.getHead()))
 		{
 			hideFace(parts, PLAYER_CHATHEAD.length, from.beardAt,
-				look.getHead().getNpcId() == LOOSE_TAIL ? AUB_FACE : ELF_FACE, hidden);
+				look.getHead().getNpcId() == LOOSE_TAIL ? AUB_FACE
+					: look.getHead().getNpcId() == NARROW_FACE ? AVA_FACE : ELF_FACE, hidden);
 			parts[0] = smallerCrown(parts[0], CHATHEAD_SIZE, CHATHEAD_DOWN, CHATHEAD_BACK);
+		}
+		if (look.getHead().getNpcId() == NARROW_FACE)
+		{
+			parts[PLAYER_CHATHEAD.length] = widerHair(parts[PLAYER_CHATHEAD.length]);
 		}
 		if (look.getHead().getNpcId() == LOOSE_TAIL)
 		{
@@ -701,7 +753,8 @@ class HeadBuilder
 		hang(model, unlit.earringStart, look, false, true);
 		if (hat.length > 0)
 		{
-			HatFit.putOn(model, earsStart, unlit.hatStart, unlit.hatEnd, true, unlit.skin, unlit.hair);
+			HatFit.putOn(model, earsStart, unlit.hatStart, unlit.hatEnd, true, unlit.skin, unlit.hair,
+				look.getHead().getNpcId() == NARROW_FACE);
 		}
 		byte[] priorities = model.getFaceRenderPriorities();
 		if (fromWorld && priorities != null)
@@ -831,10 +884,26 @@ class HeadBuilder
 		}
 	}
 
+	/** Ava's hair from dialogue, enlarged to fit a player's face. */
+	private static ModelData widerHair(ModelData hair)
+	{
+		ModelData copy = hair.shallowCopy().cloneVertices();
+		float[] x = copy.getVerticesX();
+		float[] y = copy.getVerticesY();
+		float[] z = copy.getVerticesZ();
+		for (int point = 0; point < copy.getVerticesCount(); point++)
+		{
+			x[point] *= HAIR_WIDER;
+			y[point] = y[point] * HAIR_LARGER - HAIR_UP;
+			z[point] = z[point] * HAIR_LARGER - HAIR_FORWARD;
+		}
+		return copy;
+	}
+
 	/** Whether a head's chathead only provides hair, for a player's bald face. */
 	private static boolean onPlayerFace(Head head)
 	{
-		return ELVES.contains(head.getNpcId()) || head.getNpcId() == LOOSE_TAIL;
+		return ELVES.contains(head.getNpcId()) || head.getNpcId() == LOOSE_TAIL || head.getNpcId() == NARROW_FACE;
 	}
 
 	/** A face followed by the models that go on it, or null if one isn't available. */
@@ -912,6 +981,27 @@ class HeadBuilder
 		for (int point = 0; point < z.length; point++)
 		{
 			z[point] -= group[point] == group[end] ? TAIL_IN * size : 0;
+		}
+		return copy;
+	}
+
+	/** A copy of a head with the points that cause its gaps moved. */
+	private static ModelData withoutGaps(ModelData head)
+	{
+		ModelData copy = head.shallowCopy().cloneVertices();
+		float[] x = copy.getVerticesX();
+		float[] y = copy.getVerticesY();
+		float[] z = copy.getVerticesZ();
+		for (int point = 0; point < x.length; point++)
+		{
+			for (int[] gap : GAP_POINTS)
+			{
+				if (Math.abs(x[point]) == gap[0] && y[point] == gap[1] && z[point] == gap[2])
+				{
+					x[point] = x[point] < 0 ? -gap[3] : gap[3];
+					break;
+				}
+			}
 		}
 		return copy;
 	}
@@ -1389,6 +1479,11 @@ class HeadBuilder
 		double y = model.getVerticesY()[point] - other.getVerticesY()[otherPoint];
 		double z = model.getVerticesZ()[point] - other.getVerticesZ()[otherPoint];
 		return Math.sqrt(x * x + y * y + z * z);
+	}
+
+	static float[][] places(Model model)
+	{
+		return new float[][]{model.getVerticesX(), model.getVerticesY(), model.getVerticesZ()};
 	}
 
 	static int[][] corners(Model model)

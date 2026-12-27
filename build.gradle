@@ -29,6 +29,15 @@ dependencies {
 
 group = 'com.makeoverapprentice'
 
+// The dev-only debug plugin is built with the dev client only; the plugin itself is built from src/main alone.
+sourceSets {
+	test {
+		java {
+			srcDir 'src/debug/java'
+		}
+	}
+}
+
 tasks.withType(JavaCompile).configureEach {
 	options.encoding = 'UTF-8'
 	options.release.set(11)

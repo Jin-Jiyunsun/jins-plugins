@@ -30,6 +30,13 @@ final class HatFit
 	private static final int SUNK = 5;
 	// Parts that are nowhere further back than this belong to the face, in world units from the middle.
 	private static final double FACE = -5;
+	// The face and the hair beside it stay as they are up to this far above the middle, in world units.
+	private static final double BROW = 12;
+	// How much further forward than the face sticks out a hat goes, as it's mostly seen at a slant.
+	private static final double SLANTED = 1.5;
+	// The heights of the eyes and mouth from the middle, in world units.
+	private static final double EYES = -4;
+	private static final double MOUTH = 8;
 	// How many times values are passed on from point to point, enough for a tail's length.
 	private static final int ROUNDS = 60;
 
@@ -169,6 +176,11 @@ final class HatFit
 	private final boolean[] under;
 	// Points that stay in place although the hat reaches there.
 	private final boolean[] kept;
+	// Points of the face, and how far the points that stay in place stick out of the hat.
+	private final boolean[] face;
+	private double sticksOut;
+	// Whether the hat covers the whole face.
+	private final boolean masked;
 
 	private HatFit(double[][] places, int[][] corners, int[] points, Faces hat, int size)
 	{
@@ -179,10 +191,19 @@ final class HatFit
 		this.size = size;
 		under = new boolean[places[0].length];
 		kept = new boolean[places[0].length];
+		face = new boolean[places[0].length];
+		masked = isAhead(EYES * size) && isAhead(MOUTH * size);
+	}
+
+	/** Whether the hat is straight ahead of the middle at this height. */
+	private boolean isAhead(double height)
+	{
+		return hat.nearest(0, height, -1, height) < Double.MAX_VALUE;
 	}
 
 	/**
-	 * Brings a hat back up onto its head and moves the parts of the head outside it to just inside, except elf ears.
+	 * Brings a hat back up onto its head and moves the parts of the head outside it to just inside, except elf ears, the
+	 * face and the hair beside it.
 	 *
 	 * @param model the head's faces, then those of elf ears, then the hat's
 	 * @param ears the first ear face, or the first hat face if there are none
@@ -192,9 +213,9 @@ final class HatFit
 	 * @param skin which of the head's faces are skin
 	 * @param hair which of them are hair
 	 * @param endsStay whether short ends of hair always stay out from under the hat
-	 * @return the points of the hat's parts that are drawn over a head
+	 * @return the hat's parts that are drawn over a head
 	 */
-	static int[] putOn(Model model, int ears, int start, int end, boolean chathead, boolean[] skin, boolean[] hair,
+	static HatInFront putOn(Model model, int ears, int start, int end, boolean chathead, boolean[] skin, boolean[] hair,
 		boolean endsStay)
 	{
 		float[] x = model.getVerticesX();
@@ -234,6 +255,10 @@ final class HatFit
 		for (int face = 0; face < ears; face++)
 		{
 			trimmings[face] = shown[face] != -2 && !skin[face] && !hair[face];
+			for (int[] corner : corners)
+			{
+				fit.face[corner[face]] |= shown[face] != -2 && skin[face];
+			}
 		}
 		fit.tuckIn(trimmings, endsStay);
 		if (priorities != null)
@@ -275,7 +300,7 @@ final class HatFit
 		}
 		// Clears the measured bounds.
 		model.translate(0, 0, 0);
-		return points(all, over, overs, count);
+		return new HatInFront(points(all, over, overs, count), Viewpoint.HAT_NEARER + SLANTED * fit.sticksOut / size);
 	}
 
 	/** Whether the hat is drawn over a point. */
@@ -417,6 +442,7 @@ final class HatFit
 		for (int point : points)
 		{
 			kept[point] = trims[point] && past[trimming[point]] > 0 && back[trimming[point]];
+			face[point] |= trims[point] && !back[trimming[point]];
 		}
 
 		int[] rest = groups(corners, kept);
@@ -509,7 +535,7 @@ final class HatFit
 		for (int point : points)
 		{
 			int part = group[point];
-			stays[point] = endsStay || under[point] || keeps[part] || pulled[part] < PULLED_IN * size * tied[part]
+			stays[point] = endsStay || under[point] || isStill(point) || keeps[part] || pulled[part] < PULLED_IN * size * tied[part]
 				|| out[part] <= STICKS_OUT * size * tied[part] || lowest[part] - highest[part] > SHORT * size;
 			all &= stays[point];
 		}
@@ -520,7 +546,7 @@ final class HatFit
 		}
 		for (int point : points)
 		{
-			for (int axis = 0; axis < places.length && !isUnder(point) && !gone[point]; axis++)
+			for (int axis = 0; axis < places.length && !isUnder(point) && !isStill(point) && !gone[point]; axis++)
 			{
 				places[axis][point] += moved[axis][point];
 			}
@@ -801,13 +827,32 @@ final class HatFit
 		return point;
 	}
 
-	/** Moves a point to this many times its distance from the middle. */
+	/** Moves a point to this many times its distance from the middle, unless it stays in place. */
 	private void moveIn(int point, double times)
 	{
+		if (isStill(point))
+		{
+			keepOut(point, 1 - times);
+			return;
+		}
 		double level = Math.max(0, places[1][point]);
 		places[0][point] *= times;
 		places[1][point] = level + (places[1][point] - level) * times;
 		places[2][point] *= times;
+	}
+
+	/** Brings the hat forward for a point that stays this much of its distance further out than it should. */
+	private void keepOut(int point, double part)
+	{
+		double up = Math.min(0, places[1][point]);
+		double away = Math.sqrt(places[0][point] * places[0][point] + up * up + places[2][point] * places[2][point]);
+		sticksOut = Math.max(sticksOut, away * part);
+	}
+
+	/** Whether a point is part of the face or the hair beside it, which stay as they are unless a mask covers it all. */
+	private boolean isStill(int point)
+	{
+		return !masked && before[1][point] > -BROW * size && (face[point] || before[2][point] < 0);
 	}
 
 	/** Lowers elf ears to go under a brim. */

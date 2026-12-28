@@ -185,6 +185,9 @@ public class MakeoverApprenticePlugin extends Plugin
 	@Inject
 	private WornOutline wornOutline;
 
+	@Inject
+	private NoseCover noseCover;
+
 	// Whether the head is shown this frame, so the draw hook can move it.
 	private boolean tracking;
 	private final RenderCallback drawCallback = new RenderCallback()
@@ -198,8 +201,9 @@ public class MakeoverApprenticePlugin extends Plugin
 				added = true;
 				if (tracking)
 				{
-					place(player);
+					place(headObject, player);
 				}
+				noseCover.place(player);
 			}
 			return true;
 		}
@@ -245,8 +249,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	// A hat that's still loading, and since when.
 	private Hat loadingHat;
 	private int loadingSince;
-	// The hat's points on a chosen head.
-	private int[] hatPoints = new int[0];
+	// The hat on a chosen head.
+	private HatInFront hatInFront;
 	// The hat's layers on the player's own hair.
 	private HatLayers hatLayers;
 	// The worn head, moved every frame, and its rest positions.
@@ -330,6 +334,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		{
 			dialogueHead.show(null);
 			clear();
+			noseCover.forget();
 			headBuilder.forget();
 		});
 	}
@@ -380,10 +385,12 @@ public class MakeoverApprenticePlugin extends Plugin
 		if (state == GameState.LOADING || state == GameState.LOGGED_IN)
 		{
 			hideObject();
+			noseCover.hide();
 		}
 		else if (state == GameState.HOPPING || state == GameState.LOGIN_SCREEN)
 		{
 			clear();
+			noseCover.hide();
 		}
 	}
 
@@ -448,7 +455,25 @@ public class MakeoverApprenticePlugin extends Plugin
 	public void onBeforeRender(BeforeRender event)
 	{
 		wearHead();
+		closeNose();
 		dialogueHead.show(transformed() ? null : built == null || isBare(built) ? ownEyes() : built);
+	}
+
+	/**
+	 * Closes the nose in headgear that hides the hair, as on all other heads. Only with a graphics plugin, as without one
+	 * it would be painted over the headgear.
+	 */
+	private void closeNose()
+	{
+		Player player = client.getLocalPlayer();
+		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
+		if (composition == null || gone || !client.isGpu() || !PlayerBody.hidesHair(composition) || PlayerBody.isInvisible(composition)
+			|| composition.getTransformedNpcId() != -1 || PlayerBody.worn(composition, KitType.JAW) == 0)
+		{
+			noseCover.hide();
+			return;
+		}
+		noseCover.show(player, PlayerBody.headgear(composition), composition.getGender() == 1);
 	}
 
 	/** Whether a look is the player's own head with nothing added. */
@@ -548,6 +573,10 @@ public class MakeoverApprenticePlugin extends Plugin
 		{
 			// Starts over on another body type or graphics plugin, as 117 HD needs models lit while it's on.
 			clear();
+		}
+		if (renderer != client.getDrawCallbacks())
+		{
+			noseCover.forget();
 		}
 		renderer = client.getDrawCallbacks();
 		// The last head stays on while another is loading.
@@ -764,7 +793,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 		copyFade(model);
 		copyTint(model);
-		place(player);
+		place(headObject, player);
 		facedCamera = null;
 		measure();
 	}
@@ -776,7 +805,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	private void faceCamera()
 	{
 		WorldView view = client.getWorldView(headObject.getWorldView());
-		if (hatPoints.length == 0 && hatLayers == null && neckCopy.length == 0 || !client.isGpu() || view == null)
+		if (hatInFront == null && hatLayers == null && neckCopy.length == 0 || !client.isGpu() || view == null)
 		{
 			return;
 		}
@@ -798,9 +827,9 @@ public class MakeoverApprenticePlugin extends Plugin
 		{
 			hatLayers.place(headModel, camera);
 		}
-		else
+		else if (hatInFront != null)
 		{
-			Viewpoint.bringForward(headModel, hatPoints, camera, Viewpoint.HAT_NEARER);
+			Viewpoint.bringForward(headModel, hatInFront.getPoints(), camera, hatInFront.getNearer());
 		}
 		measure();
 	}
@@ -1315,7 +1344,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/** Two transparency values combined, where 255 is invisible. */
-	private static int stack(int a, int b)
+	static int stack(int a, int b)
 	{
 		return 255 - (255 - a) * (255 - b) / 255;
 	}
@@ -1350,6 +1379,14 @@ public class MakeoverApprenticePlugin extends Plugin
 					| mixed(shade >> 7 & 7, saturation, amount) << 7 | mixed(shade & 127, lightness, amount);
 			}
 		}
+	}
+
+	/** A shade with a player's tint. */
+	static int tinted(int shade, Model player)
+	{
+		int amount = player.getOverrideAmount();
+		return amount <= 0 ? shade : mixed(shade >> 10 & 63, player.getOverrideHue(), amount) << 10
+			| mixed(shade >> 7 & 7, player.getOverrideSaturation(), amount) << 7 | mixed(shade & 127, player.getOverrideLuminance(), amount);
 	}
 
 	/** A value this part of the way to another, in 128ths; -1 for the other leaves it unchanged. */
@@ -1463,7 +1500,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		headSkin = worn.getSkin();
 		headUnlit = worn.getColours();
 		headExtras = worn.getExtras();
-		hatPoints = worn.getHat();
+		hatInFront = worn.getHat();
 		hatLayers = worn.getLayers();
 		body.showHead();
 		followed = null;
@@ -1742,7 +1779,8 @@ public class MakeoverApprenticePlugin extends Plugin
 		return built.getHead().isBodyTypeB() ? NECK_BOTTOM_B : NECK_BOTTOM_A;
 	}
 
-	private void place(Player player)
+	/** Puts an object where a player is. */
+	static void place(RuneLiteObject object, Player player)
 	{
 		WorldView view = player.getWorldView();
 		LocalPoint location = player.getLocalLocation();
@@ -1751,10 +1789,10 @@ public class MakeoverApprenticePlugin extends Plugin
 			// Removed at the start of the next frame, as the scene may be drawing now.
 			return;
 		}
-		headObject.setLocation(location, view.getPlane());
+		object.setLocation(location, view.getPlane());
 		// setLocation doesn't set the height. Actors stand at their footprint's height plus any animation offset.
-		headObject.setZ(footprintHeight(view, location, player.getFootprintSize()) - player.getAnimationHeightOffset());
-		headObject.setOrientation(player.getCurrentOrientation());
+		object.setZ(footprintHeight(view, location, player.getFootprintSize()) - player.getAnimationHeightOffset());
+		object.setOrientation(player.getCurrentOrientation());
 	}
 
 	/**

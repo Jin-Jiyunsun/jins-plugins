@@ -190,6 +190,14 @@ class HeadBuilder
 	private static final float NOSE_SHADE = 0.85f;
 	// How far up it is while the head is lit, so it doesn't darken the nose and cheeks.
 	private static final int NOSE_APART = 1500;
+	// World models of headgear with a part right in front of the nose, which its underside would show through: group
+	// ironman helms, Hueycoatl hide coif, 20th anniversary hat, Void mage helm, Zombie helmet (type A), Sleeping cap and
+	// the hoods of the houses of Great Kourend.
+	private static final Set<Integer> NOSE_COVERED = Set.of(
+		42946, 42947, 55175, 55036, 41521, 41530, 27137, 55499, 20185, 31751
+	);
+	// The skin of the Zombie helmet for type B, one step off all others.
+	private static final short ZOMBIE_SKIN = 4544;
 	// How far apart the copies in room are.
 	private static final int COPIES_APART = 1000;
 	// All world models of player jaws and beards, by body type.
@@ -415,7 +423,7 @@ class HeadBuilder
 			}
 		}
 		// Done after lighting, so the hair keeps its shades.
-		int[] hatPoints = hat.length == 0 || own ? new int[0]
+		HatInFront inFront = hat.length == 0 || own ? null
 			: HatFit.putOn(model, before == null ? unlit.hatStart : before.getFaceCount(), unlit.hatStart, unlit.hatEnd, false, unlit.skin, unlit.hair, false);
 		HatLayers layers = hat.length == 0 || !own ? null : HatLayers.find(model, unlit.hatStart, unlit.hatEnd,
 			Arrays.stream(hat).mapToInt(ModelData::getFaceCount).sum());
@@ -424,7 +432,7 @@ class HeadBuilder
 			paint.putOn(model, unlit.skin, unlit.hair, unlit.data.getFaceColors(), look.getFacePaint());
 		}
 		int extras = joined.getFaceCount() - (worn[2] == null ? 0 : worn[2].getFaceCount());
-		return new WornHead(model, unlit.skin, unlit.data.getFaceColors().clone(), extras, hatPoints, layers);
+		return new WornHead(model, unlit.skin, unlit.data.getFaceColors().clone(), extras, inFront, layers);
 	}
 
 	/** A model with at least this many points and faces, to copy others into, or null while it's loading. */
@@ -2017,16 +2025,14 @@ class HeadBuilder
 	@Nullable
 	private static ModelData noseBottom(ModelData head, ModelData[] beard, ModelData jaw, int[] corner)
 	{
-		int out = corner[0];
-		int back = corner[2];
-		// The nose can be one lower.
-		int down = front(head, out, corner[1]) == back ? corner[1] : corner[1] + 1;
-		int tipDown = front(head, 0, corner[1] - 1) < back ? corner[1] - 1 : corner[1];
-		float tip = front(head, 0, tipDown);
-		if (tip >= back || front(head, out, down) != back || front(head, -out, down) != back || hasFace(head, down, tipDown, back))
+		float[][] open = openNose(head, corner);
+		if (open == null)
 		{
 			return null;
 		}
+		float out = open[0][0];
+		int down = (int) open[0][1];
+		float back = open[0][2];
 		float moustache = 0;
 		for (ModelData part : beard)
 		{
@@ -2036,17 +2042,118 @@ class HeadBuilder
 		gatherOthers(bottom, firstTwo(bottom));
 		// The two faces share the second and third of these points.
 		place(bottom, bottom.getFaceIndices1()[0], out, down, back);
-		place(bottom, bottom.getFaceIndices2()[0], 0, tipDown, tip);
+		place(bottom, bottom.getFaceIndices2()[0], 0, open[1][1], open[1][2]);
 		place(bottom, bottom.getFaceIndices3()[0], moustache == 0 ? -out : 0, down, moustache == 0 ? back : moustache);
 		place(bottom, bottom.getFaceIndices3()[1], -out, down, back);
 		return bottom;
 	}
 
 	/**
-	 * Whether the nose is closed already: a face with all corners at these two heights and no further back than given.
+	 * Where the three corners of a head's nose are, left, tip and right, or null if it's closed or not in its usual
+	 * place.
+	 *
+	 * @param corner where one of the back corners usually is
 	 */
-	private static boolean hasFace(ModelData head, int down, int tipDown, int back)
+	@Nullable
+	private static float[][] openNose(ModelData head, int[] corner)
 	{
+		int out = corner[0];
+		int back = corner[2];
+		// The nose can be one lower.
+		int down = front(head, out, corner[1]) == back ? corner[1] : corner[1] + 1;
+		int tipDown = front(head, 0, corner[1] - 1) < back ? corner[1] - 1 : corner[1];
+		float tip = front(head, 0, tipDown);
+		if (tip >= back || front(head, out, down) != back || front(head, -out, down) != back || hasFace(head, out, down, tipDown, back))
+		{
+			return null;
+		}
+		return new float[][]{{out, down, back}, {0, tipDown, tip}, {-out, down, back}};
+	}
+
+	/**
+	 * The three corners of the open nose of headgear that hides the hair, each as three times one of its faces, counted
+	 * over all its models as in the player's, plus which corner of that. Empty if there's none, null while it's loading.
+	 */
+	@Nullable
+	int[] noseCorners(int equipmentId, boolean bodyB)
+	{
+		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
+		ModelData[] parts = models == null ? null : load(models.getWorld());
+		if (parts == null)
+		{
+			return null;
+		}
+		if (Arrays.stream(models.getWorld()).anyMatch(NOSE_COVERED::contains))
+		{
+			return new int[0];
+		}
+		int[] usual = (bodyB ? NOSE_B : NOSE_A).clone();
+		usual[1] -= models.getWorldDown();
+		int before = 0;
+		for (ModelData part : parts)
+		{
+			float[][] open = openNose(part, usual);
+			int[] found = open == null ? new int[0] : Arrays.stream(open).mapToInt(place -> skinCorner(part, place)).filter(corner -> corner != -1).toArray();
+			if (found.length == usual.length)
+			{
+				int first = before * found.length;
+				return Arrays.stream(found).map(corner -> first + corner).toArray();
+			}
+			before += part.getFaceCount();
+		}
+		return new int[0];
+	}
+
+	/** Three times a skin face with a corner at this place, plus which corner, or -1. */
+	private static int skinCorner(ModelData part, float[] place)
+	{
+		int[][] corners = {part.getFaceIndices1(), part.getFaceIndices2(), part.getFaceIndices3()};
+		boolean[] skin = facesIn(part, BASE_SKIN, ZOMBIE_SKIN);
+		for (int i = 0; i < skin.length * corners.length; i++)
+		{
+			int point = corners[i % corners.length][i / corners.length];
+			if (skin[i / corners.length] && part.getVerticesX()[point] == place[0] && part.getVerticesY()[point] == place[1]
+				&& part.getVerticesZ()[point] == place[2])
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/** A model of which only the first face shows, for the underside of a nose, or null while it's loading. */
+	@Nullable
+	Model noseCover()
+	{
+		ModelData piece = load(PLAIN_JAW_A);
+		if (piece == null)
+		{
+			return null;
+		}
+		boolean[] hidden = new boolean[piece.getFaceCount()];
+		Arrays.fill(hidden, 1, hidden.length, true);
+		return hide(piece.cloneVertices().cloneColors().cloneTransparencies(true).light(), hidden);
+	}
+
+	/** How wide the back of a nose is. */
+	int noseWidth(boolean bodyB)
+	{
+		return 2 * (bodyB ? NOSE_B : NOSE_A)[0];
+	}
+
+	/** The shade of a nose's underside next to this shade. */
+	static int noseShade(int shade)
+	{
+		return shade & ~127 | Math.round((shade & 127) * NOSE_SHADE);
+	}
+
+	/**
+	 * Whether the nose is closed already: a face with all corners at these two heights, no further out or back than
+	 * given and not all at the tip's.
+	 */
+	private static boolean hasFace(ModelData head, int out, int down, int tipDown, int back)
+	{
+		float[] x = head.getVerticesX();
 		float[] y = head.getVerticesY();
 		float[] z = head.getVerticesZ();
 		int[] a = head.getFaceIndices1();
@@ -2055,11 +2162,13 @@ class HeadBuilder
 		for (int face = 0; face < head.getFaceCount(); face++)
 		{
 			boolean all = true;
+			boolean low = false;
 			for (int point : new int[]{a[face], b[face], c[face]})
 			{
-				all &= z[point] <= back && (y[point] == down || y[point] == tipDown);
+				all &= Math.abs(x[point]) <= out && z[point] <= back && (y[point] == down || y[point] == tipDown);
+				low |= y[point] == down;
 			}
-			if (all)
+			if (all && low)
 			{
 				return true;
 			}
@@ -2114,7 +2223,7 @@ class HeadBuilder
 			{
 				for (int i = 0; i < corners.length; i++)
 				{
-					colours[i][face] = corners[i][face] == points[k] ? shade & ~127 | Math.round((shade & 127) * NOSE_SHADE) : colours[i][face];
+					colours[i][face] = corners[i][face] == points[k] ? noseShade(shade) : colours[i][face];
 				}
 			}
 			for (int axis = 0; axis < facing.length && facing[0] != null && shades[k] != 0; axis++)

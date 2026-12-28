@@ -13,7 +13,7 @@ import net.runelite.api.WorldView;
  */
 final class Viewpoint
 {
-	/** How much nearer to the camera hats are drawn. */
+	/** How much nearer to the camera hats are drawn at least. */
 	static final double HAT_NEARER = 3;
 
 	private Viewpoint()

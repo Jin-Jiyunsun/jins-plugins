@@ -108,39 +108,32 @@ final class HeadFaces
 	}
 
 	/**
-	 * Finds the sizes by having the game make the model without hair and without jaw, which drops its stored one. Must
-	 * run on the client thread. Returns null if the head can't be told apart.
+	 * Finds the sizes by having the game make the model with some slots emptied, which drops its stored one. Must run on
+	 * the client thread. Returns null if there's no head.
 	 *
 	 * @param beard the most faces of the jaw slot that are the jaw, as team icons go there too
 	 */
 	@Nullable
 	Ranges search(Player player, PlayerComposition composition, int beard)
 	{
-		int[] ids = composition.getEquipmentIds();
 		Model model = player.getModel();
-		int[] with = faceKeys(model);
-		int[] lit = model == null ? null : model.getFaceColors1();
-		int[] noHair = withSlotEmptied(player, composition, ids, KitType.HAIR.getIndex());
-		int[] noJaw = withSlotEmptied(player, composition, ids, KitType.JAW.getIndex());
-		if (with == null || noHair == null || noJaw == null)
+		if (model == null)
 		{
 			return null;
 		}
-
-		int hair = with.length - noHair.length;
-		int all = with.length - noJaw.length;
-		if (hair <= 0 || all < 0)
+		int count = model.getFaceCount();
+		int[] lit = model.getFaceColors1();
+		int hair = count - countWithout(player, composition, KitType.HAIR);
+		int between = count - countWithout(player, composition, KitType.HANDS, KitType.BOOTS);
+		int all = count - countWithout(player, composition, KitType.JAW);
+		int hairStart = count - all - between - hair;
+		// Before the start if a model wasn't there.
+		if (hair <= 0 || between < 0 || all < 0 || hairStart < 0)
 		{
 			return null;
 		}
 		int jaw = Math.min(beard, all);
-		int hairStart = bestBlock(with, noHair);
-		int between = noJaw.length - hairStart - hair;
-		if (between < 0)
-		{
-			return null;
-		}
-		Ranges ranges = new Ranges(with.length, hairStart, hairStart + hair, noJaw.length, noJaw.length + jaw);
+		Ranges ranges = new Ranges(count, hairStart, hairStart + hair, count - all, count - all + jaw);
 		known.put(key(composition), new Sizes(hair, between, jaw, all - jaw, ranges.colours(lit)));
 		return ranges;
 	}
@@ -158,62 +151,20 @@ final class HeadFaces
 		return key;
 	}
 
-	private static int[] withSlotEmptied(Player player, PlayerComposition composition, int[] ids, int slot)
+	/** The number of faces of the player's model with these slots emptied, or -1 if there's no model. */
+	private static int countWithout(Player player, PlayerComposition composition, KitType... slots)
 	{
-		int kept = ids[slot];
-		ids[slot] = 0;
+		int[] ids = composition.getEquipmentIds();
+		int[] kept = ids.clone();
+		for (KitType slot : slots)
+		{
+			ids[slot.getIndex()] = 0;
+		}
 		composition.setHash();
-		int[] keys = faceKeys(player.getModel());
-		ids[slot] = kept;
+		Model model = player.getModel();
+		int count = model == null ? -1 : model.getFaceCount();
+		System.arraycopy(kept, 0, ids, 0, kept.length);
 		composition.setHash();
-		return keys;
-	}
-
-	/**
-	 * Where a block of faces was cut out of {@code with} to give {@code without}: the spot where the fewest other faces
-	 * differ, as those near the cut are shaded differently.
-	 */
-	private static int bestBlock(int[] with, int[] without)
-	{
-		int n = without.length;
-		int cut = with.length - n;
-		// Differing faces in front of a block at x, and behind it.
-		int[] before = new int[n + 1];
-		for (int i = 0; i < n; i++)
-		{
-			before[i + 1] = before[i] + (with[i] != without[i] ? 1 : 0);
-		}
-		int[] after = new int[n + 1];
-		for (int i = n - 1; i >= 0; i--)
-		{
-			after[i] = after[i + 1] + (with[i + cut] != without[i] ? 1 : 0);
-		}
-		int best = 0;
-		for (int x = 1; x <= n; x++)
-		{
-			if (before[x] + after[x] < before[best] + after[best])
-			{
-				best = x;
-			}
-		}
-		return best;
-	}
-
-	/** Each face's unlit colour if the model still has it, else the lit one. */
-	private static int[] faceKeys(@Nullable Model model)
-	{
-		if (model == null)
-		{
-			return null;
-		}
-		int count = model.getFaceCount();
-		int[] keys = new int[count];
-		short[] unlit = model.getUnlitFaceColors();
-		int[] lit = model.getFaceColors1();
-		for (int i = 0; i < count; i++)
-		{
-			keys[i] = unlit != null ? unlit[i] : lit[i];
-		}
-		return keys;
+		return count;
 	}
 }

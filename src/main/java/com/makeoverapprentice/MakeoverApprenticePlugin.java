@@ -257,6 +257,9 @@ public class MakeoverApprenticePlugin extends Plugin
 	private float[] headRestX;
 	private float[] headRestY;
 	private float[] headRestZ;
+	// The camera position the hat and neck are placed for this frame, or null, and all points before that.
+	private double[] facedCamera;
+	private float[][] unfaced;
 	// A point of the head that no shown face uses, or -1. See evenOut.
 	private int sparePoint = -1;
 	// The head's own transparency, and the fade last copied from the player.
@@ -451,7 +454,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	/** Whether a look is the player's own head with nothing added. */
 	private static boolean isBare(Look look)
 	{
-		return look.getHead().isNone() && look.getGlasses() == Glasses.NONE && look.getEarring() == Earring.NONE
+		return look.getHead() instanceof OwnHead && look.getHair() == ((OwnHead) look.getHead()).getHair()
+			&& look.getBeard() == Beard.OWN && look.getFacePaint() == -1 && look.getGlasses() == Glasses.NONE && look.getEarring() == Earring.NONE
 			&& look.getPipe() == Pipe.NONE && !look.isElfEars();
 	}
 
@@ -641,11 +645,12 @@ public class MakeoverApprenticePlugin extends Plugin
 		ownBeard = headBuilder.beardFaces(ownBeard, composition.getGender() == 1) == 0 ? 0 : ownBeard;
 		// Masks hide the beard.
 		boolean covered = ownBeard == 0 && PlayerBody.headgear(composition) != 0;
-		Beard beard = covered ? Beard.NONE : own || head.isBodyTypeB() ? Beard.OWN : config.beardBodyTypeA();
+		Beard beard = covered || composition.getGender() == 1 ? Beard.OWN : config.beardBodyTypeA();
 		// A chosen head always has the player's skin colour if it's known.
-		return new Look(head, playerSkin(composition), hairColours(composition, own ? HairColour.OWN : config.hairColour()),
+		return new Look(head, playerSkin(composition), hairColours(composition, config.hairColour()),
 			beard, beard == Beard.OWN ? ownBeard : 0,
-			glasses, gameColour(config.glassesColour()) & 0xFFFF,
+			hat == null ? glasses : headBuilder.glassesWith(hat, composition.getGender() == 1, glasses),
+			gameColour(config.glassesColour()) & 0xFFFF,
 			earring, config.earringSide(), gameColour(config.earringColour()) & 0xFFFF,
 			pipe, gameColour(config.pipeColour()) & 0xFFFF,
 			gameColour(config.eyeColour()) & 0xFFFF, elfEars,
@@ -665,7 +670,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			return null;
 		}
 		return new Look(ownHead(composition), playerSkin(composition), hairColours(composition, HairColour.OWN),
-			Beard.NONE, 0, Glasses.NONE, 0, Earring.NONE, EarringSide.BOTH, 0, Pipe.NONE, 0, colour & 0xFFFF, false, -1, null);
+			Beard.OWN, 0, Glasses.NONE, 0, Earring.NONE, EarringSide.BOTH, 0, Pipe.NONE, 0, colour & 0xFFFF, false, -1, null);
 	}
 
 	/** The head chosen for the player's body type. */
@@ -734,7 +739,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			worn[i] = PlayerBody.worn(composition, slots[i]);
 			colours[i] = colours(composition, slots[i]);
 		}
-		return new OwnHead(composition.getGender() == 1, worn, colours);
+		return new OwnHead(composition.getGender() == 1, worn, colours, hairColours(composition, HairColour.OWN));
 	}
 
 	/**
@@ -760,19 +765,49 @@ public class MakeoverApprenticePlugin extends Plugin
 		copyFade(model);
 		copyTint(model);
 		place(player);
-		if ((hatPoints.length > 0 || hatLayers != null || neckCopy.length > 0) && client.isGpu())
+		facedCamera = null;
+		measure();
+	}
+
+	/**
+	 * Moves the hat and neck into place for the camera. The game only moves the camera after BeforeRender, just before
+	 * it asks for the object's model.
+	 */
+	private void faceCamera()
+	{
+		WorldView view = client.getWorldView(headObject.getWorldView());
+		if (hatPoints.length == 0 && hatLayers == null && neckCopy.length == 0 || !client.isGpu() || view == null)
 		{
-			double[] camera = Viewpoint.camera(client, player.getWorldView(), headObject);
-			Viewpoint.bringForward(headModel, neckCopy, camera, -NECK_BEHIND);
-			if (hatLayers != null)
-			{
-				hatLayers.place(headModel, camera);
-			}
-			else
-			{
-				Viewpoint.bringForward(headModel, hatPoints, camera, Viewpoint.HAT_NEARER);
-			}
+			return;
 		}
+		double[] camera = Viewpoint.camera(client, view, headObject);
+		if (Arrays.equals(camera, facedCamera))
+		{
+			return;
+		}
+		float[][] places = HeadBuilder.places(headModel);
+		for (int axis = 0; axis < places.length; axis++)
+		{
+			// Starts from the places without a camera each time.
+			float[] from = facedCamera == null ? places[axis] : unfaced[axis];
+			System.arraycopy(from, 0, facedCamera == null ? unfaced[axis] : places[axis], 0, headRestX.length);
+		}
+		facedCamera = camera;
+		Viewpoint.bringForward(headModel, neckCopy, camera, -NECK_BEHIND);
+		if (hatLayers != null)
+		{
+			hatLayers.place(headModel, camera);
+		}
+		else
+		{
+			Viewpoint.bringForward(headModel, hatPoints, camera, Viewpoint.HAT_NEARER);
+		}
+		measure();
+	}
+
+	/** Works out the head's size again after it's moved. */
+	private void measure()
+	{
 		evenOut();
 		// Clears the measured bounds, so they're worked out again.
 		headModel.translate(0, 0, 0);
@@ -1239,7 +1274,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 		float[][] at = restWithNeck();
 		int[] c3 = headModel.getFaceColors3();
-		int[] best = new InsideHead(headModel, face -> c3[face] != -2, at[0], at[1], at[2]).find(points, restX, restY, restZ);
+		int[] best = new InsideHead(headModel, face -> c3[face] != -2 && headAlpha[face] == 0, at[0], at[1], at[2]).find(points, restX, restY, restZ);
 		if (best != null)
 		{
 			keptPoints = best;
@@ -1450,9 +1485,22 @@ public class MakeoverApprenticePlugin extends Plugin
 		cutAt = NO_NECK_CUT.contains(look.getHead().getNpcId()) ? 0 : NECK_CUT;
 		if (headObject == null)
 		{
-			headObject = client.createRuneLiteObject();
+			headObject = new RuneLiteObject(client)
+			{
+				@Override
+				public Model getModel()
+				{
+					if (this == headObject)
+					{
+						faceCamera();
+					}
+					return super.getModel();
+				}
+			};
 		}
 		headObject.setModel(model);
+		unfaced = new float[3][count];
+		facedCamera = null;
 		built = look;
 		keptPlace = null;
 		return true;

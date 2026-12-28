@@ -17,9 +17,10 @@ class InsideHead
 	private static final int MOST_SEEN = 2;
 	private static final int MOST_SEEN_AT_ALL = 12;
 	private static final int ENOUGH = 8;
-	// The penalty for each side a corner or the middle is seen from, in units of size.
+	// The penalty for each side a corner, the middle or the middle of an edge is seen from, in units of size.
 	private static final int CORNER_SEEN = 6;
 	private static final int MIDDLE_SEEN = 12;
+	private static final int EDGE_SEEN = 6;
 	// The penalty per unit away from the middle of the head.
 	private static final double AWAY = 0.2;
 	private static final int MIDDLE_HEIGHT = 181;
@@ -27,8 +28,9 @@ class InsideHead
 	private static final double NEAR = 0.3;
 	// The least size of the triangle, as the square of twice its area.
 	private static final double LEAST_SIZE = 1;
-	// How many of the best triangles get their middle checked.
-	private static final int TRIES = 8;
+	// How many of the best triangles get their middle and edges checked, and in how many places each.
+	private static final int TRIES = 16;
+	private static final int SPOTS = 7;
 
 	static
 	{
@@ -123,16 +125,29 @@ class InsideHead
 			}
 		}
 		int count = (int) Arrays.stream(best).filter(tried -> tried != null).count();
-		double[][] middles = new double[count][];
+		double[][] spots = new double[count * SPOTS][];
 		for (int i = 0; i < count; i++)
 		{
-			middles[i] = middle(places[best[i][0]], places[best[i][1]], places[best[i][2]]);
+			double[] a = places[best[i][0]];
+			double[] b = places[best[i][1]];
+			double[] c = places[best[i][2]];
+			spots[i * SPOTS] = middle(a, b, c);
+			spots[i * SPOTS + 1] = middle(a, b);
+			spots[i * SPOTS + 2] = middle(b, c);
+			spots[i * SPOTS + 3] = middle(a, c);
+			spots[i * SPOTS + 4] = middle(a, spots[i * SPOTS]);
+			spots[i * SPOTS + 5] = middle(b, spots[i * SPOTS]);
+			spots[i * SPOTS + 6] = middle(c, spots[i * SPOTS]);
 		}
-		int[] middleSeen = seen(middles, SIDES.length);
+		int[] spotSeen = seen(spots, SIDES.length);
 		int least = 0;
 		for (int i = 0; i < count; i++)
 		{
-			scores[i] += middleSeen[i] * MIDDLE_SEEN;
+			scores[i] += spotSeen[i * SPOTS] * MIDDLE_SEEN;
+			for (int edge = 1; edge < SPOTS; edge++)
+			{
+				scores[i] += spotSeen[i * SPOTS + edge] * EDGE_SEEN;
+			}
 			least = scores[i] < scores[least] ? i : least;
 		}
 		return count == 0 ? null : Arrays.stream(best[least]).map(i -> points[i]).toArray();
@@ -220,9 +235,18 @@ class InsideHead
 		return place[0] * way[0] + place[1] * way[1] + place[2] * way[2];
 	}
 
-	private static double[] middle(double[] a, double[] b, double[] c)
+	/** The middle between places. */
+	private static double[] middle(double[]... places)
 	{
-		return new double[]{(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3};
+		double[] middle = new double[3];
+		for (double[] place : places)
+		{
+			for (int i = 0; i < middle.length; i++)
+			{
+				middle[i] += place[i] / places.length;
+			}
+		}
+		return middle;
 	}
 
 	private static double apart(double[] a, double[] b)

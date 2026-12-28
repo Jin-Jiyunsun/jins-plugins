@@ -28,6 +28,8 @@ class WornOutline extends Overlay
 	// The body and the worn head in one model, which has room to spare. It's never in the scene.
 	private RuneLiteObject joined;
 	private Model model;
+	// How many of its points are the body's, which come first.
+	private int bodyPoints;
 	// Whether the player shows this frame, and the worn head or null.
 	private boolean shown;
 	private RuneLiteObject head;
@@ -85,6 +87,7 @@ class WornOutline extends Overlay
 			renderer.drawOutline(player, config.outlineWidth(), config.outlineColour(), config.outlineFeather());
 			return null;
 		}
+		placeHead();
 		joined.setLocation(head.getLocation(), head.getLevel());
 		joined.setZ(head.getZ());
 		joined.setOrientation(head.getOrientation());
@@ -92,10 +95,22 @@ class WornOutline extends Overlay
 		return null;
 	}
 
+	/** Copies where the head's points are, once it's drawn, as its hat is moved for the camera then. */
+	private void placeHead()
+	{
+		Model worn = head.getModel();
+		float[][] from = HeadBuilder.places(worn);
+		float[][] to = HeadBuilder.places(model);
+		for (int axis = 0; axis < to.length; axis++)
+		{
+			System.arraycopy(from[axis], 0, to[axis], bodyPoints, worn.getVerticesCount());
+		}
+	}
+
 	/** Copies the shown parts of both into one model, or returns false if that isn't loaded yet. */
 	private boolean join(Model body, Model head)
 	{
-		int bodyPoints = body.getVerticesCount();
+		bodyPoints = body.getVerticesCount();
 		int points = bodyPoints + head.getVerticesCount();
 		int faces = body.getFaceCount() + head.getFaceCount();
 		if (model == null || model.getVerticesCount() < points || model.getFaceCount() < faces)
@@ -111,12 +126,10 @@ class WornOutline extends Overlay
 			joined.setModel(model);
 		}
 		float[][] from = HeadBuilder.places(body);
-		float[][] worn = HeadBuilder.places(head);
 		float[][] to = HeadBuilder.places(model);
 		for (int axis = 0; axis < to.length; axis++)
 		{
 			System.arraycopy(from[axis], 0, to[axis], 0, bodyPoints);
-			System.arraycopy(worn[axis], 0, to[axis], bodyPoints, points - bodyPoints);
 			Arrays.fill(to[axis], points, model.getVerticesCount(), from[axis][0]);
 		}
 		int[][] corners = HeadBuilder.corners(model);

@@ -32,7 +32,7 @@ final class Viewpoint
 		int x = object.getX();
 		int y = object.getY();
 		int z = object.getZ();
-		double[] way = {client.getCameraX() - x, client.getCameraZ() - z, client.getCameraY() - y};
+		double[] way = {client.getCameraFpX() - x, client.getCameraFpZ() - z, client.getCameraFpY() - y};
 		Projection boat = view.isTopLevel() ? null : view.getCanvasProjection();
 		if (boat != null)
 		{

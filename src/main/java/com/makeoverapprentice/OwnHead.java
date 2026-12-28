@@ -11,6 +11,14 @@ class OwnHead implements Head
 	int[] worn;
 	/** For each of those, colours in place of the item's own, or null. */
 	short[][] colours;
+	/** The colours of the hair, as in Look. */
+	int hair;
+
+	/** The same without the beard. */
+	OwnHead shaven()
+	{
+		return new OwnHead(bodyTypeB, new int[]{worn[0], worn[1], 0}, colours, hair);
+	}
 
 	@Override
 	public int getNpcId()

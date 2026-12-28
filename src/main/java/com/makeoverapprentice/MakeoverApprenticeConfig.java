@@ -64,7 +64,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "beardBodyTypeA",
 		name = "Beard A",
-		description = "The beard that goes with the hairstyle chosen above:<br>your own, none, or another one. Headgear that<br>hides your beard hides it.",
+		description = "Your beard while your character has body type A,<br>with a chosen hairstyle or your own hair: your own,<br>none, or another one. Under headgear that hides<br>your hair, it stays your own.",
 		position = 1,
 		section = headSection
 	)
@@ -88,7 +88,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "hairColour",
 		name = "Hair colour",
-		description = "The colour of the hairstyle and beard you've chosen:<br>your own, or the custom colour below.",
+		description = "The colour of your hair and beard, chosen or your<br>own: the one your character has, or the custom<br>colour below.",
 		position = 3,
 		section = headSection
 	)
@@ -160,7 +160,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "glasses",
 		name = "Glasses",
-		description = "Adds glasses, with a chosen hairstyle or your own.<br>Headgear that hides your hair hides them.",
+		description = "Adds glasses, with a chosen hairstyle or your own.<br>Masks, other eyewear and headgear that hides your<br>hair hide them. A right eye patch shows the monocle.",
 		position = 0,
 		section = glassesSection
 	)

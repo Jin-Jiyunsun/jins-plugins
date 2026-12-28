@@ -48,6 +48,22 @@ class HeadBuilder
 	static final short BASE_EYES = -22233;
 	// The colours eyes are modelled in on chatheads, including headgear with a face.
 	private static final short[] IRISES = {BASE_EYES, 3470, 3604, 4506, -25146, 11160, 28077};
+	// World models of headgear glasses don't go with, as it covers the eyes. And of patches over the right eye.
+	private static final Set<Integer> NO_GLASSES = Set.of(
+		// Glasses, goggles and monocles.
+		28507, 28518, 28588, 51411, 51415, 28506, 28505, 28576, 44180, 20830, 31791, 31861, 25875, 25876, 40890, 40892,
+		55212, 55213, 55072, 55073,
+		// Patches over the left eye.
+		31792, 31863,
+		// Masks: beret, bird, black, cavalier, highwayman, jaguar, mime, ram, snake, tribal and wolf.
+		26414, 26428, 55268, 55130, 15935, 15946, 26415, 26429, 243, 416, 55266, 55129, 3598, 3674, 55264, 55131,
+		55265, 55125, 8923, 8938, 55263, 55126,
+		// Greenman masks, and those of Balance and Ranul.
+		57295, 57296, 57297, 57298, 57299, 57300, 57301, 57222, 57223, 57224, 57225, 57226, 57227, 57228, 6234, 37282, 37283,
+		// Blacksmith's helm, Guild hunter headwear and Raging echoes hat (t3).
+		31790, 31862, 50872, 51074, 55801, 55773
+	);
+	private static final Set<Integer> RIGHT_PATCH = Set.of(236, 410);
 	// The bounds of the eyes on chatheads (y points down).
 	private static final int EYE_IN = 6;
 	private static final int EYE_OUT = 22;
@@ -84,13 +100,15 @@ class HeadBuilder
 	// The NPC with a loose ponytail behind the hair, and how far it moves in to close the gap.
 	private static final int LOOSE_TAIL = NpcID.FARMING_GARDENER_TREE_7;
 	private static final int TAIL_IN = 3;
-	// Points that cause gaps in heads, by NPC: where they are, and how far to the side they go.
+	// Points that cause gaps in heads, by NPC: where they are, and where they go, as on the left side.
 	private static final Map<Integer, int[][]> GAP_POINTS = Map.of(
 		// The corners below the ears go onto the jaw's. Those halfway along the bottom of the neck, which nothing on the
 		// body holds in place, go onto its corners.
-		NpcID.TRR_RED_ROCK_RECEPTIONIST, new int[][]{{6, -174, -2, 7}, {0, -162, 5, 5}, {0, -161, -3, 4}},
+		NpcID.TRR_RED_ROCK_RECEPTIONIST, new int[][]{{6, -174, -2, 7, -174, -2}, {0, -162, 5, 5, -162, 5}, {0, -161, -3, 4, -161, -3}},
 		// Points around the built-in jaw that are as close to the wrong corner of others.
-		NpcID.SLAYER_MASTER_5_KURADAL, new int[][]{{0, -168, -5, 1}, {8, -174, -3, 7}}
+		NpcID.SLAYER_MASTER_5_KURADAL, new int[][]{{0, -168, -5, 1, -168, -5}, {8, -174, -3, 7, -174, -3}},
+		// The top of the forehead goes out to the roots of the fringe, and those down onto it.
+		NpcID.GENERAL_MONTOYA, new int[][]{{3, -186, -17, 8, -187, -15}, {3, -187, -19, 3, -186, -18}}
 	);
 	// Ava, whose face in dialogue is narrower than players', and how much larger that hair gets to go on theirs, and how
 	// far up and forward it moves.
@@ -467,6 +485,17 @@ class HeadBuilder
 		return look.getSkin() == -1 ? hat : hat.recolor(BASE_SKIN, (short) look.getSkin());
 	}
 
+	/** The glasses that go with headgear: none over masks and other eyewear, and the monocle with a patch over the right eye. */
+	Glasses glassesWith(Hat hat, boolean bodyB, Glasses glasses)
+	{
+		ItemModels models = glasses == Glasses.NONE ? null : ownChathead.itemModels(hat.getEquipmentId(), bodyB);
+		if (models == null || Arrays.stream(models.getWorld()).anyMatch(NO_GLASSES::contains))
+		{
+			return Glasses.NONE;
+		}
+		return Arrays.stream(models.getWorld()).anyMatch(RIGHT_PATCH::contains) ? Glasses.MONOCLE : glasses;
+	}
+
 	/** Reads the faces of the heads that come with some hats. Returns false if they aren't available (yet). */
 	private boolean loadHatHeads()
 	{
@@ -671,19 +700,21 @@ class HeadBuilder
 			// Its colours are unknown.
 			return null;
 		}
-		int[] models = own == null ? chatheadModels(look.getHead()) : ownModels(own);
+		boolean ownBeard = own != null && look.getBeard() == Beard.OWN;
+		OwnHead without = own == null || ownBeard ? own : own.shaven();
+		int[] models = own == null ? chatheadModels(look.getHead()) : ownModels(without);
 		if (onPlayerFace(look.getHead()))
 		{
 			models = withFace(PLAYER_CHATHEAD, models);
 		}
 		int beardAt = models == null ? 0 : models.length;
-		if (own == null)
+		if (!ownBeard)
 		{
 			models = withFace(models, beardChatheads(look));
 		}
 		Glasses glasses = look.getGlasses();
 		Earring earring = look.getEarring();
-		ModelData[] parts = own == null ? load(models) : loadOwn(own);
+		ModelData[] parts = own == null ? load(models) : loadOwn(without, ownBeard ? new int[0] : beardChatheads(look));
 		ModelData[] worn = load(
 			chatheadModel(glasses.getNpcId(), glasses.getChatPiece()),
 			earring.getChatPiece() == -1 ? pieceModel(earring.getNpcId(), earring.getPiece())
@@ -704,9 +735,12 @@ class HeadBuilder
 		{
 			return null;
 		}
-		if (own == null)
+		if (!ownBeard)
 		{
 			inHairColour(parts, beardAt);
+		}
+		if (own == null)
+		{
 			withoutPaint(models, parts, CHATHEAD_PAINT_BOTTOM);
 		}
 		return new ChatheadParts(models, parts, beardAt, worn, hats, hat, paint);
@@ -776,7 +810,8 @@ class HeadBuilder
 			parts = Stream.concat(Arrays.stream(parts), Stream.of(worn[2])).toArray(ModelData[]::new);
 		}
 		boolean[] irises = irises(joined);
-		if (own && paint == null && Arrays.stream(worn).allMatch(Objects::isNull) && corners(joined, irises).length == 0)
+		if (own && look.getBeard() == Beard.OWN && look.getHair() == ((OwnHead) look.getHead()).getHair()
+			&& paint == null && Arrays.stream(worn).allMatch(Objects::isNull) && corners(joined, irises).length == 0)
 		{
 			return new Chathead(null, null, null);
 		}
@@ -1124,6 +1159,8 @@ class HeadBuilder
 				if (Math.abs(x[point]) == gap[0] && y[point] == gap[1] && z[point] == gap[2])
 				{
 					x[point] = x[point] < 0 ? -gap[3] : gap[3];
+					y[point] = gap[4];
+					z[point] = gap[5];
 					break;
 				}
 			}
@@ -1202,9 +1239,9 @@ class HeadBuilder
 		return all.toArray();
 	}
 
-	/** Loads those models, with items in their colours, or null if one isn't available (yet). */
+	/** Loads those models, with items in their colours, then a beard's, or null if one isn't available (yet). */
 	@Nullable
-	private ModelData[] loadOwn(OwnHead own)
+	private ModelData[] loadOwn(OwnHead own, @Nullable int[] beard)
 	{
 		List<ModelData> all = new ArrayList<>();
 		boolean ready = true;
@@ -1219,7 +1256,8 @@ class HeadBuilder
 					: itemCopy(part, client.getItemDefinition(id - PlayerComposition.ITEM_OFFSET), own.getColours()[i]));
 			}
 		}
-		return ready ? all.toArray(new ModelData[0]) : null;
+		ModelData[] chosen = load(beard);
+		return !ready || chosen == null ? null : Stream.concat(all.stream(), Arrays.stream(chosen)).toArray(ModelData[]::new);
 	}
 
 	/** A copy of an item's model in the item's colours, or in the given ones. */

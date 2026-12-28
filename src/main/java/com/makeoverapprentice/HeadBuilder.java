@@ -68,9 +68,10 @@ class HeadBuilder
 		// 25th anniversary helmet, V's helm, demonic hoods, Rock-shell helm, and Morrigan's coif and Witch hat (type B).
 		31751, 31826, 35943, 47962, 60071, 60075, 54126, 60306, 60256, 60302, 60257, 60303, 8747, 8753, 35956, 47981, 46644
 	);
-	// Those of Void helms, which nothing goes on.
-	private static final Set<Integer> VOID_HELMS = Set.of(
-		19820, 162, 43254, 43285, 27150, 27138, 43267, 43298, 27151, 27137, 43268, 43299
+	// Headgear that neither glasses nor a pipe go on: camel masks, as their snout is in the skin's colour, Koriff's cowl
+	// (type A), part of which moves differently from the face, and Void helms.
+	private static final Set<Integer> NOTHING_ON = Set.of(
+		10836, 10840, 44942, 19820, 162, 43254, 43285, 27150, 27138, 43267, 43298, 27151, 27137, 43268, 43299
 	);
 	private static final Set<Integer> RIGHT_PATCH = Set.of(236, 410);
 	// The bounds of the eyes on chatheads (y points down).
@@ -280,6 +281,8 @@ class HeadBuilder
 	private final OwnChathead ownChathead;
 	// The client only remembers 16 models, fewer than a head with everything on uses. Each takes about 5 KB.
 	private final Map<Integer, ModelData> loaded = new Recent<>(50);
+	// The room on the face in headgear, by equipment id and body type.
+	private final Map<List<Object>, FaceRoom> rooms = new Recent<>(20);
 	// A sorted key for each face of the heads that come with some hats.
 	private long[] hatHeadFaces;
 	private final Mouth.Labels labels;
@@ -470,6 +473,7 @@ class HeadBuilder
 	void forget()
 	{
 		loaded.clear();
+		rooms.clear();
 		labels.forget();
 		hatHeadFaces = null;
 	}
@@ -2148,6 +2152,57 @@ class HeadBuilder
 		return hide(piece.cloneVertices().cloneColors().cloneTransparencies(true).light(), hidden);
 	}
 
+	/** The glasses for the player's own face in headgear that hides the hair, if they have room there. None while it loads. */
+	Glasses glassesOnFace(int equipmentId, boolean bodyB, Glasses glasses)
+	{
+		FaceRoom room = glasses == Glasses.NONE ? null : room(equipmentId, bodyB);
+		return room == null || !room.isGlasses() ? Glasses.NONE : glassesWith(new Hat(equipmentId, null), bodyB, glasses);
+	}
+
+	/** The same for a pipe. */
+	Pipe pipeOnFace(int equipmentId, boolean bodyB, Pipe pipe)
+	{
+		FaceRoom room = pipe == Pipe.NONE ? null : room(equipmentId, bodyB);
+		return room == null || !room.isPipe() ? Pipe.NONE : pipe;
+	}
+
+	/** The room on the face in headgear that hides the hair, or null while models load. */
+	@Nullable
+	private FaceRoom room(int equipmentId, boolean bodyB)
+	{
+		List<Object> key = List.of(equipmentId, bodyB);
+		FaceRoom known = rooms.get(key);
+		if (known != null)
+		{
+			return known;
+		}
+		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
+		ModelData[] headgear = models == null ? null : load(models.getWorld());
+		ModelData jaw = load(bodyB ? PLAIN_JAW_B : PLAIN_JAW_A);
+		if (headgear == null || jaw == null)
+		{
+			return null;
+		}
+		FaceRoom room;
+		if (Arrays.stream(models.getWorld()).anyMatch(NOTHING_ON::contains))
+		{
+			room = new FaceRoom(false, false);
+		}
+		else
+		{
+			ModelData[] face = with(moved(jaw, -models.getWorldDown(), 0), headgear);
+			boolean[][] bare = Arrays.stream(face).map(part -> facesIn(part, BASE_SKIN, ZOMBIE_SKIN, BLACK)).toArray(boolean[][]::new);
+			room = FaceRoom.find(face, bare, models.getWorldDown(), bodyB);
+			if (Arrays.stream(models.getWorld()).anyMatch(RIGHT_PATCH::contains))
+			{
+				// The monocle goes on the other eye.
+				room = new FaceRoom(true, room.isPipe());
+			}
+		}
+		rooms.put(key, room);
+		return room;
+	}
+
 	/**
 	 * Glasses and a pipe for the player's own face in headgear that hides the hair, those that have room there.
 	 *
@@ -2159,27 +2214,24 @@ class HeadBuilder
 		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
 		ModelData[] headgear = models == null ? null : load(models.getWorld());
 		ModelData jaw = load(bodyB ? PLAIN_JAW_B : PLAIN_JAW_A);
-		boolean none = models != null && Arrays.stream(models.getWorld()).anyMatch(VOID_HELMS::contains);
-		Glasses fitting = none ? Glasses.NONE : glassesWith(new Hat(equipmentId, null), bodyB, glasses);
-		ModelData[] worn = load(pieceModel(fitting.getNpcId(), fitting.getPiece()), none ? -1 : pieceModel(pipe.getNpcId(), pipe.getPiece()));
+		Glasses fitting = glassesOnFace(equipmentId, bodyB, glasses);
+		Pipe fittingPipe = pipeOnFace(equipmentId, bodyB, pipe);
+		ModelData[] worn = load(pieceModel(fitting.getNpcId(), fitting.getPiece()), pieceModel(fittingPipe.getNpcId(), fittingPipe.getPiece()));
 		if (headgear == null || jaw == null || worn == null)
 		{
 			return null;
 		}
 		int down = models.getWorldDown();
-		ModelData[] face = with(moved(jaw, -down, 0), headgear);
-		FaceRoom room = new FaceRoom(face, Arrays.stream(face).map(part -> facesIn(part, BASE_SKIN, ZOMBIE_SKIN, BLACK)).toArray(boolean[][]::new), down);
 		// Its faces are hidden, for points that aren't used.
 		ModelData joined = jaw;
-		boolean patched = Arrays.stream(models.getWorld()).anyMatch(RIGHT_PATCH::contains);
 		int glassesEnd = 0;
-		if (worn[0] != null && (patched || room.hasGlasses(bodyB)))
+		if (worn[0] != null)
 		{
 			glassesEnd = jaw.getFaceCount() + worn[0].getFaceCount();
 			joined = client.mergeModels(joined, moved(inColour(worn[0], fitting, glassesColour),
 				(bodyB ? fitting.getDownB() : fitting.getDownA()) - down, bodyB ? fitting.getBackB() : fitting.getBackA()));
 		}
-		if (worn[1] != null && room.hasPipe(bodyB))
+		if (worn[1] != null)
 		{
 			joined = client.mergeModels(joined, moved(inShades(worn[1].shallowCopy().cloneColors(), pipe.getColours(), pipeColour),
 				(bodyB ? pipe.getDownB() : pipe.getDownA()) - down, bodyB ? pipe.getBackB() : pipe.getBackA()));
@@ -2191,20 +2243,44 @@ class HeadBuilder
 		ModelData data = joined.cloneTransparencies(true);
 		boolean[] hidden = new boolean[data.getFaceCount()];
 		Arrays.fill(hidden, 0, jaw.getFaceCount(), true);
+		int[] front = glassesFront(data, jaw.getFaceCount(), glassesEnd);
+		// The monocle has a cord, which can hang over headgear.
+		if (fitting != Glasses.MONOCLE)
+		{
+			hideArms(data, jaw.getFaceCount(), glassesEnd, front, headgear, hidden);
+		}
 		shrinkFaces(data, hidden);
 		Model model = hide(data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), hidden);
 		gatherSpare(model);
-		return withFace(model, glassesFront(model, jaw.getFaceCount(), glassesEnd), headgear, FACE_BOTTOM - down);
+		return withFace(model, front, headgear, FACE_BOTTOM - down);
 	}
 
 	/** The points of the front of glasses, without the arms behind it. */
-	private static int[] glassesFront(Model model, int start, int end)
+	private static int[] glassesFront(ModelData data, int start, int end)
 	{
-		int[][] corners = corners(model);
-		float[] z = model.getVerticesZ();
+		int[][] corners = {data.getFaceIndices1(), data.getFaceIndices2(), data.getFaceIndices3()};
+		float[] z = data.getVerticesZ();
 		int[] points = IntStream.range(start, end).flatMap(face -> Arrays.stream(corners).mapToInt(corner -> corner[face])).distinct().toArray();
 		double back = Arrays.stream(points).mapToDouble(point -> z[point]).min().orElse(0) + GLASSES_FRONT;
 		return Arrays.stream(points).filter(point -> z[point] < back).toArray();
+	}
+
+	/** Hides the arms of glasses if they'd go over the outside of headgear. */
+	private static void hideArms(ModelData data, int start, int end, int[] front, ModelData[] headgear, boolean[] hidden)
+	{
+		BitSet points = new BitSet();
+		Arrays.stream(front).forEach(points::set);
+		boolean[][] bare = Arrays.stream(headgear)
+			.map(part -> facesIn(part, BASE_SKIN, ZOMBIE_SKIN, BLACK, BASE_HAIR, BASE_HAIR_SHADE)).toArray(boolean[][]::new);
+		if (!FaceRoom.armsGoOver(data, start, end, points, FaceWear.NEARER, headgear, bare))
+		{
+			return;
+		}
+		for (int face = start; face < end; face++)
+		{
+			hidden[face] = !points.get(data.getFaceIndices1()[face]) || !points.get(data.getFaceIndices2()[face])
+				|| !points.get(data.getFaceIndices3()[face]);
+		}
 	}
 
 	/** Extras with the corners of the face in headgear: skin at the front, above this height. */

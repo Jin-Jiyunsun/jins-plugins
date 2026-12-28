@@ -463,7 +463,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	{
 		wearHead();
 		addToFace();
-		dialogueHead.show(transformed() ? null : built == null || isBare(built) ? ownEyes() : built);
+		dialogueHead.show(transformed() ? null : built == null || isBare(built) ? ownFace() : built);
 	}
 
 	/**
@@ -699,20 +699,32 @@ public class MakeoverApprenticePlugin extends Plugin
 			config.facePaint() ? gameColour(config.facePaintColour()) & 0xFFFF : -1, hat);
 	}
 
-	/** The player's own head with only its eye colour changed, for dialogue. Null if there's nothing to change. */
+	/**
+	 * The player's own head for dialogue with only its eye colour changed, and with glasses and a pipe where headgear that
+	 * hides the hair has room for them. Null if there's nothing to change.
+	 */
 	@Nullable
-	private Look ownEyes()
+	private Look ownFace()
 	{
 		Player player = client.getLocalPlayer();
 		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
 		short colour = gameColour(config.eyeColour());
-		if (composition == null || colour == HeadBuilder.BASE_EYES
-			|| !chosenHead(composition).isNone() && !PlayerBody.hidesHair(composition))
+		if (composition == null || !chosenHead(composition).isNone() && !PlayerBody.hidesHair(composition))
+		{
+			return null;
+		}
+		boolean open = PlayerBody.hidesHair(composition) && PlayerBody.worn(composition, KitType.JAW) != 0;
+		int headgear = PlayerBody.headgear(composition);
+		boolean bodyB = composition.getGender() == 1;
+		Glasses glasses = open ? headBuilder.glassesOnFace(headgear, bodyB, config.glasses()) : Glasses.NONE;
+		Pipe pipe = open ? headBuilder.pipeOnFace(headgear, bodyB, config.pipe()) : Pipe.NONE;
+		if (colour == HeadBuilder.BASE_EYES && glasses == Glasses.NONE && pipe == Pipe.NONE)
 		{
 			return null;
 		}
 		return new Look(ownHead(composition), playerSkin(composition), hairColours(composition, HairColour.OWN),
-			Beard.OWN, 0, Glasses.NONE, 0, Earring.NONE, EarringSide.BOTH, 0, Pipe.NONE, 0, colour & 0xFFFF, false, -1, null);
+			Beard.OWN, 0, glasses, gameColour(config.glassesColour()) & 0xFFFF, Earring.NONE, EarringSide.BOTH, 0,
+			pipe, gameColour(config.pipeColour()) & 0xFFFF, colour & 0xFFFF, false, -1, null);
 	}
 
 	/** The head chosen for the player's body type. */

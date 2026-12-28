@@ -19,7 +19,7 @@ class FaceWear
 	// How far off any point of the face can be, in world units, or they aren't the face's.
 	private static final double MOST_OFF = 1;
 	// How much nearer to the camera the front of the glasses goes.
-	private static final double NEARER = 2.5;
+	static final double NEARER = 2.5;
 
 	private final Client client;
 	private final HeadBuilder headBuilder;

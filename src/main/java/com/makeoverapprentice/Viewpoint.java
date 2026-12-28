@@ -1,5 +1,6 @@
 package com.makeoverapprentice;
 
+import java.util.Arrays;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
 import net.runelite.api.Perspective;
@@ -56,14 +57,23 @@ final class Viewpoint
 	/** Moves points towards the camera along the lines of sight, or away from it for negative distances. */
 	static void bringForward(Model head, int[] points, double[] camera, double nearer)
 	{
+		double[] each = new double[points.length];
+		Arrays.fill(each, nearer);
+		bringForward(head, points, camera, each);
+	}
+
+	/** The same, each point by its own distance. */
+	static void bringForward(Model head, int[] points, double[] camera, double[] nearer)
+	{
 		float[] x = head.getVerticesX();
 		float[] y = head.getVerticesY();
 		float[] z = head.getVerticesZ();
-		for (int point : points)
+		for (int i = 0; i < points.length; i++)
 		{
+			int point = points[i];
 			double[] way = {camera[0] - x[point], camera[1] - y[point], camera[2] - z[point]};
 			// Keeps points from passing a camera that's right next to them.
-			double part = nearer / Math.max(2 * Math.abs(nearer), Math.sqrt(dot(way, way)));
+			double part = nearer[i] / Math.max(2 * Math.abs(nearer[i]), Math.sqrt(dot(way, way)));
 			x[point] += way[0] * part;
 			y[point] += way[1] * part;
 			z[point] += way[2] * part;

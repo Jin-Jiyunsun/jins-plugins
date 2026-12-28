@@ -38,7 +38,7 @@ final class PlayerBody
 	// The lowest that hair reaches in the standing pose, with room to spare.
 	private static final int LOWEST_HAIR = -130;
 	// The game's mark for a face that isn't drawn, in place of its third colour.
-	private static final int HIDDEN = -2;
+	static final int HIDDEN = -2;
 
 	/** One of the game's models of the player, and their own head in it. */
 	@Getter

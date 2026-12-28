@@ -2,6 +2,7 @@ package com.makeoverapprentice;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import javax.inject.Inject;
 import net.runelite.api.Client;
@@ -11,18 +12,17 @@ import net.runelite.api.RuneLiteObject;
 import net.runelite.api.WorldView;
 
 /**
- * Puts glasses and a pipe on the player's own face in headgear that hides the hair, as an object of its own that
- * follows the face in their model. Nothing of the player changes.
+ * Puts glasses and a pipe, or a beard, on the player's own face in headgear that hides the hair, as an object of its own
+ * that follows the face in their model. Only a beard changes the player: it hides their own while the scene is drawn.
  */
 class FaceWear
 {
 	// How far off any point of the face can be, in world units, or they aren't the face's.
 	private static final double MOST_OFF = 1;
 	// How much nearer to the camera the front of the glasses goes.
-	static final double NEARER = 2.5;
+	static final double GLASSES_NEARER = 2.5;
 
 	private final Client client;
-	private final HeadBuilder headBuilder;
 	// What it was last made for, and the result.
 	private List<Object> made;
 	private FaceExtras extras;
@@ -31,29 +31,37 @@ class FaceWear
 	private float[][] rest;
 	private int[][] shades;
 	private float[][] face;
-	// The front of the glasses before it's brought nearer, and the camera position it was last done for.
+	// The front before it's brought nearer, and the camera position it was last done for.
 	private float[][] front;
 	private double[] facedCamera;
 	// A point that no shown face uses.
 	private int spare;
 	private RuneLiteObject object;
 	private WorldView shownIn;
+	// The third face colours of the player's model while their own jaw is hidden, where that starts and its colours.
+	private int[] hiddenIn;
+	private int hiddenAt;
+	private int[] hiddenColours;
 
 	@Inject
-	FaceWear(Client client, HeadBuilder headBuilder)
+	FaceWear(Client client)
 	{
 		this.client = client;
-		this.headBuilder = headBuilder;
 	}
 
-	/** Shows them for this frame, those that go with this headgear. */
-	void show(Player player, int headgear, boolean bodyB, Glasses glasses, int glassesColour, Pipe pipe, int pipeColour)
+	/**
+	 * Shows them for this frame.
+	 *
+	 * @param wanted everything they depend on
+	 * @param maker makes them, or gives null while models load
+	 */
+	void show(Player player, List<Object> wanted, Supplier<FaceExtras> maker)
 	{
-		List<Object> wanted = Arrays.asList(headgear, bodyB, glasses, glassesColour, pipe, pipeColour);
+		showJaw();
 		if (!wanted.equals(made))
 		{
 			hide();
-			made = make(headgear, bodyB, glasses, glassesColour, pipe, pipeColour) ? wanted : null;
+			made = make(maker.get()) ? wanted : null;
 		}
 		WorldView view = player.getWorldView();
 		Model from = made == null || object == null || view == null || player.getLocalLocation() == null ? null : player.getModel();
@@ -72,13 +80,40 @@ class FaceWear
 			client.registerRuneLiteObject(object);
 			shownIn = view;
 		}
+		hideJaw(from);
 	}
 
-	/** Makes the model, if any of it goes with the headgear. Returns false while models load. */
-	private boolean make(int headgear, boolean bodyB, Glasses glasses, int glassesColour, Pipe pipe, int pipeColour)
+	/** Hides the player's own jaw if a beard takes its place. */
+	private void hideJaw(Model from)
+	{
+		if (extras.getJawFaces() == 0)
+		{
+			return;
+		}
+		hiddenIn = from.getFaceColors3();
+		hiddenAt = from.getFaceCount() - extras.getJawStart();
+		hiddenColours = Arrays.copyOfRange(hiddenIn, hiddenAt, hiddenAt + extras.getJawFaces());
+		Arrays.fill(hiddenIn, hiddenAt, hiddenAt + hiddenColours.length, PlayerBody.HIDDEN);
+	}
+
+	/** Shows the player's own jaw again, as interfaces and other plugins use the same model. */
+	void showJaw()
+	{
+		for (int i = 0; hiddenIn != null && i < hiddenColours.length; i++)
+		{
+			if (hiddenIn[hiddenAt + i] == PlayerBody.HIDDEN)
+			{
+				hiddenIn[hiddenAt + i] = hiddenColours[i];
+			}
+		}
+		hiddenIn = null;
+	}
+
+	/** Takes over what was made and prepares its model, if there's any. Returns false while models load. */
+	private boolean make(FaceExtras found)
 	{
 		object = null;
-		extras = headBuilder.faceExtras(headgear, bodyB, glasses, glassesColour, pipe, pipeColour);
+		extras = found;
 		if (extras == null || extras.getModel() == null)
 		{
 			return extras != null;
@@ -113,8 +148,8 @@ class FaceWear
 	}
 
 	/**
-	 * Brings the front of the glasses nearer to the camera, so headgear right next to it doesn't cut into it. The game
-	 * only moves the camera after BeforeRender, just before it asks for the object's model.
+	 * Brings the front nearer to the camera, so headgear right next to glasses doesn't cut into them, and headgear covers
+	 * a beard. The game only moves the camera after BeforeRender, just before it asks for the object's model.
 	 */
 	private void faceCamera()
 	{
@@ -135,7 +170,7 @@ class FaceWear
 				places[axis][points[i]] = front[axis][i];
 			}
 		}
-		Viewpoint.bringForward(model, points, camera, NEARER);
+		Viewpoint.bringForward(model, points, camera, extras.getNearer());
 		measure(model);
 	}
 
@@ -153,14 +188,17 @@ class FaceWear
 		int[] corners = extras.getCorners();
 		int[][] fromCorners = HeadBuilder.corners(from);
 		float[][] fromPlaces = HeadBuilder.places(from);
+		if (from.getFaceCount() < extras.getJawStart())
+		{
+			return false;
+		}
 		for (int i = 0; i < corners.length; i++)
 		{
-			int at = corners[i] / fromCorners.length;
-			if (at >= from.getFaceCount())
+			int point = pointAt(from, fromCorners, corners[i]);
+			if (point == -1)
 			{
 				return false;
 			}
-			int point = fromCorners[corners[i] % fromCorners.length][at];
 			for (int axis = 0; axis < face.length; axis++)
 			{
 				face[axis][i] = fromPlaces[axis][point];
@@ -179,7 +217,19 @@ class FaceWear
 			// As far below the feet as the face is above them, as the GPU plugin sorts by the model's size.
 			places[1][spare] = -face[1][0];
 		}
-		copyLook(model, from, corners[0] / fromCorners.length);
+		for (int i = 0; i < extras.getPinned().length; i++)
+		{
+			int point = pointAt(from, fromCorners, extras.getPinnedTo()[i]);
+			if (point == -1)
+			{
+				return false;
+			}
+			for (int axis = 0; axis < places.length; axis++)
+			{
+				places[axis][extras.getPinned()[i]] = fromPlaces[axis][point];
+			}
+		}
+		copyLook(model, from, corners);
 		for (int axis = 0; axis < places.length; axis++)
 		{
 			for (int i = 0; i < front[axis].length; i++)
@@ -192,8 +242,19 @@ class FaceWear
 		return true;
 	}
 
-	/** Gives them the tint and fade of the player's face. */
-	private void copyLook(Model model, Model from, int skin)
+	/** The point at a corner of the player's model, which can be counted from the end, or -1 if there's none. */
+	private static int pointAt(Model from, int[][] corners, int corner)
+	{
+		int at = corner < 0 ? corner + corners.length * from.getFaceCount() : corner;
+		return at < 0 || at >= corners.length * from.getFaceCount() ? -1 : corners[at % corners.length][at / corners.length];
+	}
+
+	/**
+	 * Gives them the tint and fade of the player's face.
+	 *
+	 * @param corners the corners they follow, some of which can be on see-through headgear
+	 */
+	private void copyLook(Model model, Model from, int[] corners)
 	{
 		int[][] colours = HeadBuilder.colours(model);
 		for (int i = 0; i < colours.length; i++)
@@ -206,8 +267,21 @@ class FaceWear
 			}
 		}
 		byte[] fades = from.getFaceTransparencies();
-		int fade = MakeoverApprenticePlugin.stack(fades == null ? 0 : fades[skin] & 0xFF, from.getTransparency() & 0xFF);
+		int least = fades == null ? 0 : Arrays.stream(corners)
+			.map(corner -> fades[Math.floorMod(corner, colours.length * from.getFaceCount()) / colours.length] & 0xFF).min().orElse(0);
+		int fade = MakeoverApprenticePlugin.stack(least, from.getTransparency() & 0xFF);
 		Arrays.fill(model.getFaceTransparencies(), (byte) fade);
+		int[][] fromColours = HeadBuilder.colours(from);
+		for (int cover : extras.getCovers())
+		{
+			for (int i = 0; i < colours.length; i++)
+			{
+				int shade = fromColours[i][cover];
+				colours[i][cover] = shade < 0 ? shade : MakeoverApprenticePlugin.tinted(shade, from);
+			}
+			model.getFaceTransparencies()[cover] = (byte) MakeoverApprenticePlugin.stack(
+				fades == null ? 0 : fades[cover] & 0xFF, from.getTransparency() & 0xFF);
+		}
 	}
 
 	/** Places them again, if they're shown. */
@@ -221,6 +295,7 @@ class FaceWear
 
 	void hide()
 	{
+		showJaw();
 		if (object != null && client.isRuneLiteObjectRegistered(object))
 		{
 			client.removeRuneLiteObject(object);

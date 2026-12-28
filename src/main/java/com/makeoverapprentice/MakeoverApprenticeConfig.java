@@ -64,7 +64,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "beardBodyTypeA",
 		name = "Beard A",
-		description = "Your beard while your character has body type A,<br>with a chosen hairstyle or your own hair: your own,<br>none, or another one. Under headgear that hides<br>your hair, it stays your own.",
+		description = "Your beard while your character has body type A,<br>with a chosen hairstyle or your own hair: your own,<br>none, or another one. Under headgear that hides<br>your hair it needs a graphics plugin, and stays<br>your own in some helmets.",
 		position = 1,
 		section = headSection
 	)

@@ -1,7 +1,9 @@
 package com.makeoverapprentice;
 
 import java.util.Arrays;
+import net.runelite.api.Mesh;
 import net.runelite.api.Model;
+import net.runelite.api.ModelData;
 
 /** Fits a hat to a head whose hair it wasn't made for. */
 final class HatFit
@@ -195,6 +197,66 @@ final class HatFit
 		masked = isAhead(EYES * size) && isAhead(MOUTH * size);
 	}
 
+	/**
+	 * Whether a hat covers at least a third of the points of a band round the head, in the world.
+	 *
+	 * @param band which of the head's faces are the band
+	 * @param down how far down the hat goes
+	 */
+	static boolean covers(ModelData head, boolean[] band, ModelData[] hat, int down)
+	{
+		int[][] corners = {head.getFaceIndices1(), head.getFaceIndices2(), head.getFaceIndices3()};
+		int[] faces = new int[band.length];
+		int count = 0;
+		for (int face = 0; face < band.length; face++)
+		{
+			if (band[face])
+			{
+				faces[count++] = face;
+			}
+		}
+		double[][] places = places(head, 0, false);
+		int covered = 0;
+		int[] points = points(corners, faces, count, head.getVerticesCount());
+		Faces[] parts = new Faces[hat.length];
+		for (int i = 0; i < hat.length; i++)
+		{
+			int[] all = new int[hat[i].getFaceCount()];
+			Arrays.setAll(all, face -> face);
+			parts[i] = new Faces(places(hat[i], down, false),
+				new int[][]{hat[i].getFaceIndices1(), hat[i].getFaceIndices2(), hat[i].getFaceIndices3()}, all, all.length);
+		}
+		for (int point : points)
+		{
+			covered += Arrays.stream(parts)
+				.anyMatch(part -> part.nearest(places[0][point], places[1][point], places[2][point]) < Double.MAX_VALUE) ? 1 : 0;
+		}
+		return points.length > 0 && covered * 3 >= points.length;
+	}
+
+	/** Each point's position from the middle of the head, by axis. */
+	private static double[][] places(Mesh<?> mesh, int down, boolean chathead)
+	{
+		double[][] places = new double[3][mesh.getVerticesCount()];
+		for (int point = 0; point < places[0].length; point++)
+		{
+			places[0][point] = mesh.getVerticesX()[point];
+			places[1][point] = mesh.getVerticesY()[point] + down - middleY(chathead);
+			places[2][point] = mesh.getVerticesZ()[point] - middleZ(chathead);
+		}
+		return places;
+	}
+
+	private static float middleY(boolean chathead)
+	{
+		return chathead ? MIDDLE_Y * HeadBuilder.CHATHEAD_SIZE + HeadBuilder.CHATHEAD_DOWN : MIDDLE_Y;
+	}
+
+	private static float middleZ(boolean chathead)
+	{
+		return chathead ? MIDDLE_Z * HeadBuilder.CHATHEAD_SIZE + HeadBuilder.CHATHEAD_BACK : MIDDLE_Z;
+	}
+
 	/** Whether the hat is straight ahead of the middle at this height. */
 	private boolean isAhead(double height)
 	{
@@ -222,17 +284,14 @@ final class HatFit
 		float[] y = model.getVerticesY();
 		float[] z = model.getVerticesZ();
 		int count = model.getVerticesCount();
-		float middleY = chathead ? MIDDLE_Y * HeadBuilder.CHATHEAD_SIZE + HeadBuilder.CHATHEAD_DOWN : MIDDLE_Y;
-		float middleZ = chathead ? MIDDLE_Z * HeadBuilder.CHATHEAD_SIZE + HeadBuilder.CHATHEAD_BACK : MIDDLE_Z;
+		float middleY = middleY(chathead);
+		float middleZ = middleZ(chathead);
 		int size = chathead ? HeadBuilder.CHATHEAD_SIZE : 1;
-		double[][] places = new double[3][count];
 		for (int point = 0; point < count; point++)
 		{
 			y[point] -= y[point] > APART / 2f ? APART : 0;
-			places[0][point] = x[point];
-			places[1][point] = y[point] - middleY;
-			places[2][point] = z[point] - middleZ;
 		}
+		double[][] places = places(model, 0, chathead);
 
 		int[][] all = {model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()};
 		int[] shown = model.getFaceColors3();

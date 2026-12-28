@@ -66,14 +66,32 @@ class HeadBuilder
 		57187, new short[]{14775, 15907, 16819, 16916, 16929} // Aub's hat of leaves
 	);
 
+	// The colour of the face paint on Duradel's and Kuradal's heads, in the world and in dialogue, by model id. Kuradal's
+	// beads have it too, but hang lower than this (y points down).
+	private static final Map<Integer, Short> FACE_PAINT = Map.of(
+		231, (short) 926, 64, (short) 926,
+		54077, (short) 929, 53223, (short) 929
+	);
+	private static final int PAINT_BOTTOM = -170;
+	private static final int CHATHEAD_PAINT_BOTTOM = 30;
+	// The heads with the paint for body type A, then B, and how far from it a head's skin can be to get it.
+	private static final int[] PAINTED = {231, 54077};
+	private static final int[] PAINTED_CHATHEADS = {64, 53223};
+	private static final int PAINT_DEPTH = 5;
+	// Spare points and faces for the paint: a model whose points have a label that dialogue animations don't use.
+	private static final int PAINT_SPARES = 515;
+
 	// The NPC with a loose ponytail behind the hair, and how far it moves in to close the gap.
 	private static final int LOOSE_TAIL = NpcID.FARMING_GARDENER_TREE_7;
 	private static final int TAIL_IN = 3;
-	// The NPC whose head has gaps, and the points that cause them: where they are, and how far to the side they go. The
-	// corners below the ears go onto the jaw's. Those halfway along the bottom of the neck, which nothing on the body
-	// holds in place, go onto its corners.
-	private static final int GAPS = NpcID.TRR_RED_ROCK_RECEPTIONIST;
-	private static final int[][] GAP_POINTS = {{6, -174, -2, 7}, {0, -162, 5, 5}, {0, -161, -3, 4}};
+	// Points that cause gaps in heads, by NPC: where they are, and how far to the side they go.
+	private static final Map<Integer, int[][]> GAP_POINTS = Map.of(
+		// The corners below the ears go onto the jaw's. Those halfway along the bottom of the neck, which nothing on the
+		// body holds in place, go onto its corners.
+		NpcID.TRR_RED_ROCK_RECEPTIONIST, new int[][]{{6, -174, -2, 7}, {0, -162, 5, 5}, {0, -161, -3, 4}},
+		// Points around the built-in jaw that are as close to the wrong corner of others.
+		NpcID.SLAYER_MASTER_5_KURADAL, new int[][]{{0, -168, -5, 1}, {8, -174, -3, 7}}
+	);
 	// Ava, whose face in dialogue is narrower than players', and how much larger that hair gets to go on theirs, and how
 	// far up and forward it moves.
 	private static final int NARROW_FACE = NpcID.ANMA_ASSISTANT;
@@ -267,11 +285,18 @@ class HeadBuilder
 		ModelData[] bald = load(worn == null || worn[2] == null ? new int[0] : head.isBodyTypeB() ? PLAYER_FACE : PLAYER_FACE_A);
 		ItemModels hatModels = hatModels(look);
 		ModelData[] hat = load(hatModels == null ? new int[0] : hatModels.getWorld());
-		if (parts == null || plainJaw == null || worn == null || bald == null || hat == null)
+		ModelData[] paintModels = paintModels(look, false);
+		if (parts == null || plainJaw == null || worn == null || bald == null || hat == null || paintModels == null)
 		{
 			return null;
 		}
 		inHairColour(parts, beardAt);
+		withoutPaint(models, parts, PAINT_BOTTOM);
+		int[][] gapPoints = GAP_POINTS.get(head.getNpcId());
+		if (gapPoints != null)
+		{
+			parts[0] = withoutGaps(parts[0], gapPoints);
+		}
 		boolean[] ownJaw = own ? null : BuiltInJaw.find(parts[0], facesIn(parts[0], BASE_SKIN, SCAR), plainJaw[0]);
 		if (ownJaw != null && models[beardAt] == plainJaw(head))
 		{
@@ -299,10 +324,6 @@ class HeadBuilder
 		{
 			parts[0] = tailIn(parts[0], hidden, 1);
 		}
-		if (head.getNpcId() == GAPS)
-		{
-			parts[0] = withoutGaps(parts[0]);
-		}
 		if (ownJaw != null)
 		{
 			parts[0] = BuiltInJaw.cut(parts[0], ownJaw, plainJaw[0]);
@@ -326,6 +347,13 @@ class HeadBuilder
 			hidden = join(hidden, facesIn(spare));
 		}
 		ModelData joined = client.mergeModels(parts);
+		FacePaint paint = findPaint(look, paintModels, joined, hidden, false);
+		if (paint != null)
+		{
+			ModelData[] spares = paint.spares(paintModels[1], hidden.length);
+			joined = client.mergeModels(with(joined, spares));
+			hidden = join(hidden, new boolean[joined.getFaceCount() - hidden.length]);
+		}
 		if (worn[2] != null)
 		{
 			boolean[] ears = elfEars(worn[2], ELF_EAR_REACH);
@@ -342,6 +370,10 @@ class HeadBuilder
 			fittedPipe, fitted, bodyB || worn[1] == null ? worn[1] : toEarsA(worn[1]));
 		Model model = lit(unlit);
 		hang(model, unlit.earringStart, look, !bodyB, false);
+		if (paint != null)
+		{
+			paint.gather(model);
+		}
 		gatherSpare(model);
 		if (before != null)
 		{
@@ -369,6 +401,10 @@ class HeadBuilder
 			: HatFit.putOn(model, before == null ? unlit.hatStart : before.getFaceCount(), unlit.hatStart, unlit.hatEnd, false, unlit.skin, unlit.hair, false);
 		HatLayers layers = hat.length == 0 || !own ? null : HatLayers.find(model, unlit.hatStart, unlit.hatEnd,
 			Arrays.stream(hat).mapToInt(ModelData::getFaceCount).sum());
+		if (paint != null)
+		{
+			paint.putOn(model, unlit.skin, unlit.hair, unlit.data.getFaceColors(), look.getFacePaint());
+		}
 		int extras = joined.getFaceCount() - (worn[2] == null ? 0 : worn[2].getFaceCount());
 		return new WornHead(model, unlit.skin, unlit.data.getFaceColors().clone(), extras, hatPoints, layers);
 	}
@@ -616,6 +652,7 @@ class HeadBuilder
 		private final ModelData[] worn;
 		private final int[] hatModels;
 		private final ModelData[] hat;
+		private final ModelData[] paint;
 	}
 
 	/** Starts loading everything a look's dialogue head is made of. */
@@ -657,20 +694,22 @@ class HeadBuilder
 		ItemModels hatModels = own == null ? hatModels(look) : null;
 		int[] hats = hatModels == null ? new int[0] : hatModels.getChathead();
 		ModelData[] hat = load(hats);
+		ModelData[] paint = paintModels(look, true);
 		// The mouth needs the points' labels.
 		labels.load(models);
 		labels.load(hats);
 		labels.load(chatheadModel(ELF_CHATHEAD, 0), chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece()));
 		boolean ready = hats.length == 0 || loadHatHeads();
-		if (!ready || parts == null || worn == null || hat == null || parts.length == 0)
+		if (!ready || parts == null || worn == null || hat == null || paint == null || parts.length == 0)
 		{
 			return null;
 		}
 		if (own == null)
 		{
 			inHairColour(parts, beardAt);
+			withoutPaint(models, parts, CHATHEAD_PAINT_BOTTOM);
 		}
-		return new ChatheadParts(models, parts, beardAt, worn, hats, hat);
+		return new ChatheadParts(models, parts, beardAt, worn, hats, hat, paint);
 	}
 
 	/**
@@ -715,6 +754,17 @@ class HeadBuilder
 			parts[hair] = tailIn(parts[hair], without, CHATHEAD_SIZE);
 		}
 		ModelData joined = client.mergeModels(parts);
+		FacePaint paint = findPaint(look, from.paint, joined, hidden, true);
+		if (paint != null)
+		{
+			ModelData[] spares = paint.spares(from.paint[1], hidden.length);
+			joined = client.mergeModels(with(joined, spares));
+			hidden = join(hidden, new boolean[joined.getFaceCount() - hidden.length]);
+			int modelCount = models.length;
+			models = Arrays.copyOf(models, modelCount + spares.length);
+			Arrays.fill(models, modelCount, models.length, PAINT_SPARES);
+			parts = Stream.concat(Arrays.stream(parts), Arrays.stream(spares)).toArray(ModelData[]::new);
+		}
 		int earsStart = joined.getFaceCount();
 		if (worn[2] != null)
 		{
@@ -726,9 +776,9 @@ class HeadBuilder
 			parts = Stream.concat(Arrays.stream(parts), Stream.of(worn[2])).toArray(ModelData[]::new);
 		}
 		boolean[] irises = irises(joined);
-		if (own && Arrays.stream(worn).allMatch(Objects::isNull) && corners(joined, irises).length == 0)
+		if (own && paint == null && Arrays.stream(worn).allMatch(Objects::isNull) && corners(joined, irises).length == 0)
 		{
-			return new Chathead(null, null);
+			return new Chathead(null, null, null);
 		}
 		Unlit unlit = join(look, joined, hidden, hat.length == 0 ? null : hat(look, hat, 0),
 			worn[3], worn[0], fromWorld ? enlarged(worn[1]) : worn[1]);
@@ -751,17 +801,25 @@ class HeadBuilder
 		// Chatheads use the default light.
 		Model model = hide(unlit.data.light(), unlit.hidden);
 		hang(model, unlit.earringStart, look, false, true);
+		if (paint != null)
+		{
+			paint.gather(model);
+		}
 		if (hat.length > 0)
 		{
 			HatFit.putOn(model, earsStart, unlit.hatStart, unlit.hatEnd, true, unlit.skin, unlit.hair,
 				look.getHead().getNpcId() == NARROW_FACE);
+		}
+		if (paint != null)
+		{
+			paint.putOn(model, unlit.skin, unlit.hair, unlit.data.getFaceColors(), look.getFacePaint());
 		}
 		byte[] priorities = model.getFaceRenderPriorities();
 		if (fromWorld && priorities != null)
 		{
 			Arrays.fill(priorities, unlit.earringStart, model.getFaceCount(), CHATHEAD_PRIORITY);
 		}
-		return new Chathead(model, mouth);
+		return new Chathead(model, mouth, paint);
 	}
 
 	/** The model of the plain jaw for a head's body type. */
@@ -884,6 +942,73 @@ class HeadBuilder
 		}
 	}
 
+	/** Makes face paint that's part of a head into skin, down to this height. */
+	private static void withoutPaint(int[] models, ModelData[] parts, int bottom)
+	{
+		for (int i = 0; i < models.length; i++)
+		{
+			Short paint = FACE_PAINT.get(models[i]);
+			if (paint == null)
+			{
+				continue;
+			}
+			parts[i] = parts[i].shallowCopy().cloneColors();
+			paint(parts[i], paintFaces(parts[i], paint, bottom), BASE_SKIN);
+		}
+	}
+
+	/** Which faces of a head are its face paint. */
+	private static boolean[] paintFaces(ModelData head, short paint, int bottom)
+	{
+		boolean[] faces = facesIn(head, paint);
+		float[] y = head.getVerticesY();
+		int[] a = head.getFaceIndices1();
+		int[] b = head.getFaceIndices2();
+		int[] c = head.getFaceIndices3();
+		for (int face = 0; face < faces.length; face++)
+		{
+			faces[face] &= Math.max(y[a[face]], Math.max(y[b[face]], y[c[face]])) <= bottom;
+		}
+		return faces;
+	}
+
+	/** The model of the head that a look's face paint is from. */
+	private static int painted(Look look, boolean chathead)
+	{
+		return (chathead ? PAINTED_CHATHEADS : PAINTED)[look.getHead().isBodyTypeB() ? 1 : 0];
+	}
+
+	/** That head and the spares for its paint, neither without face paint, or null if they aren't available (yet). */
+	@Nullable
+	private ModelData[] paintModels(Look look, boolean chathead)
+	{
+		return load(look.getFacePaint() == -1 ? new int[0] : new int[]{painted(look, chathead), PAINT_SPARES});
+	}
+
+	/** Works out where a look's face paint goes on a head, or null if there's none. */
+	@Nullable
+	private static FacePaint findPaint(Look look, ModelData[] models, ModelData head, boolean[] hidden, boolean chathead)
+	{
+		if (models.length == 0)
+		{
+			return null;
+		}
+		boolean[] shown = new boolean[hidden.length];
+		boolean[] skin = facesIn(head, BASE_SKIN);
+		for (int face = 0; face < skin.length; face++)
+		{
+			shown[face] = !hidden[face];
+			skin[face] &= shown[face];
+		}
+		boolean[] paint = paintFaces(models[0], FACE_PAINT.get(painted(look, chathead)), chathead ? CHATHEAD_PAINT_BOTTOM : PAINT_BOTTOM);
+		return FacePaint.find(head, shown, skin, models[0], paint, chathead ? PAINT_DEPTH * CHATHEAD_SIZE : PAINT_DEPTH);
+	}
+
+	private static ModelData[] with(ModelData head, ModelData[] others)
+	{
+		return Stream.concat(Stream.of(head), Arrays.stream(others)).toArray(ModelData[]::new);
+	}
+
 	/** Ava's hair from dialogue, enlarged to fit a player's face. */
 	private static ModelData widerHair(ModelData hair)
 	{
@@ -986,7 +1111,7 @@ class HeadBuilder
 	}
 
 	/** A copy of a head with the points that cause its gaps moved. */
-	private static ModelData withoutGaps(ModelData head)
+	private static ModelData withoutGaps(ModelData head, int[][] gapPoints)
 	{
 		ModelData copy = head.shallowCopy().cloneVertices();
 		float[] x = copy.getVerticesX();
@@ -994,7 +1119,7 @@ class HeadBuilder
 		float[] z = copy.getVerticesZ();
 		for (int point = 0; point < x.length; point++)
 		{
-			for (int[] gap : GAP_POINTS)
+			for (int[] gap : gapPoints)
 			{
 				if (Math.abs(x[point]) == gap[0] && y[point] == gap[1] && z[point] == gap[2])
 				{

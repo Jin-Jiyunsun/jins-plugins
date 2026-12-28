@@ -16,7 +16,7 @@ public interface MakeoverApprenticeConfig extends Config
 
 	@ConfigSection(
 		name = "Hair and beard",
-		description = "Your hairstyle, beard, eyes and ears.",
+		description = "Your hairstyle, beard, eyes, ears and face paint.",
 		position = 0
 	)
 	String headSection = "headSection";
@@ -131,6 +131,30 @@ public interface MakeoverApprenticeConfig extends Config
 	default Ears ears()
 	{
 		return Ears.HUMAN;
+	}
+
+	@ConfigItem(
+		keyName = "facePaint",
+		name = "Face paint",
+		description = "Paints your face like a Slayer master's, with a<br>chosen hairstyle or your own: Duradel's paint on<br>body type A and Kuradal's on body type B.",
+		position = 7,
+		section = headSection
+	)
+	default boolean facePaint()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "facePaintColour",
+		name = "Face paint colour",
+		description = "The colour of the face paint.",
+		position = 8,
+		section = headSection
+	)
+	default Color facePaintColour()
+	{
+		return new Color(119, 0, 0);
 	}
 
 	@ConfigItem(

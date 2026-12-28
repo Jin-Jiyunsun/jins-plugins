@@ -54,6 +54,8 @@ public enum BodyTypeBHead implements Head
 	VARLAMORE_CITIZEN_RICH_F_3("Shoulder length", NpcID.VARLAMORE_CITIZEN_RICH_F_3, new int[]{0}),
 	// Mercenary (Port Roberts)
 	MERCENARY("Side swept", NpcID.PORT_ROBERTS_BAR_PATRON, new int[]{0}),
+	// Kuradal
+	KURADAL("Slayer's beads", NpcID.SLAYER_MASTER_5_KURADAL, new int[]{0}),
 	// Aub
 	AUB("Spiked ponytail", NpcID.FARMING_GARDENER_TREE_7, new int[]{0}),
 	// Litlihui, Teoki of Ralos

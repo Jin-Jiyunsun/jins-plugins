@@ -648,7 +648,8 @@ public class MakeoverApprenticePlugin extends Plugin
 			glasses, gameColour(config.glassesColour()) & 0xFFFF,
 			earring, config.earringSide(), gameColour(config.earringColour()) & 0xFFFF,
 			pipe, gameColour(config.pipeColour()) & 0xFFFF,
-			gameColour(config.eyeColour()) & 0xFFFF, elfEars, hat);
+			gameColour(config.eyeColour()) & 0xFFFF, elfEars,
+			config.facePaint() ? gameColour(config.facePaintColour()) & 0xFFFF : -1, hat);
 	}
 
 	/** The player's own head with only its eye colour changed, for dialogue. Null if there's nothing to change. */
@@ -664,7 +665,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			return null;
 		}
 		return new Look(ownHead(composition), playerSkin(composition), hairColours(composition, HairColour.OWN),
-			Beard.NONE, 0, Glasses.NONE, 0, Earring.NONE, EarringSide.BOTH, 0, Pipe.NONE, 0, colour & 0xFFFF, false, null);
+			Beard.NONE, 0, Glasses.NONE, 0, Earring.NONE, EarringSide.BOTH, 0, Pipe.NONE, 0, colour & 0xFFFF, false, -1, null);
 	}
 
 	/** The head chosen for the player's body type. */

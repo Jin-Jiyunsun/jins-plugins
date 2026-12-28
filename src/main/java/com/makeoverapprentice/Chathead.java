@@ -14,4 +14,7 @@ class Chathead
 	/** How the mouth moves, or null if unknown. */
 	@Nullable
 	Mouth mouth;
+	/** The face paint, or null if there's none. */
+	@Nullable
+	FacePaint paint;
 }

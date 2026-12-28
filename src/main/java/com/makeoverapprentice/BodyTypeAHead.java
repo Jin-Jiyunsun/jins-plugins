@@ -40,6 +40,8 @@ public enum BodyTypeAHead implements Head
 	ANTOS("Short swept", NpcID.SOC_ANTOS, new int[]{0}),
 	// Hairdresser
 	HAIRDRESSER("Short tail", NpcID.HAIRDRESSER, new int[]{0, 7}),
+	// Duradel
+	DURADEL("Slayer's tail", NpcID.SLAYER_MASTER_5_DURADEL, new int[]{0, 1}),
 	// Angus
 	ANGUS("Spiky", NpcID.WYRMSCRAIG_VILLAGER_2, new int[]{0}),
 	// Captain Campbell

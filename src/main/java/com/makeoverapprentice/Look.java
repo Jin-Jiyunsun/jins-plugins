@@ -28,6 +28,8 @@ class Look
 	/** The colour of the eyes, only used in dialogue. */
 	int eyeColour;
 	boolean elfEars;
+	/** The face paint's colour, or -1 for none. */
+	int facePaint;
 	/** The player's own hat, or null. */
 	@Nullable
 	Hat hat;

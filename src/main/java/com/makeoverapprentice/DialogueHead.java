@@ -171,6 +171,10 @@ class DialogueHead extends Overlay
 		{
 			head.getMouth().pose(posed, animation.getAnimation(), animation.getFrame());
 		}
+		if (head.getPaint() != null && posed != model)
+		{
+			head.getPaint().follow(posed);
+		}
 		return posed;
 	}
 

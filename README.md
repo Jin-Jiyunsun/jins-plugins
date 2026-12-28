@@ -11,7 +11,7 @@ Wear the hairstyles of NPCs from around Gielinor. Only you can see it.
 - Body type A can have another beard, with your own hair as well.
 - Paint your face like the Slayer masters Duradel and Kuradal, in any colour.
 - Hair and beards take your own colour or one you pick. Glasses, earrings and pipes have their own colours, and your eye colour can be changed in dialogue.
-- Your hats go over the hair. Headgear that hides your hair looks as it always does, only with the gap under your nose closed.
+- Your hats go over the hair. Headgear that hides your hair looks as it always does, only with the gap under your nose closed, and with your glasses and pipe where your face is open.
 - Can draw an outline around your character that follows the new hair.
 
 <p align="center">

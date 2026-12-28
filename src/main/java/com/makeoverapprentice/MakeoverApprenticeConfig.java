@@ -160,7 +160,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "glasses",
 		name = "Glasses",
-		description = "Adds glasses, with a chosen hairstyle or your own.<br>Masks, other eyewear and headgear that hides your<br>hair hide them. A right eye patch shows the monocle.",
+		description = "Adds glasses, with a chosen hairstyle or your own.<br>Masks, other eyewear and headgear without room for<br>them hide them. A right eye patch shows the monocle.",
 		position = 0,
 		section = glassesSection
 	)
@@ -220,7 +220,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "pipe",
 		name = "Pipe",
-		description = "Adds a pipe, with a chosen hairstyle or your own.<br>Headgear that hides your hair hides it.",
+		description = "Adds a pipe, with a chosen hairstyle or your own.<br>Headgear without room for it hides it.",
 		position = 0,
 		section = pipeSection
 	)

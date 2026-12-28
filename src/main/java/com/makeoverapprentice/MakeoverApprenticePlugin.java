@@ -188,6 +188,9 @@ public class MakeoverApprenticePlugin extends Plugin
 	@Inject
 	private NoseCover noseCover;
 
+	@Inject
+	private FaceWear faceWear;
+
 	// Whether the head is shown this frame, so the draw hook can move it.
 	private boolean tracking;
 	private final RenderCallback drawCallback = new RenderCallback()
@@ -204,6 +207,7 @@ public class MakeoverApprenticePlugin extends Plugin
 					place(headObject, player);
 				}
 				noseCover.place(player);
+				faceWear.place(player);
 			}
 			return true;
 		}
@@ -335,6 +339,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			dialogueHead.show(null);
 			clear();
 			noseCover.forget();
+			faceWear.forget();
 			headBuilder.forget();
 		});
 	}
@@ -386,11 +391,13 @@ public class MakeoverApprenticePlugin extends Plugin
 		{
 			hideObject();
 			noseCover.hide();
+			faceWear.hide();
 		}
 		else if (state == GameState.HOPPING || state == GameState.LOGIN_SCREEN)
 		{
 			clear();
 			noseCover.hide();
+			faceWear.hide();
 		}
 	}
 
@@ -455,15 +462,15 @@ public class MakeoverApprenticePlugin extends Plugin
 	public void onBeforeRender(BeforeRender event)
 	{
 		wearHead();
-		closeNose();
+		addToFace();
 		dialogueHead.show(transformed() ? null : built == null || isBare(built) ? ownEyes() : built);
 	}
 
 	/**
-	 * Closes the nose in headgear that hides the hair, as on all other heads. Only with a graphics plugin, as without one
-	 * it would be painted over the headgear.
+	 * Closes the nose in headgear that hides the hair, as on all other heads, and adds glasses and a pipe where there's
+	 * room. Only with a graphics plugin, as without one they would be painted over the headgear.
 	 */
-	private void closeNose()
+	private void addToFace()
 	{
 		Player player = client.getLocalPlayer();
 		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
@@ -471,9 +478,14 @@ public class MakeoverApprenticePlugin extends Plugin
 			|| composition.getTransformedNpcId() != -1 || PlayerBody.worn(composition, KitType.JAW) == 0)
 		{
 			noseCover.hide();
+			faceWear.hide();
 			return;
 		}
-		noseCover.show(player, PlayerBody.headgear(composition), composition.getGender() == 1);
+		int headgear = PlayerBody.headgear(composition);
+		boolean bodyB = composition.getGender() == 1;
+		noseCover.show(player, headgear, bodyB);
+		faceWear.show(player, headgear, bodyB, config.glasses(), gameColour(config.glassesColour()) & 0xFFFF,
+			config.pipe(), gameColour(config.pipeColour()) & 0xFFFF);
 	}
 
 	/** Whether a look is the player's own head with nothing added. */
@@ -577,6 +589,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		if (renderer != client.getDrawCallbacks())
 		{
 			noseCover.forget();
+			faceWear.forget();
 		}
 		renderer = client.getDrawCallbacks();
 		// The last head stays on while another is loading.

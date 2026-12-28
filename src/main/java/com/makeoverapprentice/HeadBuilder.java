@@ -44,6 +44,8 @@ class HeadBuilder
 	// The two colours hair and beards are modelled in.
 	static final short BASE_HAIR = 6798;
 	static final short BASE_HAIR_SHADE = -10304;
+	// The colour of players' eyes in the world.
+	private static final short BLACK = 0;
 	// The colour of all players' eyes in dialogue.
 	static final short BASE_EYES = -22233;
 	// The colours eyes are modelled in on chatheads, including headgear with a face.
@@ -61,7 +63,14 @@ class HeadBuilder
 		// Greenman masks, and those of Balance and Ranul.
 		57295, 57296, 57297, 57298, 57299, 57300, 57301, 57222, 57223, 57224, 57225, 57226, 57227, 57228, 6234, 37282, 37283,
 		// Blacksmith's helm, Guild hunter headwear and Raging echoes hat (t3).
-		31790, 31862, 50872, 51074, 55801, 55773
+		31790, 31862, 50872, 51074, 55801, 55773,
+		// Headgear that hides the hair and part of the face: hoods of the houses of Great Kourend, Statius's full helm,
+		// 25th anniversary helmet, V's helm, demonic hoods, Rock-shell helm, and Morrigan's coif and Witch hat (type B).
+		31751, 31826, 35943, 47962, 60071, 60075, 54126, 60306, 60256, 60302, 60257, 60303, 8747, 8753, 35956, 47981, 46644
+	);
+	// Those of Void helms, which nothing goes on.
+	private static final Set<Integer> VOID_HELMS = Set.of(
+		19820, 162, 43254, 43285, 27150, 27138, 43267, 43298, 27151, 27137, 43268, 43299
 	);
 	private static final Set<Integer> RIGHT_PATCH = Set.of(236, 410);
 	// The bounds of the eyes on chatheads (y points down).
@@ -198,6 +207,10 @@ class HeadBuilder
 	);
 	// The skin of the Zombie helmet for type B, one step off all others.
 	private static final short ZOMBIE_SKIN = 4544;
+	// The neck and all else that can move differently from the face is below this height.
+	private static final float FACE_BOTTOM = -174;
+	// How far back the front of glasses goes, before the arms.
+	private static final int GLASSES_FRONT = 3;
 	// How far apart the copies in room are.
 	private static final int COPIES_APART = 1000;
 	// All world models of player jaws and beards, by body type.
@@ -1333,7 +1346,7 @@ class HeadBuilder
 		}
 		if (glasses != null)
 		{
-			parts.add(inColour(glasses, look));
+			parts.add(inColour(glasses, look.getGlasses(), look.getGlassesColour()));
 			hidden = Arrays.copyOf(hidden, hidden.length + glasses.getFaceCount());
 		}
 		int earringStart = hidden.length;
@@ -1932,9 +1945,9 @@ class HeadBuilder
 	}
 
 	/** A copy of the glasses with the frame in the chosen colour. */
-	private static ModelData inColour(ModelData source, Look look)
+	private static ModelData inColour(ModelData source, Glasses glasses, int colour)
 	{
-		return source.shallowCopy().cloneColors().recolor((short) look.getGlasses().getFrameColour(), (short) look.getGlassesColour());
+		return source.shallowCopy().cloneColors().recolor((short) glasses.getFrameColour(), (short) colour);
 	}
 
 	/**
@@ -2133,6 +2146,97 @@ class HeadBuilder
 		boolean[] hidden = new boolean[piece.getFaceCount()];
 		Arrays.fill(hidden, 1, hidden.length, true);
 		return hide(piece.cloneVertices().cloneColors().cloneTransparencies(true).light(), hidden);
+	}
+
+	/**
+	 * Glasses and a pipe for the player's own face in headgear that hides the hair, those that have room there.
+	 *
+	 * @return null while models load
+	 */
+	@Nullable
+	FaceExtras faceExtras(int equipmentId, boolean bodyB, Glasses glasses, int glassesColour, Pipe pipe, int pipeColour)
+	{
+		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
+		ModelData[] headgear = models == null ? null : load(models.getWorld());
+		ModelData jaw = load(bodyB ? PLAIN_JAW_B : PLAIN_JAW_A);
+		boolean none = models != null && Arrays.stream(models.getWorld()).anyMatch(VOID_HELMS::contains);
+		Glasses fitting = none ? Glasses.NONE : glassesWith(new Hat(equipmentId, null), bodyB, glasses);
+		ModelData[] worn = load(pieceModel(fitting.getNpcId(), fitting.getPiece()), none ? -1 : pieceModel(pipe.getNpcId(), pipe.getPiece()));
+		if (headgear == null || jaw == null || worn == null)
+		{
+			return null;
+		}
+		int down = models.getWorldDown();
+		ModelData[] face = with(moved(jaw, -down, 0), headgear);
+		FaceRoom room = new FaceRoom(face, Arrays.stream(face).map(part -> facesIn(part, BASE_SKIN, ZOMBIE_SKIN, BLACK)).toArray(boolean[][]::new), down);
+		// Its faces are hidden, for points that aren't used.
+		ModelData joined = jaw;
+		boolean patched = Arrays.stream(models.getWorld()).anyMatch(RIGHT_PATCH::contains);
+		int glassesEnd = 0;
+		if (worn[0] != null && (patched || room.hasGlasses(bodyB)))
+		{
+			glassesEnd = jaw.getFaceCount() + worn[0].getFaceCount();
+			joined = client.mergeModels(joined, moved(inColour(worn[0], fitting, glassesColour),
+				(bodyB ? fitting.getDownB() : fitting.getDownA()) - down, bodyB ? fitting.getBackB() : fitting.getBackA()));
+		}
+		if (worn[1] != null && room.hasPipe(bodyB))
+		{
+			joined = client.mergeModels(joined, moved(inShades(worn[1].shallowCopy().cloneColors(), pipe.getColours(), pipeColour),
+				(bodyB ? pipe.getDownB() : pipe.getDownA()) - down, bodyB ? pipe.getBackB() : pipe.getBackA()));
+		}
+		if (joined == jaw)
+		{
+			return new FaceExtras(null, new int[0], new int[0], new float[0][]);
+		}
+		ModelData data = joined.cloneTransparencies(true);
+		boolean[] hidden = new boolean[data.getFaceCount()];
+		Arrays.fill(hidden, 0, jaw.getFaceCount(), true);
+		shrinkFaces(data, hidden);
+		Model model = hide(data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), hidden);
+		gatherSpare(model);
+		return withFace(model, glassesFront(model, jaw.getFaceCount(), glassesEnd), headgear, FACE_BOTTOM - down);
+	}
+
+	/** The points of the front of glasses, without the arms behind it. */
+	private static int[] glassesFront(Model model, int start, int end)
+	{
+		int[][] corners = corners(model);
+		float[] z = model.getVerticesZ();
+		int[] points = IntStream.range(start, end).flatMap(face -> Arrays.stream(corners).mapToInt(corner -> corner[face])).distinct().toArray();
+		double back = Arrays.stream(points).mapToDouble(point -> z[point]).min().orElse(0) + GLASSES_FRONT;
+		return Arrays.stream(points).filter(point -> z[point] < back).toArray();
+	}
+
+	/** Extras with the corners of the face in headgear: skin at the front, above this height. */
+	private static FaceExtras withFace(Model model, int[] front, ModelData[] headgear, float bottom)
+	{
+		List<Integer> corners = new ArrayList<>();
+		List<float[]> places = new ArrayList<>();
+		int before = 0;
+		for (ModelData part : headgear)
+		{
+			int[][] points = {part.getFaceIndices1(), part.getFaceIndices2(), part.getFaceIndices3()};
+			boolean[] skin = facesIn(part, BASE_SKIN, ZOMBIE_SKIN);
+			for (int i = 0; i < skin.length * points.length; i++)
+			{
+				int point = points[i % points.length][i / points.length];
+				if (skin[i / points.length] && part.getVerticesZ()[point] < 0 && part.getVerticesY()[point] < bottom)
+				{
+					corners.add(before + i);
+					places.add(new float[]{part.getVerticesX()[point], part.getVerticesY()[point], part.getVerticesZ()[point]});
+				}
+			}
+			before += skin.length * points.length;
+		}
+		float[][] byAxis = new float[3][places.size()];
+		for (int i = 0; i < places.size(); i++)
+		{
+			for (int axis = 0; axis < byAxis.length; axis++)
+			{
+				byAxis[axis][i] = places.get(i)[axis];
+			}
+		}
+		return new FaceExtras(model, front, corners.stream().mapToInt(Integer::intValue).toArray(), byAxis);
 	}
 
 	/** How wide the back of a nose is. */

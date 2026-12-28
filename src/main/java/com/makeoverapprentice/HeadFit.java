@@ -79,6 +79,28 @@ final class HeadFit
 		}
 	}
 
+	/** The most any of the given points is away from where this frame's transform puts it. */
+	double furthestOff(float[] x, float[] y, float[] z)
+	{
+		double most = 0;
+		for (int i = 0; i < vertices.length; i++)
+		{
+			int v = vertices[i];
+			double dx = at(0, i) - x[v];
+			double dy = at(1, i) - y[v];
+			double dz = at(2, i) - z[v];
+			most = Math.max(most, dx * dx + dy * dy + dz * dz);
+		}
+		return Math.sqrt(most);
+	}
+
+	/** Where this frame's transform puts a rest point, on one axis. */
+	private double at(int axis, int i)
+	{
+		double[] t = transform[axis];
+		return t[0] * restX[i] + t[1] * restY[i] + t[2] * restZ[i] + t[3];
+	}
+
 	/** Adds a weighted point to a sum. Runs for every point on every frame, so it allocates nothing. */
 	private static void add(double[] sum, double times, double x, double y, double z)
 	{

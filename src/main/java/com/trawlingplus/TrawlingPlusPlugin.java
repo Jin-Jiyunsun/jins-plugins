@@ -49,7 +49,6 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.WorldView;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.ChatMessage;
-import net.runelite.api.events.ClientTick;
 import net.runelite.api.events.GameObjectDespawned;
 import net.runelite.api.events.GameObjectSpawned;
 import net.runelite.api.events.GameStateChanged;
@@ -552,6 +551,8 @@ public class TrawlingPlusPlugin extends Plugin
 	private boolean netsEmptied;
 	// The tick of the player's or crew's last trawling catch, on any boat, or -1 if none since starting.
 	private int lastCatchTick = -1;
+	// When the last catch was counted, in wall-clock time so logged-out time counts towards hiding the catch boxes.
+	private long lastCatchMillis = -1;
 	// Logged-in ticks since the last counted catch, held until the next one adds them to the time spent trawling,
 	// or -1 when there has been no catch within TRAWL_GAP_TICKS.
 	private int heldTrawlTicks = -1;
@@ -657,9 +658,9 @@ public class TrawlingPlusPlugin extends Plugin
 	private final Map<String, CatchInfoBox> catchBoxes = new HashMap<>();
 	private CatchInfoBox totalBox;
 	private CatchInfoBox netsBox;
-	// The total's Reset lifetime option, which is only on its menu while Shift is held so it can't be picked by mistake.
-	private final OverlayMenuEntry resetLifetimeEntry =
-		new OverlayMenuEntry(MenuAction.RUNELITE_INFOBOX, RESET_LIFETIME, "Fish caught");
+	// Reset session, on the total's and every fish's box.
+	private final OverlayMenuEntry resetSessionEntry =
+		new OverlayMenuEntry(MenuAction.RUNELITE_INFOBOX, RESET_SESSION, "Fish caught");
 	// Lifetime counts not yet saved to the account's profile, by their key: each fish's catches, the captain's and
 	// crew's, and bait used; saved now and then, and always on logout or switching off.
 	private final Map<String, Integer> lifetimeUnsaved = new HashMap<>();
@@ -3251,6 +3252,7 @@ public class TrawlingPlusPlugin extends Plugin
 			{
 				caught.merge(kind, fish, Integer::sum);
 				caughtTotal += fish;
+				lastCatchMillis = System.currentTimeMillis();
 				countLifetime(lifetimeKey(kind), fish);
 				countLifetime(byCaptain ? LIFETIME_CAPTAIN_KEY : LIFETIME_CREW_KEY, fish);
 				if (!catchBoxes.containsKey(kind))
@@ -3269,8 +3271,9 @@ public class TrawlingPlusPlugin extends Plugin
 	private void addCatchBoxes()
 	{
 		totalBox = new CatchInfoBox(itemManager.getImage(ItemID.FISH_BARREL_OPEN), this, "Fish caught",
-			() -> caughtTotal, this::lifetimeTotal, () -> config.showTotalCaughtInfoBox() && caughtTotal > 0 && loggedIn());
-		totalBox.getMenuEntries().add(new OverlayMenuEntry(MenuAction.RUNELITE_INFOBOX, RESET_SESSION, "Fish caught"));
+			() -> caughtTotal, this::lifetimeTotal,
+			() -> config.showTotalCaughtInfoBox() && caughtTotal > 0 && catchBoxesShown());
+		totalBox.getMenuEntries().add(resetSessionEntry);
 		infoBoxManager.addInfoBox(totalBox);
 
 		// The player's own boat's nets, or their own net on someone else's.
@@ -3288,9 +3291,22 @@ public class TrawlingPlusPlugin extends Plugin
 	{
 		String name = Character.toUpperCase(kind.charAt(0)) + kind.substring(1);
 		CatchInfoBox box = new CatchInfoBox(itemManager.getImage(CAUGHT_FISH.get(kind)), this, name + " caught",
-			() -> caught.getOrDefault(kind, 0), () -> lifetime(lifetimeKey(kind)), () -> config.showFishCaughtInfoBoxes() && loggedIn());
+			() -> caught.getOrDefault(kind, 0), () -> lifetime(lifetimeKey(kind)),
+			() -> config.showFishCaughtInfoBoxes() && catchBoxesShown());
+		box.getMenuEntries().add(resetSessionEntry);
 		catchBoxes.put(kind, box);
 		infoBoxManager.addInfoBox(box);
+	}
+
+	/** Whether the fish caught and total boxes show: logged in, and not past Hide after since the last catch. */
+	private boolean catchBoxesShown()
+	{
+		if (!loggedIn())
+		{
+			return false;
+		}
+		int minutes = config.catchInfoBoxTimeout();
+		return minutes <= 0 || lastCatchMillis >= 0 && System.currentTimeMillis() - lastCatchMillis < minutes * 60_000L;
 	}
 
 	private boolean loggedIn()
@@ -3327,32 +3343,6 @@ public class TrawlingPlusPlugin extends Plugin
 				client.getMenu().removeMenuEntry(entry);
 			}
 			addedMenuEntries.clear();
-		}
-	}
-
-	/**
-	 * Puts Reset lifetime on the total's menu while Shift is held, and takes it off again once it isn't.
-	 */
-	@Subscribe
-	public void onClientTick(ClientTick event)
-	{
-		if (totalBox == null)
-		{
-			return;
-		}
-
-		boolean shift = client.isKeyPressed(KeyCode.KC_SHIFT);
-		List<OverlayMenuEntry> entries = totalBox.getMenuEntries();
-		if (shift != entries.contains(resetLifetimeEntry))
-		{
-			if (shift)
-			{
-				entries.add(resetLifetimeEntry);
-			}
-			else
-			{
-				entries.remove(resetLifetimeEntry);
-			}
 		}
 	}
 
@@ -3461,24 +3451,12 @@ public class TrawlingPlusPlugin extends Plugin
 	}
 
 	/**
-	 * Reset session on the total's info box starts every count of fish caught over, and Reset lifetime, there while
-	 * Shift is held, every lifetime count.
+	 * Reset session on any catch box starts every count of fish caught this session over.
 	 */
 	@Subscribe
 	public void onInfoBoxMenuClicked(InfoBoxMenuClicked event)
 	{
-		if (event.getInfoBox() != totalBox)
-		{
-			return;
-		}
-
-		if (event.getEntry() == resetLifetimeEntry)
-		{
-			resetLifetime();
-			return;
-		}
-
-		if (RESET_SESSION.equals(event.getEntry().getOption()))
+		if (event.getEntry() == resetSessionEntry)
 		{
 			resetSession();
 		}

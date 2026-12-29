@@ -10,7 +10,7 @@ import net.runelite.client.util.QuantityFormatter;
 
 /**
  * A count of fish: of one kind caught, of every kind caught, or in the nets. A count below 0 is not known. The
- * caught ones also give the account's lifetime count in their tooltip.
+ * caught ones also give the account's lifetime count and how to reset the session in their tooltip.
  */
 class CatchInfoBox extends InfoBox
 {
@@ -49,7 +49,8 @@ class CatchInfoBox extends InfoBox
 		int fish = count.getAsInt();
 		String tooltip = label + ": " + (fish < 0 ? "unknown" : QuantityFormatter.formatNumber(fish));
 		return lifetime == null ? tooltip
-			: tooltip + "</br>Lifetime: " + QuantityFormatter.formatNumber(lifetime.getAsInt());
+			: tooltip + "</br>Lifetime: " + QuantityFormatter.formatNumber(lifetime.getAsInt())
+				+ "</br>Shift right-click to reset";
 	}
 
 	@Override

@@ -1343,7 +1343,8 @@ public interface TrawlingPlusConfig extends Config
 	@ConfigItem(
 		keyName = "showFishCaughtInfoBoxes",
 		name = "Fish caught",
-		description = "Show an info box for each fish the nets<br>have caught, the crew's catches included.",
+		description = "Show an info box for each fish the nets<br>have caught, the crew's catches included.<br>"
+			+ "Shift right-click any catch box to reset the session.",
 		position = 72,
 		section = infoBoxSection
 	)
@@ -1365,10 +1366,24 @@ public interface TrawlingPlusConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "catchInfoBoxTimeout",
+		name = "Hide after",
+		description = "Hide the fish caught and total info boxes<br>this long after the last catch, keeping<br>"
+			+ "the counts. 0 never hides them.",
+		position = 74,
+		section = infoBoxSection
+	)
+	@Units(Units.MINUTES)
+	default int catchInfoBoxTimeout()
+	{
+		return 30;
+	}
+
+	@ConfigItem(
 		keyName = "showFishInNetsInfoBox",
 		name = "Fish in nets",
 		description = "Show an info box for the fish in your nets.<br>On another player's boat, your own net only.",
-		position = 74,
+		position = 75,
 		section = infoBoxSection
 	)
 	default boolean showFishInNetsInfoBox()

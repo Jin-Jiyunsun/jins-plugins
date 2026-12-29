@@ -44,7 +44,7 @@ bait and cargo hold from a display on the boat, and keeps a trawling log of ever
 ### Tracking
 
 - **Info boxes**: fish caught this session by kind and in total, with your lifetime count on hover,
-  and optionally the fish in your nets.
+  hidden 30 minutes after your last catch by default, and optionally the fish in your nets.
 - **Trawling log**: a book on the cargo hold screen. See below.
 
 ### Ocean encounters
@@ -74,7 +74,7 @@ working the nets, right-click the cargo hold and choose Open Trawling Log.
 - **Section ribbons**: click a ribbon under the book to jump to that section, or turn them off for a cleaner look.
 - **Bookmark**: click the ribbon on a page to set the page the book will open to at the start of each session.
 
-Right-click the button or the total info box to reset the session, or Shift right-click to reset the lifetime counts.
+Right-click the button to reset the session, or Shift right-click it to reset the lifetime counts. Shift right-click any fish caught info box to reset the session.
 
 <p align="center">
 <img width="800" height="508" alt="trawlinglog" src="https://github.com/user-attachments/assets/7b9ab598-e055-4cb8-a2da-4ec909397d6c" />

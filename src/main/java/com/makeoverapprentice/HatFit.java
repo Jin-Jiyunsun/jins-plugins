@@ -635,7 +635,13 @@ final class HatFit
 			double wayY = places[1][tops[pair]] - y;
 			double wayZ = places[2][tops[pair]] - z;
 			held[tail] |= wayX * wayX + wayY * wayY + wayZ * wayZ < MOVED * MOVED * size * size;
-			double part = held[tail] ? 0 : Math.max(0, 1 - hat.nearest(x, y, z, y));
+			double out = held[tail] ? 1 : hat.nearest(x, y, z, y);
+			if (out == Double.MAX_VALUE)
+			{
+				// Nothing of the hat is level with it, as on a slanted one: as far in as what it hangs from went.
+				out = Math.hypot(places[0][tops[pair]], places[2][tops[pair]]) / Math.max(1, Math.hypot(x, z));
+			}
+			double part = Math.max(0, 1 - out);
 			inX[tail] -= x * part;
 			inZ[tail] -= z * part;
 			tied[tail]++;

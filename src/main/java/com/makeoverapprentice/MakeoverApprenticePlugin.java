@@ -194,7 +194,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		public boolean addEntity(Renderable renderable, boolean ui)
 		{
 			Player player = client.getLocalPlayer();
-			if (!ui && renderable == player)
+			if (!ui && renderable == player && !asking)
 			{
 				added = true;
 				if (tracking)
@@ -276,6 +276,9 @@ public class MakeoverApprenticePlugin extends Plugin
 	private boolean everAdded;
 	private int lastAdded;
 	private boolean gone;
+	// Whether another plugin hides the player, and whether the plugins are being asked now.
+	private boolean hiddenByPlugin;
+	private boolean asking;
 	// Whether an NPC is a copy of the player.
 	private boolean copied;
 	// The choices everything has been preloaded for, see preload.
@@ -403,13 +406,24 @@ public class MakeoverApprenticePlugin extends Plugin
 	private void lookForPlayer(boolean drawn)
 	{
 		int now = client.getGameCycle();
-		if (added || !drawn && !gone)
+		hiddenByPlugin = isHiddenByPlugin();
+		if (added || hiddenByPlugin || !drawn && !gone)
 		{
 			lastAdded = now;
 		}
 		everAdded |= added;
 		added = false;
 		gone = now - lastAdded > (everAdded ? GONE : GONE_LOADING);
+	}
+
+	/** Asks the other plugins, as those that start after this one hide the player without drawCallback knowing. */
+	private boolean isHiddenByPlugin()
+	{
+		Player player = client.getLocalPlayer();
+		asking = true;
+		boolean shown = player == null || renderCallbackManager.addEntity(player, false);
+		asking = false;
+		return !shown;
 	}
 
 	@Subscribe
@@ -429,7 +443,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	{
 		Player player = client.getLocalPlayer();
 		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
-		if (composition == null || gone || !client.isGpu() || !PlayerBody.hidesHair(composition) || PlayerBody.isInvisible(composition)
+		if (composition == null || gone || hiddenByPlugin || !client.isGpu() || !PlayerBody.hidesHair(composition) || PlayerBody.isInvisible(composition)
 			|| PlayerBody.isLeftAlone(composition) || composition.getTransformedNpcId() != -1)
 		{
 			hideOnFace();
@@ -555,7 +569,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		// In case the last scene wasn't drawn, or an overlay broke off halfway.
 		body.putGearBack();
 		unflattenHead();
-		wornOutline.start(!gone);
+		wornOutline.start(!gone && !hiddenByPlugin);
 
 		Player player = client.getLocalPlayer();
 		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
@@ -586,6 +600,13 @@ public class MakeoverApprenticePlugin extends Plugin
 			return;
 		}
 
+		if (hiddenByPlugin)
+		{
+			// Only taken out of the scene, so it's back at once.
+			body.showHead();
+			hideObject();
+			return;
+		}
 		if (sceneCovered)
 		{
 			// The scene is covered, so there's nothing to hide.

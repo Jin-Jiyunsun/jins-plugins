@@ -3,7 +3,6 @@ package com.makeoverapprentice;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -39,6 +38,7 @@ final class PlayerBody
 	private static final int STAND_IN_HAIR_A = 0;
 	private static final int STAND_IN_HAIR_B = 45;
 	private static final int MOST_KNOWN = 4;
+	private static final KitType[] SLOTS = KitType.values();
 	// The lowest that hair reaches in the standing pose, with room to spare.
 	private static final int LOWEST_HAIR = -130;
 
@@ -63,15 +63,14 @@ final class PlayerBody
 		// The last hidden face, or -1 for none, and all that should be.
 		private int hidden = -1;
 		private final BitSet hiding = new BitSet();
-		// The original corners of turned faces, and the model's corner lists.
-		private final Map<Integer, int[]> turned = new HashMap<>();
+		// The model's corner lists.
 		private int[][] corners;
 		// The original corners while hidden faces are flat, else null.
 		private int[][] round;
-		// The original values of changed light, by place and list, and the model's lists: three of corner shades, then
-		// three of point normals.
-		private final Map<Integer, Integer> relit = new HashMap<>();
-		private int[][] lights;
+		// Changed corners and light in order: the model's list, and in pairs the place in it and the value before.
+		private int[][] changedLists = new int[64][];
+		private int[] changedFrom = new int[2 * changedLists.length];
+		private int changes;
 
 		/** Hides a face and remembers its colour. Other plugins can hide faces in the same list. */
 		void hide(int face)
@@ -129,7 +128,10 @@ final class PlayerBody
 		/** Hides the same faces as before restore. */
 		void hideAgain()
 		{
-			hiding.stream().forEach(this::hide);
+			for (int face = hiding.nextSetBit(0); face != -1; face = hiding.nextSetBit(face + 1))
+			{
+				hide(face);
+			}
 		}
 
 		/** Undoes everything, to choose anew what to hide. */
@@ -150,19 +152,28 @@ final class PlayerBody
 		/** Gives a face other corners. Needs this frame's corner lists, see follow. */
 		void turn(int face, int a, int b, int c)
 		{
-			if (corners[0][face] != a || corners[1][face] != b || corners[2][face] != c)
-			{
-				turned.putIfAbsent(face, new int[]{corners[0][face], corners[1][face], corners[2][face]});
-				putCorners(face, new int[]{a, b, c});
-			}
+			change(corners[0], face, a);
+			change(corners[1], face, b);
+			change(corners[2], face, c);
 		}
 
-		private void putCorners(int face, int[] points)
+		/** Changes a value in one of the model's lists until restore. */
+		private void change(int[] list, int index, int value)
 		{
-			for (int i = 0; i < corners.length; i++)
+			if (list[index] == value)
 			{
-				corners[i][face] = points[i];
+				return;
 			}
+			if (changes == changedLists.length)
+			{
+				changedLists = Arrays.copyOf(changedLists, 2 * changes);
+				changedFrom = Arrays.copyOf(changedFrom, 4 * changes);
+			}
+			changedLists[changes] = list;
+			changedFrom[2 * changes] = index;
+			changedFrom[2 * changes + 1] = list[index];
+			changes++;
+			list[index] = value;
 		}
 
 		/** Takes this frame's corner lists, which all of the model's copies share. */
@@ -201,23 +212,13 @@ final class PlayerBody
 			}
 			int[][] shades = Meshes.colours(model);
 			int[][] facing = Meshes.facing(model);
-			lights = new int[][]{shades[0], shades[1], shades[2], facing[0], facing[1], facing[2]};
 			for (int[] corner : corners)
 			{
-				relight(corner[1], corner[0], corner[2]);
+				change(shades[corner[1]], corner[0], corner[2]);
 				for (int axis = 0; axis < facing.length && facing[0] != null; axis++)
 				{
-					relight(shades.length + axis, corner[3], corner[4 + axis]);
+					change(facing[axis], corner[3], corner[4 + axis]);
 				}
-			}
-		}
-
-		private void relight(int list, int index, int value)
-		{
-			if (lights[list][index] != value)
-			{
-				relit.putIfAbsent(index * lights.length + list, lights[list][index]);
-				lights[list][index] = value;
 			}
 		}
 
@@ -231,17 +232,13 @@ final class PlayerBody
 		void restore()
 		{
 			unflatten();
-			relit.forEach((number, was) ->
+			// The last first, as a value can have changed twice.
+			while (changes > 0)
 			{
-				int[] list = lights[number % lights.length];
-				if (list != null)
-				{
-					list[number / lights.length] = was;
-				}
-			});
-			relit.clear();
-			turned.forEach(this::putCorners);
-			turned.clear();
+				changes--;
+				changedLists[changes][changedFrom[2 * changes]] = changedFrom[2 * changes + 1];
+				changedLists[changes] = null;
+			}
 			// Also if nothing is hidden, as another plugin can have put back a list from when the head was.
 			for (int face = 0; shown != null && face < colours.length; face++)
 			{
@@ -649,7 +646,7 @@ final class PlayerBody
 	{
 		int[] ids = composition.getEquipmentIds();
 		int hash = (System.identityHashCode(ids) * 31 + Arrays.hashCode(ids)) * 31 + Arrays.hashCode(composition.getColors());
-		for (KitType slot : KitType.values())
+		for (KitType slot : SLOTS)
 		{
 			hash = hash * 31 + hash(composition.getColorTextureOverride(slot));
 		}

@@ -6,7 +6,7 @@
 
 Wear the hairstyles of NPCs from around Gielinor. Only you can see it.
 
-The plugin is in beta until version 1.0 (currently 0.2.0). If anything looks off, please [report an issue](https://github.com/Jin-Jiyunsun/jins-plugins/issues).
+The plugin is in beta until version 1.0 (currently 0.2.5). If anything looks off, please [report an issue](https://github.com/Jin-Jiyunsun/jins-plugins/issues).
 
 - Pick from over 60 hairstyles, with a separate list for each body type.
 - Add glasses, earrings, a pipe or elf ears, to your own hair as well.

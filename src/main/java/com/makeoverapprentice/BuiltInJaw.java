@@ -96,7 +96,7 @@ final class BuiltInJaw
 	}
 
 	/** Closely spaced places all over a model's faces, by axis. */
-	private static float[][] placesOn(ModelData model)
+	static float[][] placesOn(ModelData model)
 	{
 		float[][] places = Meshes.places(model);
 		int faces = model.getFaceCount();

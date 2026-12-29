@@ -139,8 +139,8 @@ class FaceWear
 		int count = extras.getCorners().length;
 		fit = HeadFit.of(IntStream.range(0, count).toArray(), extras.getPlaces());
 		BitSet used = Meshes.usedPoints(model);
-		// Only pinned points can do without the face.
-		if (fit == null && used.stream().anyMatch(point -> Arrays.stream(extras.getPinned()).noneMatch(pinned -> pinned == point)))
+		// Only pinned points and the nose's fold can do without the face.
+		if (fit == null && used.stream().filter(point -> point != extras.getFoldPoint()).anyMatch(point -> Arrays.stream(extras.getPinned()).noneMatch(pinned -> pinned == point)))
 		{
 			return true;
 		}
@@ -218,6 +218,16 @@ class FaceWear
 			}
 			Meshes.put(places, extras.getPinned()[i], fromPlaces, point);
 		}
+		if (extras.getNoseFold() != null)
+		{
+			float[][] nose = new float[extras.getNose().length][];
+			for (int i = 0; i < nose.length; i++)
+			{
+				int point = extras.getPinned()[i];
+				nose[i] = new float[]{places[0][point], places[1][point], places[2][point]};
+			}
+			Meshes.put(places, extras.getFoldPoint(), extras.foldPlace(nose));
+		}
 		if (spare != -1)
 		{
 			// As far below the feet as the face is above them, as the GPU plugin sorts by the model's size.
@@ -261,16 +271,7 @@ class FaceWear
 		int fade = MakeoverApprenticePlugin.stack(least, from.getTransparency() & 0xFF);
 		Arrays.fill(model.getFaceTransparencies(), (byte) fade);
 		int[][] fromColours = Meshes.colours(from);
-		int[] nose = extras.getNose();
-		for (int i = 0; i < nose.length; i++)
-		{
-			int at = nose[i] / nose.length;
-			int corner = nose[i] % nose.length;
-			// Flat faces have one shade, in the first list.
-			int shade = fromColours[fromColours[2][at] == -1 ? 0 : fromColours[2][at] == Meshes.HIDDEN ? 2 : corner][at];
-			colours[i][0] = MakeoverApprenticePlugin.tinted(shade < 0 ? shade : HeadBuilder.noseShade(shade), from);
-			copyFacing(from, Meshes.corners(from)[corner][at], model, Meshes.corners(model)[i][0]);
-		}
+		copyNoseLight(model, from);
 		for (int cover : extras.getCovers())
 		{
 			for (int i = 0; i < colours.length; i++)
@@ -279,6 +280,39 @@ class FaceWear
 			}
 			model.getFaceTransparencies()[cover] = (byte) MakeoverApprenticePlugin.stack(
 				fades == null ? 0 : fades[cover] & 0xFF, from.getTransparency() & 0xFF);
+		}
+	}
+
+	/** Gives the underside of the nose the light of the nose's corners, and the tip's where it meets a moustache. */
+	private void copyNoseLight(Model model, Model from)
+	{
+		int[] nose = extras.getNose();
+		int[][] fromColours = Meshes.colours(from);
+		int[][] colours = Meshes.colours(model);
+		int[][] corners = Meshes.corners(model);
+		boolean folded = extras.getNoseFold() != null;
+		for (int i = 0; i < nose.length; i++)
+		{
+			int at = nose[i] / nose.length;
+			int corner = nose[i] % nose.length;
+			// Flat faces have one shade, in the first list.
+			int shade = fromColours[fromColours[2][at] == -1 ? 0 : fromColours[2][at] == Meshes.HIDDEN ? 2 : corner][at];
+			int tinted = MakeoverApprenticePlugin.tinted(shade < 0 ? shade : HeadBuilder.noseShade(shade), from);
+			int point = Meshes.corners(from)[corner][at];
+			copyFacing(from, point, model, extras.getPinned()[i]);
+			if (folded && i == 1)
+			{
+				copyFacing(from, point, model, extras.getFoldPoint());
+			}
+			for (int j = 0; j < corners.length * (folded ? 2 : 1); j++)
+			{
+				int side = j % corners.length;
+				int face = j / corners.length;
+				if (corners[side][face] == extras.getPinned()[i] || folded && i == 1 && corners[side][face] == extras.getFoldPoint())
+				{
+					colours[side][face] = tinted;
+				}
+			}
 		}
 	}
 

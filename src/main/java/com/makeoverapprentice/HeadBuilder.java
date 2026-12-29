@@ -21,6 +21,7 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.AllArgsConstructor;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.ItemComposition;
@@ -53,7 +54,7 @@ class HeadBuilder
 	// The colour of all players' eyes in dialogue.
 	static final short BASE_EYES = -22233;
 	// The colours eyes are modelled in on chatheads, including headgear with a face.
-	private static final short[] IRISES = {BASE_EYES, 3470, 3604, 4506, -25146, 11160, 28077};
+	private static final short[] IRISES = {BASE_EYES, 3365, 3470, 3604, 4506, 4510, 6682, 6689, -25146, 11160, 28077};
 	// World models of headgear glasses don't go with, as it covers the eyes. And of patches over the right eye.
 	private static final Set<Integer> NO_GLASSES = Set.of(
 		// Glasses, goggles and monocles.
@@ -94,12 +95,51 @@ class HeadBuilder
 	private static final int EYE_BACK = -36;
 
 	// Other colours that NPCs' beards are modelled in.
-	private static final short[] BEARD_HAIR = {6674, 5662};
+	private static final short[] BEARD_HAIR = {6674, 5662, 127, 6036, 7343};
 
-	// Rian, whose head is modelled in that NPC's own skin and hair colour.
-	private static final int COLOURED = NpcID.WYRMSCRAIG_VILLAGER_3;
-	private static final short COLOURED_SKIN = 4442;
-	private static final short COLOURED_HAIR = 8534;
+	// Heads that aren't modelled in the base colours, by NPC: those of their skin and hair.
+	private static final Map<Integer, short[]> COLOURED = Map.of(
+		NpcID.WYRMSCRAIG_VILLAGER_3, new short[]{4442, 8534},
+		NpcID.SWAN_FRANKLIN, new short[]{4544, BASE_HAIR},
+		NpcID.PMOON_BUILDER2_CHATHEAD_SPOOF, new short[]{BASE_SKIN, 4},
+		NpcID.VARLAMORE_WORKER_F_1, new short[]{BASE_SKIN, 4}
+	);
+
+	// Heads whose face differs a little from the players' in the world, and gets its shape.
+	private static final Set<Integer> OTHER_FACE = Set.of(
+		NpcID.VARLAMORE_CITIZEN_POOR_M_4, NpcID.PMOON_BUILDER2_CHATHEAD_SPOOF, NpcID.VARLAMORE_CITIZEN_RICH_M_5,
+		NpcID.VARLAMORE_CITIZEN_RICH_M_2, NpcID.SWAN_FRANKLIN, NpcID.PENG_LARRY_ZOO, NpcID.WGS_THAERISK_CEMPHIER,
+		NpcID.AVIUM_SAVANNAH_WORKER_F_1, NpcID.VARLAMORE_WORKER_F_1, NpcID.DOTI_XOCOTLA, NpcID.DOTI_NAIATLI,
+		NpcID.SUNSET_COAST_HELMET_SHOP
+	);
+	// Which of their points that goes for: those in front of this, below the forehead and above the neck (y points
+	// down). And how far each can be from its place on a player's face.
+	private static final int FACE_BACK = -8;
+	private static final int FACE_TOP = -184;
+	private static final int FACE_LOW = -167;
+	private static final double FACE_REACH = 3;
+	// The corners of the eyes on the bald face for body type A, and where most of the players' hairstyles have them.
+	private static final int[][] WIDER_EYES = {{4, -182, -17, 5, -182, -17}, {4, -181, -17, 5, -181, -17}, {6, -183, -17, 8, -183, -17}};
+
+	// Franklin Caranos, whose beard is part of the head's model. It's the hair below this height, in front of this and
+	// no further out to the side (y points down).
+	private static final int BEARDED = NpcID.SWAN_FRANKLIN;
+	private static final int BEARD_TOP = -178;
+	private static final int BEARD_BACK = -2;
+	private static final int BEARD_OUT = 10;
+	// The Elite Dark Mage's beard isn't in the middle: how far it moves to the side and back.
+	private static final int OFF_CENTRE = NpcID.ELITE_DARK_MAGE_1;
+	private static final int TO_CENTRE = 1;
+	private static final int TO_CENTRE_BACK = -2;
+	// Beards that stick out, which are made to hang straighter, by NPC, in the world and in dialogue: how far back
+	// the points from each height down go, until the next one (y points down).
+	private static final Map<Integer, int[][]> HANGING = Map.of(
+		NpcID.RAG_ODD_OLD_MAN_VIS, new int[][]{{-153, 4}, {-139, 7}, {-117, 8}, {-98, 7}, {-69, 5}},
+		NpcID.WISE_OLD_MAN, new int[][]{{-160, 1}, {-153, 3}, {-148, 5}}
+	);
+	private static final Map<Integer, int[][]> HANGING_CHATHEADS = Map.of(
+		NpcID.RAG_ODD_OLD_MAN_VIS, new int[][]{{108, 9}, {183, 14}, {248, 9}, {348, 0}}
+	);
 
 	// Catriona, whose hair has a band round it, and its colour.
 	private static final int BANDED = NpcID.WYRMSCRAIG_NOBLE_1;
@@ -149,8 +189,18 @@ class HeadBuilder
 		NpcID.WYRMSCRAIG_NOBLE_2, new int[][]{{2, -168, -15, 2, -169, -15}},
 		// Elves' hair around the face, which is a little too far out for a player's.
 		NpcID.PORT_TASK_MASTER_PRIFDDINAS, new int[][]{{4, -187, -13, 3, -187, -12}, {7, -182, -11, 6, -183, -13}, {7, -176, -10, 6, -176, -10}},
-		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP, new int[][]{{3, -187, -13, 3, -187, -12}, {7, -183, -13, 6, -183, -13}, {8, -180, -9, 7, -180, -9}}
+		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP, new int[][]{{3, -187, -13, 3, -187, -12}, {7, -183, -13, 6, -183, -13}, {8, -180, -9, 7, -180, -9}},
+		// The corners of the builder's jaw, after the rest of the face.
+		NpcID.PMOON_BUILDER2_CHATHEAD_SPOOF, new int[][]{{8, -177, -12, 10, -178, -9}},
+		// Apatura's hair goes onto a player's jaw.
+		NpcID.HG_APATURA, new int[][]{{5, -170, -5, 4, -169, -8}}
 	);
+	// The same for the forehead, ears and top of a player's head under her hair, which they'd come out of.
+	private static final int[][] UNDER_FRINGE = {
+		{0, -189, -11, 0, -187, -9}, {0, -186, -13, 0, -185, -11}, {5, -186, -13, 5, -184, -9}, {6, -183, -13, 6, -183, -9},
+		{2, -184, -14, 2, -184, -12}, {3, -192, 0, 3, -189, 0}, {0, -189, 5, 0, -187, 5}, {8, -186, -1, 6, -184, -1},
+		{6, -184, 6, 5, -183, 4}, {9, -179, -4, 8, -179, -4}, {9, -180, 0, 7, -180, 0}, {9, -178, 1, 7, -178, 1}
+	};
 	// Ava, whose face in dialogue is narrower than players', and how much larger that hair gets to go on theirs, and
 	// how far up and forward it moves.
 	private static final int NARROW_FACE = NpcID.ANMA_ASSISTANT;
@@ -206,17 +256,33 @@ class HeadBuilder
 	// Chathead models of players that come with some hats in dialogue.
 	private static final int[] HAT_HEADS = {63, 53, 120, 114};
 
-	// Elves whose hair goes on a player's face instead of their own.
-	private static final Set<Integer> ELVES = new HashSet<>(Arrays.asList(
+	// Guildmaster Apatura, whose mask is part of the face.
+	private static final int MASKED = NpcID.HG_APATURA;
+	// Elves and others whose hair goes on a player's face instead of their own.
+	private static final Set<Integer> ONLY_HAIR = new HashSet<>(Arrays.asList(
 		NpcID.PORT_TASK_MASTER_PRIFDDINAS,
-		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP
+		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP,
+		MASKED
 	));
-	// The colours of their skin, eyes, mouth and collar, which are left out.
+	// The colours of the elves' skin, eyes, mouth and collar, which are left out.
 	private static final short[] ELF_FACE = {BASE_SKIN, 0, 127, 2454, 2469, 2489, 30922, -22464};
 	// The same for Aub's chathead.
 	private static final short[] AUB_FACE = {BASE_SKIN, 0, 127, 1944, 4661, 5648, -22233};
 	// The same for Ava's chathead.
 	private static final short[] AVA_FACE = {BASE_SKIN, 0, 8, 127, 1944, 4661, 28077};
+	// The same for Guildmaster Apatura, in the world and in dialogue, with the mask.
+	private static final short[] MASKED_FACE = {BASE_SKIN, 0, 127, 1944, 4661, 5388, 5392, 6806};
+	// How far out a player's face can be to stay under that hair, which leaves no room for ears, and the same for the
+	// temples, above this height (y points down).
+	private static final int UNDER_LONG_HAIR = 27;
+	private static final int TEMPLES_UNDER_HAIR = 20;
+	private static final int TEMPLES_BOTTOM = -20;
+	// The top of the forehead: above this height, in front of this, and how much smaller it gets.
+	private static final int FOREHEAD_BOTTOM = -45;
+	private static final int FOREHEAD_FRONT = -36;
+	private static final float FOREHEAD_NARROWER = 0.7f;
+	private static final float FOREHEAD_LOWER = 0.85f;
+	private static final int FOREHEAD_BACK = 6;
 	// The hat band on Aub's chathead that's used as hair at the temples: how high up those faces reach at least, how
 	// far out they go, and how far out at the top.
 	private static final short AUB_BAND = 14775;
@@ -293,7 +359,9 @@ class HeadBuilder
 		62498, // Record Keeper's beard
 		62499, // General Montoya's beard
 		61781, // Cormac's beard
-		61784 // Baldwin's moustache
+		61784, // Baldwin's moustache
+		53244, // Thaerisk's beard
+		81 // Larry's beard
 	));
 
 	// The same as BUILT_INTO_HEADS for chatheads.
@@ -358,8 +426,8 @@ class HeadBuilder
 		// The player's own hair is put together like the rest, from its own models.
 		boolean own = head instanceof OwnHead;
 		int[] models = own ? ownChathead.worldModels(((OwnHead) head).getWorn()[1], head.isBodyTypeB()) : pieceModels(head);
-		boolean elf = ELVES.contains(head.getNpcId());
-		if (elf)
+		boolean onlyHair = ONLY_HAIR.contains(head.getNpcId());
+		if (onlyHair)
 		{
 			models = withFace(new int[]{PLAYER_FACE[0]}, models);
 		}
@@ -373,7 +441,8 @@ class HeadBuilder
 			pieceModel(earring.getNpcId(), earring.getPiece()),
 			look.isElfEars() ? pieceModel(ELF, 0) : -1,
 			pieceModel(pipe.getNpcId(), pipe.getPiece()));
-		ModelData[] bald = load(worn == null || worn[2] == null ? new int[0] : bodyB ? PLAYER_FACE : PLAYER_FACE_A);
+		boolean otherFace = OTHER_FACE.contains(head.getNpcId());
+		ModelData[] bald = load(!otherFace && (worn == null || worn[2] == null) ? new int[0] : bodyB ? PLAYER_FACE : PLAYER_FACE_A);
 		ItemModels hatModels = hatModels(look);
 		ModelData[] hat = load(hatModels == null ? new int[0] : hatModels.getWorld());
 		ModelData[] paintModels = paintModels(look, false);
@@ -382,19 +451,22 @@ class HeadBuilder
 			return null;
 		}
 		inHairColour(parts, beardAt);
-		if (head.getNpcId() == COLOURED)
+		inBaseColours(head, parts);
+		if (otherFace)
 		{
-			parts[0] = parts[0].shallowCopy().cloneColors().recolor(COLOURED_SKIN, BASE_SKIN).recolor(COLOURED_HAIR, BASE_HAIR);
+			parts[0] = withPlayerFace(parts[0], new ModelData[]{bodyB ? bald[0] : withoutGaps(bald[0], WIDER_EYES), bald[1]});
 		}
 		withoutPaint(models, parts, PAINT_BOTTOM);
 		withoutBand(look, parts, hatModels);
 		int[][] gapPoints = GAP_POINTS.get(head.getNpcId());
 		if (gapPoints != null)
 		{
-			// An elf's hair comes after the face.
-			int hairAt = elf ? 1 : 0;
+			// Hair on a player's face comes after it.
+			int hairAt = onlyHair ? 1 : 0;
 			parts[hairAt] = withoutGaps(parts[hairAt], gapPoints);
 		}
+		centre(look.getBeard(), parts, beardAt);
+		hang(HANGING, look.getBeard(), parts, beardAt);
 		int[][] beardPoints = GAP_POINTS.get(look.getBeard().getNpcId());
 		if (beardPoints != null && beardAt < parts.length)
 		{
@@ -415,12 +487,13 @@ class HeadBuilder
 			bodyB ? pipe.getDownB() : pipe.getDownA(),
 			bodyB ? pipe.getBackB() : pipe.getBackA());
 		boolean[] hidden = builtIn(models, parts, false);
+		hideBeard(head, parts[0], 1, 0, 0, hidden);
 		boolean[] hiddenBefore = null;
 		ModelData before = null;
-		if (elf)
+		if (onlyHair)
 		{
-			hideFace(parts, 1, beardAt, ELF_FACE, hidden);
-			parts[0] = smallerCrown(parts[0], 1, 0, 0);
+			hideFace(parts, 1, beardAt, head.getNpcId() == MASKED ? MASKED_FACE : ELF_FACE, hidden);
+			parts[0] = head.getNpcId() == MASKED ? withoutGaps(parts[0], UNDER_FRINGE) : smallerCrown(parts[0], 1, 0, 0);
 		}
 		if (head.getNpcId() == LOOSE_TAIL)
 		{
@@ -796,9 +869,11 @@ class HeadBuilder
 		if (!ownBeard)
 		{
 			inHairColour(parts, beardAt);
+			hang(HANGING_CHATHEADS, look.getBeard(), parts, beardAt);
 		}
 		if (own == null)
 		{
+			inBaseColours(look.getHead(), parts);
 			withoutPaint(models, parts, CHATHEAD_PAINT_BOTTOM);
 			if (!withoutBand(look, parts, hatModels))
 			{
@@ -832,12 +907,18 @@ class HeadBuilder
 		}
 		// All chathead faces have the same shape, so glasses and pipes need no moving.
 		boolean[] hidden = builtIn(from.models, parts, true);
+		hideBeard(look.getHead(), parts[0], CHATHEAD_SIZE, CHATHEAD_DOWN, CHATHEAD_BACK, hidden);
 		if (onPlayerFace(look.getHead()))
 		{
 			hideFace(parts, hair, from.beardAt,
 				look.getHead().getNpcId() == LOOSE_TAIL ? AUB_FACE
-					: look.getHead().getNpcId() == NARROW_FACE ? AVA_FACE : ELF_FACE, hidden);
+					: look.getHead().getNpcId() == NARROW_FACE ? AVA_FACE
+					: look.getHead().getNpcId() == MASKED ? MASKED_FACE : ELF_FACE, hidden);
 			parts[0] = smallerCrown(parts[0], CHATHEAD_SIZE, CHATHEAD_DOWN, CHATHEAD_BACK);
+		}
+		if (look.getHead().getNpcId() == MASKED)
+		{
+			parts[0] = underLongHair(parts[0]);
 		}
 		if (look.getHead().getNpcId() == NARROW_FACE)
 		{
@@ -1027,6 +1108,122 @@ class HeadBuilder
 		}
 	}
 
+	/** Recolours a head that isn't modelled in the base colours, which is the first part. */
+	private static void inBaseColours(Head head, ModelData[] parts)
+	{
+		short[] colours = COLOURED.get(head.getNpcId());
+		if (colours != null)
+		{
+			parts[0] = parts[0].shallowCopy().cloneColors().recolor(colours[0], BASE_SKIN).recolor(colours[1], BASE_HAIR);
+		}
+	}
+
+	/** A copy of a head with the points of its face where they are on a player's. Hair joined to them goes along. */
+	private static ModelData withPlayerFace(ModelData head, ModelData[] face)
+	{
+		float[][] from = Meshes.places(head);
+		int[] points = Arrays.stream(corners(head, facesIn(head, BASE_SKIN, BLACK)))
+			.filter(point -> from[2][point] <= FACE_BACK && from[1][point] >= FACE_TOP && from[1][point] <= FACE_LOW).toArray();
+		Map<List<Float>, float[]> moves = new HashMap<>();
+		Map<List<Float>, Double> reach = new HashMap<>();
+		// Each corner of the player's face goes to the point nearest to it. Heads can have more points, which go to the
+		// nearest place on its surface.
+		for (ModelData part : face)
+		{
+			float[][] to = Meshes.places(part);
+			for (int corner : corners(part, facesIn(part, BASE_SKIN, BLACK)))
+			{
+				int point = Meshes.nearest(to, corner, from, points, FACE_REACH);
+				if (point != -1 && Meshes.away(to, corner, from, point) < reach.getOrDefault(place(from, point), Double.MAX_VALUE))
+				{
+					reach.put(place(from, point), Meshes.away(to, corner, from, point));
+					moves.put(place(from, point), new float[]{to[0][corner], to[1][corner], to[2][corner]});
+				}
+			}
+		}
+		Set<List<Float>> onCorners = new HashSet<>(moves.keySet());
+		for (ModelData part : face)
+		{
+			float[][] on = BuiltInJaw.placesOn(part);
+			int[] all = IntStream.range(0, on[0].length).toArray();
+			for (int point : points)
+			{
+				int nearest = onCorners.contains(place(from, point)) ? -1 : Meshes.nearest(from, point, on, all, FACE_REACH);
+				if (nearest != -1 && Meshes.away(from, point, on, nearest) < reach.getOrDefault(place(from, point), Double.MAX_VALUE))
+				{
+					reach.put(place(from, point), Meshes.away(from, point, on, nearest));
+					// Joining models only keeps whole units.
+					moves.put(place(from, point), new float[]{Math.round(on[0][nearest]), Math.round(on[1][nearest]), Math.round(on[2][nearest])});
+				}
+			}
+		}
+		return reshaped(head, at ->
+		{
+			float[] to = moves.get(List.of(at[0], at[1], at[2]));
+			if (to != null)
+			{
+				System.arraycopy(to, 0, at, 0, at.length);
+			}
+		});
+	}
+
+	private static List<Float> place(float[][] places, int point)
+	{
+		return List.of(places[0][point], places[1][point], places[2][point]);
+	}
+
+	/** Makes a beard that sticks out hang straighter. */
+	private static void hang(Map<Integer, int[][]> hanging, Beard beard, ModelData[] parts, int beardAt)
+	{
+		int[][] heights = hanging.get(beard.getNpcId());
+		if (heights != null && beardAt < parts.length)
+		{
+			parts[beardAt] = reshaped(parts[beardAt], at ->
+			{
+				int back = 0;
+				for (int[] height : heights)
+				{
+					back = at[1] >= height[0] ? height[1] : back;
+				}
+				at[2] += back;
+			});
+		}
+	}
+
+	/** Moves a beard that isn't in the middle onto the face in the world. */
+	private static void centre(Beard beard, ModelData[] parts, int beardAt)
+	{
+		if (beard.getNpcId() == OFF_CENTRE && beardAt < parts.length)
+		{
+			parts[beardAt] = parts[beardAt].shallowCopy().cloneVertices().translate(TO_CENTRE, 0, TO_CENTRE_BACK);
+		}
+	}
+
+	/**
+	 * Hides a beard that's part of a head's model.
+	 *
+	 * @param size its size relative to the world's
+	 * @param down how far down it is
+	 * @param back how far back it is
+	 */
+	private static void hideBeard(Head head, ModelData model, int size, int down, int back, boolean[] hidden)
+	{
+		if (head.getNpcId() != BEARDED)
+		{
+			return;
+		}
+		float[][] places = Meshes.places(model);
+		int[][] corners = Meshes.corners(model);
+		boolean[] hair = facesIn(model, BASE_HAIR);
+		for (int face = 0; face < hair.length; face++)
+		{
+			hidden[face] |= hair[face] && Meshes.points(corners, face).allMatch(point ->
+				Math.abs(places[0][point]) <= BEARD_OUT * size
+					&& places[1][point] >= BEARD_TOP * size + down
+					&& places[2][point] <= BEARD_BACK * size + back);
+		}
+	}
+
 	/**
 	 * Gives a band round the hair the hair's colour under a hat, as parts of it would stick out. It goes by the hat as
 	 * worn in the world. Returns false if a model isn't available (yet).
@@ -1135,10 +1332,29 @@ class HeadBuilder
 		});
 	}
 
+	/** A copy of a player's face from dialogue with the ears and forehead brought in, to stay under Apatura's hair. */
+	private static ModelData underLongHair(ModelData face)
+	{
+		return reshaped(face, at ->
+		{
+			if (at[2] > FOREHEAD_FRONT)
+			{
+				int out = at[1] < TEMPLES_BOTTOM ? TEMPLES_UNDER_HAIR : UNDER_LONG_HAIR;
+				at[0] = Math.max(-out, Math.min(out, at[0]));
+			}
+			else if (at[1] < FOREHEAD_BOTTOM)
+			{
+				at[0] *= FOREHEAD_NARROWER;
+				at[1] *= FOREHEAD_LOWER;
+				at[2] += FOREHEAD_BACK;
+			}
+		});
+	}
+
 	/** Whether a head's chathead only provides hair, for a player's bald face. */
 	private static boolean onPlayerFace(Head head)
 	{
-		return ELVES.contains(head.getNpcId()) || head.getNpcId() == LOOSE_TAIL || head.getNpcId() == NARROW_FACE;
+		return ONLY_HAIR.contains(head.getNpcId()) || head.getNpcId() == LOOSE_TAIL || head.getNpcId() == NARROW_FACE;
 	}
 
 	/** A face followed by the models that go on it, or null if one isn't available. */
@@ -1974,38 +2190,46 @@ class HeadBuilder
 	@Nullable
 	private static ModelData noseBottom(ModelData head, ModelData[] beard, ModelData jaw, int[] corner)
 	{
-		float[][] open = openNose(head, corner);
-		if (open == null)
+		float[][] nose = nosePlace(head, corner);
+		if (nose == null)
 		{
 			return null;
 		}
-		float out = open[0][0];
-		int down = (int) open[0][1];
-		float back = open[0][2];
-		float moustache = 0;
-		for (ModelData part : beard)
+		float out = nose[0][0];
+		int down = (int) nose[0][1];
+		float back = nose[0][2];
+		float moustache = moustache(beard, down);
+		// A nose that's closed already still leaves a slit in front of a moustache.
+		if (moustache == 0 && openNose(head, corner) == null)
 		{
-			moustache = Math.min(moustache, front(part, 0, down));
+			return null;
 		}
 		ModelData bottom = jaw.shallowCopy().cloneVertices();
 		gatherOthers(bottom, firstTwo(bottom));
 		// The two faces share the second and third of these points.
 		float[][] places = Meshes.places(bottom);
-		Meshes.put(places, bottom.getFaceIndices1()[0], open[0]);
-		Meshes.put(places, bottom.getFaceIndices2()[0], open[1]);
+		Meshes.put(places, bottom.getFaceIndices1()[0], nose[0]);
+		Meshes.put(places, bottom.getFaceIndices2()[0], nose[1]);
 		Meshes.put(places, bottom.getFaceIndices3()[0], moustache == 0 ? -out : 0, down, moustache == 0 ? back : moustache);
-		Meshes.put(places, bottom.getFaceIndices3()[1], open[2]);
+		Meshes.put(places, bottom.getFaceIndices3()[1], nose[2]);
 		return bottom;
 	}
 
+	/** The corners of a head's nose, or null if it's closed or not in its usual place. */
+	@Nullable
+	private static float[][] openNose(ModelData head, int[] corner)
+	{
+		float[][] nose = nosePlace(head, corner);
+		return nose == null || hasFace(head, (int) nose[0][0], (int) nose[0][1], (int) nose[1][1], (int) nose[0][2]) ? null : nose;
+	}
+
 	/**
-	 * Where the three corners of a head's nose are, left, tip and right, or null if it's closed or not in its usual
-	 * place.
+	 * Where the three corners of a head's nose are, left, tip and right, or null if it's not in its usual place.
 	 *
 	 * @param corner where one of the back corners usually is
 	 */
 	@Nullable
-	private static float[][] openNose(ModelData head, int[] corner)
+	private static float[][] nosePlace(ModelData head, int[] corner)
 	{
 		int out = corner[0];
 		int back = corner[2];
@@ -2013,48 +2237,64 @@ class HeadBuilder
 		int down = front(head, out, corner[1]) == back ? corner[1] : corner[1] + 1;
 		int tipDown = front(head, 0, corner[1] - 1) < back ? corner[1] - 1 : corner[1];
 		float tip = front(head, 0, tipDown);
-		if (tip >= back || front(head, out, down) != back || front(head, -out, down) != back || hasFace(head, out, down, tipDown, back))
+		if (tip >= back || front(head, out, down) != back || front(head, -out, down) != back)
 		{
 			return null;
 		}
 		return new float[][]{{out, down, back}, {0, tipDown, tip}, {-out, down, back}};
 	}
 
-	/**
-	 * The three corners of the open nose of headgear that hides the hair, each as three times one of its faces, counted
-	 * over all its models as in the player's, plus which corner of that. Empty if there's none, null while it's
-	 * loading.
-	 */
-	@Nullable
-	int[] noseCorners(int equipmentId, boolean bodyB)
+	/** Where the underside of the nose goes in headgear that hides the hair. */
+	@Value
+	private static class NoseGap
 	{
-		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
-		ModelData[] parts = worldModels(models);
-		if (parts == null)
-		{
-			return null;
-		}
-		if (models.isAny(NOSE_COVERED) || models.isAny(ONLY_GLASSES))
-		{
-			return new int[0];
-		}
+		/**
+		 * The nose's three corners, each as three times one of its faces, counted over all the headgear's models as in
+		 * the player's, plus which corner of that. Empty if there's nothing to close.
+		 */
+		int[] corners;
+		/** Where the middle of a moustache's top edge is from the nose, see FaceExtras.noseFold. Null for none. */
+		float[] fold;
+	}
+
+	/**
+	 * Finds the nose of headgear that hides the hair, if there's a gap under it.
+	 *
+	 * @param beard the jaw or beard that's worn with it
+	 */
+	private static NoseGap noseGap(ItemModels models, ModelData[] headgear, ModelData[] beard, boolean bodyB)
+	{
 		int[] usual = (bodyB ? NOSE_B : NOSE_A).clone();
 		usual[1] -= models.getWorldDown();
 		int before = 0;
-		for (ModelData part : parts)
+		for (ModelData part : models.isAny(NOSE_COVERED) || models.isAny(ONLY_GLASSES) ? new ModelData[0] : headgear)
 		{
-			float[][] open = openNose(part, usual);
+			float[][] nose = nosePlace(part, usual);
+			float moustache = nose == null ? 0 : moustache(beard, (int) nose[0][1] + models.getWorldDown());
+			float[][] open = moustache == 0 ? openNose(part, usual) : nose;
 			int[] found = open == null ? new int[0] : Arrays.stream(open)
 				.mapToInt(place -> cornerAt(part, facesIn(part, BASE_SKIN, ZOMBIE_SKIN), place[0], place[1], place[2]))
 				.filter(corner -> corner != -1).toArray();
 			if (found.length == usual.length)
 			{
 				int first = before * found.length;
-				return Arrays.stream(found).map(corner -> first + corner).toArray();
+				return new NoseGap(Arrays.stream(found).map(corner -> first + corner).toArray(),
+					moustache == 0 ? null : FaceExtras.foldFrom(open, new float[]{0, open[0][1], moustache}));
 			}
 			before += part.getFaceCount();
 		}
-		return new int[0];
+		return new NoseGap(new int[0], null);
+	}
+
+	/** How far back the middle of a moustache's top edge is at this height, or 0 for none. */
+	private static float moustache(ModelData[] beard, int down)
+	{
+		float moustache = 0;
+		for (ModelData part : beard)
+		{
+			moustache = Math.min(moustache, front(part, 0, down));
+		}
+		return moustache;
 	}
 
 	/** Three times one of these faces with a corner at this place, plus which corner, or -1. */
@@ -2118,31 +2358,35 @@ class HeadBuilder
 	 * What's always added to the player's own face in headgear that hides the hair: the underside of an open nose, and
 	 * glasses and a pipe that have room there.
 	 *
+	 * @param beard the beard that's worn with it, as in beardOnFace
+	 * @param ownBeard the player's own by equipment id
 	 * @return null while models load
 	 */
 	@Nullable
-	FaceExtras faceExtras(int equipmentId, boolean bodyB, Glasses glasses, int glassesColour, Pipe pipe, int pipeColour)
+	FaceExtras faceExtras(int equipmentId, boolean bodyB, Glasses glasses, int glassesColour, Pipe pipe, int pipeColour, Beard beard, int ownBeard)
 	{
 		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
 		ModelData[] headgear = worldModels(models);
 		ModelData jaw = load(plainJaw(bodyB));
-		int[] nose = noseCorners(equipmentId, bodyB);
+		ModelData[] beardParts = load(ownBeard == 0 ? new int[0] : beardModels(beard, ownBeard, bodyB));
 		Glasses fitting = glassesOnFace(equipmentId, bodyB, glasses);
 		Pipe fittingPipe = pipeOnFace(equipmentId, bodyB, pipe);
 		ModelData[] worn = load(pieceModel(fitting.getNpcId(), fitting.getPiece()), pieceModel(fittingPipe.getNpcId(), fittingPipe.getPiece()));
-		if (headgear == null || jaw == null || nose == null || worn == null)
+		if (headgear == null || jaw == null || beardParts == null || worn == null)
 		{
 			return null;
 		}
+		NoseGap gap = noseGap(models, headgear, beardParts, bodyB);
+		int[] nose = gap.getCorners();
 		if (nose.length == 0 && worn[0] == null && worn[1] == null)
 		{
 			return NOTHING;
 		}
 		int down = models.getWorldDown();
-		// Its first face goes under the nose, away from the rest while they're joined. The others are hidden, for
-		// points that aren't used.
+		// Its first face goes under the nose, or its first two if they meet at a moustache, away from the rest while
+		// they're joined. The others are hidden, for points that aren't used.
 		boolean[] hidden = new boolean[jaw.getFaceCount()];
-		Arrays.fill(hidden, nose.length == 0 ? 0 : 1, hidden.length, true);
+		Arrays.fill(hidden, nose.length == 0 ? 0 : gap.getFold() == null ? 1 : 2, hidden.length, true);
 		ModelData[] parts = {jaw.cloneVertices().translate(0, -NOSE_APART, 0)};
 		boolean masked = models.isAny(ONLY_GLASSES);
 		int glassesStart = hidden.length;
@@ -2168,6 +2412,14 @@ class HeadBuilder
 		shrinkFaces(data, hidden);
 		Model model = hide(data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), hidden);
 		int[] under = nose.length == 0 ? nose : Meshes.points(Meshes.corners(model), 0).toArray();
+		int foldPoint = -1;
+		if (gap.getFold() != null)
+		{
+			// The two faces share the second and third of these points.
+			foldPoint = under[2];
+			under[2] = model.getFaceIndices3()[1];
+			model.getVerticesY()[foldPoint] += NOSE_APART;
+		}
 		for (int point : under)
 		{
 			model.getVerticesY()[point] += NOSE_APART;
@@ -2182,7 +2434,7 @@ class HeadBuilder
 			face.add(headgear, 0, FACE_BOTTOM - down, 0, BASE_SKIN, ZOMBIE_SKIN);
 		}
 		return FaceExtras.builder().model(model).front(front).nearer(nearer).corners(face.corners()).places(face.places())
-			.pinned(under).pinnedTo(nose).nose(nose).build();
+			.pinned(under).pinnedTo(nose).nose(nose).noseFold(gap.getFold()).foldPoint(foldPoint).build();
 	}
 
 	/** The beard for the player's own face in headgear that hides the hair, or their own if it doesn't fit. */
@@ -2250,6 +2502,11 @@ class HeadBuilder
 			return NOTHING;
 		}
 		inHairColour(parts, 0);
+		if (!same)
+		{
+			centre(beard, parts, 0);
+			hang(HANGING, beard, parts, 0);
+		}
 		int down = models.getWorldDown();
 		int start = faces(headgear);
 		// The headgear is there for the light where they meet, and to cover the beard as in the game.

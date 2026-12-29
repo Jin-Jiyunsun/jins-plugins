@@ -448,28 +448,29 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 		int headgear = PlayerBody.headgear(composition);
 		boolean bodyB = composition.getGender() == 1;
-		boolean open = PlayerBody.worn(composition, KitType.JAW) != 0;
+		int ownBeard = PlayerBody.worn(composition, KitType.JAW);
+		boolean open = ownBeard != 0;
+		// Others would show the player's model without its jaw.
+		boolean keepsBeard = copied || sceneCovered;
+		Beard beard = open && !keepsBeard ? headBuilder.beardWith(headgear, bodyB, config.beardBodyTypeA()) : Beard.OWN;
 		if (open || headBuilder.isOnlyForGlasses(headgear, bodyB))
 		{
 			Glasses glasses = config.glasses();
 			int glassesColour = gameColour(config.glassesColour());
 			Pipe pipe = config.pipe();
 			int pipeColour = gameColour(config.pipeColour());
-			faceWear.show(player, Arrays.asList(headgear, bodyB, glasses, glassesColour, pipe, pipeColour),
-				() -> headBuilder.faceExtras(headgear, bodyB, glasses, glassesColour, pipe, pipeColour));
+			faceWear.show(player, Arrays.asList(headgear, bodyB, glasses, glassesColour, pipe, pipeColour, beard, ownBeard),
+				() -> headBuilder.faceExtras(headgear, bodyB, glasses, glassesColour, pipe, pipeColour, beard, ownBeard));
 		}
 		else
 		{
 			faceWear.hide();
 		}
-		if (copied || sceneCovered)
+		if (keepsBeard)
 		{
-			// Others would show the player's model without its jaw.
 			beardWear.hide();
 			return;
 		}
-		Beard beard = open ? headBuilder.beardWith(headgear, bodyB, config.beardBodyTypeA()) : Beard.OWN;
-		int ownBeard = PlayerBody.worn(composition, KitType.JAW);
 		int skin = playerSkin(composition);
 		int hair = hairColours(composition, config.hairColour());
 		int ownHair = hairColours(composition, HairColour.OWN);

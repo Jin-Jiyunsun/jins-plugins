@@ -14,16 +14,30 @@ public enum BodyTypeAHead implements Head
 	FATHER_AERECK("Balding", NpcID.FATHER_AERECK, new int[]{0}),
 	// Kastori citizen (man 1)
 	KASTORI_CITIZEN_M_1("Blue feathers", NpcID.KASTORI_CITIZEN_NORMAL_M_1, new int[]{2}),
+	// Builder (Cam Torum)
+	CAM_TORUM_BUILDER("Bob & bun", NpcID.PMOON_BUILDER2_CHATHEAD_SPOOF, new int[]{0}),
+	// Varlamore citizen (poor man 4)
+	VARLAMORE_CITIZEN_POOR_M_4("Bob & spikes", NpcID.VARLAMORE_CITIZEN_POOR_M_4, new int[]{0}),
 	// Auburn citizen (man 1)
 	AUBURN_CITIZEN_M_1("Feathered bob", NpcID.AUBURN_CITIZEN_NORMAL_M_1, new int[]{2}),
 	// Kastori citizen (man 2)
 	KASTORI_CITIZEN_M_2("Fern crown", NpcID.KASTORI_CITIZEN_NORMAL_M_3, new int[]{4}),
 	// Auburn bartender
 	AUBURN_BARTENDER("Front braids", NpcID.AUBURN_BARTENDER, new int[]{0}),
+	// Larry
+	LARRY("Huge spikes", NpcID.PENG_LARRY_ZOO, new int[]{0}),
+	// Franklin Caranos
+	FRANKLIN_CARANOS("Jagged mane", NpcID.SWAN_FRANKLIN, new int[]{0}),
 	// Auburn citizen (man 3)
 	AUBURN_CITIZEN_M_3("Leaf crown", NpcID.AUBURN_CITIZEN_NORMAL_M_3, new int[]{4}),
 	// Theodore Paxton
 	THEODORE_PAXTON("Long flowing", NpcID.TRR_THEODORE_PAXTON_VIS, new int[]{0}),
+	// Varlamore citizen (rich man 5)
+	VARLAMORE_CITIZEN_RICH_M_5("Long straight", NpcID.VARLAMORE_CITIZEN_RICH_M_5, new int[]{0}),
+	// Thaerisk
+	THAERISK("Long swept", NpcID.WGS_THAERISK_CEMPHIER, new int[]{0}),
+	// Varlamore citizen (rich man 2)
+	VARLAMORE_CITIZEN_RICH_M_2("Low curly bun", NpcID.VARLAMORE_CITIZEN_RICH_M_2, new int[]{0}),
 	// Hairdresser
 	HAIRDRESSER("Low ponytail", NpcID.HAIRDRESSER, new int[]{0, 7}),
 	// Record Keeper

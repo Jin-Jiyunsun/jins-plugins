@@ -124,7 +124,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "ears",
 		name = "Ears",
-		description = "Round ears or an elf's pointed ones, with any hairstyle.<br>Headgear that hides your hair covers them.",
+		description = "Round ears or an elf's pointed ones, with any hairstyle.<br>Headgear that hides your hair covers them, except<br>Crystal and Corrupted helms on body type B.",
 		position = 6,
 		section = headSection
 	)

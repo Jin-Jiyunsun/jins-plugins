@@ -24,4 +24,10 @@ class FaceExtras
 	int jawFaces;
 	/** Copies of headgear faces that go over the beard. They have the same numbers in the player's model. */
 	int[] covers;
+	/**
+	 * Faces of headgear that are hair or bare ears, with the same numbers in the player's model, and their new colours by
+	 * corner. Ears are hidden, as the model has an elf's in their place.
+	 */
+	int[] hair;
+	int[][] hairShades;
 }

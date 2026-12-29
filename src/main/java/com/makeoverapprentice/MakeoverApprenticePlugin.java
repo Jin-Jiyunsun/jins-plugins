@@ -473,40 +473,51 @@ public class MakeoverApprenticePlugin extends Plugin
 
 	/**
 	 * Closes the nose in headgear that hides the hair, as on all other heads, and adds glasses, a pipe and a beard where
-	 * there's room. Only with a graphics plugin, as without one they would be painted over the headgear.
+	 * there's room. Also colours hair that's part of it. Only with a graphics plugin, as without one they would be painted
+	 * over the headgear.
 	 */
 	private void addToFace()
 	{
 		Player player = client.getLocalPlayer();
 		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
 		if (composition == null || gone || !client.isGpu() || !PlayerBody.hidesHair(composition) || PlayerBody.isInvisible(composition)
-			|| composition.getTransformedNpcId() != -1 || PlayerBody.worn(composition, KitType.JAW) == 0)
+			|| composition.getTransformedNpcId() != -1)
 		{
 			hideOnFace();
 			return;
 		}
 		int headgear = PlayerBody.headgear(composition);
 		boolean bodyB = composition.getGender() == 1;
-		noseCover.show(player, headgear, bodyB);
-		Glasses glasses = config.glasses();
-		int glassesColour = gameColour(config.glassesColour()) & 0xFFFF;
-		Pipe pipe = config.pipe();
-		int pipeColour = gameColour(config.pipeColour()) & 0xFFFF;
-		faceWear.show(player, Arrays.asList(headgear, bodyB, glasses, glassesColour, pipe, pipeColour),
-			() -> headBuilder.faceExtras(headgear, bodyB, glasses, glassesColour, pipe, pipeColour));
+		boolean open = PlayerBody.worn(composition, KitType.JAW) != 0;
+		if (open)
+		{
+			noseCover.show(player, headgear, bodyB);
+			Glasses glasses = config.glasses();
+			int glassesColour = gameColour(config.glassesColour()) & 0xFFFF;
+			Pipe pipe = config.pipe();
+			int pipeColour = gameColour(config.pipeColour()) & 0xFFFF;
+			faceWear.show(player, Arrays.asList(headgear, bodyB, glasses, glassesColour, pipe, pipeColour),
+				() -> headBuilder.faceExtras(headgear, bodyB, glasses, glassesColour, pipe, pipeColour));
+		}
+		else
+		{
+			noseCover.hide();
+			faceWear.hide();
+		}
 		if (copied || sceneCovered)
 		{
 			// Others would show the player's model without its jaw.
 			beardWear.hide();
 			return;
 		}
-		Beard beard = headBuilder.beardWith(headgear, bodyB, config.beardBodyTypeA());
+		Beard beard = open ? headBuilder.beardWith(headgear, bodyB, config.beardBodyTypeA()) : Beard.OWN;
 		int ownBeard = PlayerBody.worn(composition, KitType.JAW);
 		int skin = playerSkin(composition);
 		int hair = hairColours(composition, config.hairColour());
 		int ownHair = hairColours(composition, HairColour.OWN);
-		beardWear.show(player, Arrays.asList(headgear, bodyB, beard, ownBeard, skin, hair, ownHair),
-			() -> headBuilder.beardOnFace(headgear, bodyB, beard, ownBeard, skin, hair, ownHair));
+		boolean elfEars = config.ears() == Ears.ELVEN && headBuilder.hasBareEars(headgear, bodyB);
+		beardWear.show(player, Arrays.asList(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars),
+			() -> headBuilder.beardOnFace(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars));
 	}
 
 	private void hideOnFace()
@@ -752,17 +763,18 @@ public class MakeoverApprenticePlugin extends Plugin
 		Pipe pipe = open ? headBuilder.pipeOnFace(headgear, bodyB, config.pipe()) : Pipe.NONE;
 		Beard beard = open ? headBuilder.beardWith(headgear, bodyB, config.beardBodyTypeA()) : Beard.OWN;
 		int ownHair = hairColours(composition, HairColour.OWN);
-		int hair = open ? hairColours(composition, config.hairColour()) : ownHair;
-		if (hair != ownHair && !headBuilder.colouredBeard(headgear, bodyB, beard, PlayerBody.worn(composition, KitType.JAW)))
+		int hair = PlayerBody.hidesHair(composition) ? hairColours(composition, config.hairColour()) : ownHair;
+		if (hair != ownHair && !headBuilder.showsHair(headgear, bodyB, beard, PlayerBody.worn(composition, KitType.JAW)))
 		{
 			hair = ownHair;
 		}
-		if (colour == HeadBuilder.BASE_EYES && glasses == Glasses.NONE && pipe == Pipe.NONE && beard == Beard.OWN && hair == ownHair)
+		boolean elfEars = config.ears() == Ears.ELVEN && PlayerBody.hidesHair(composition) && headBuilder.hasBareEars(headgear, bodyB);
+		if (colour == HeadBuilder.BASE_EYES && glasses == Glasses.NONE && pipe == Pipe.NONE && beard == Beard.OWN && hair == ownHair && !elfEars)
 		{
 			return null;
 		}
 		return new Look(ownHead(composition), playerSkin(composition), hair, beard, 0, glasses,
-			gameColour(config.glassesColour()) & 0xFFFF, Earring.NONE, EarringSide.BOTH, 0, pipe, gameColour(config.pipeColour()) & 0xFFFF, colour & 0xFFFF, false, -1, null);
+			gameColour(config.glassesColour()) & 0xFFFF, Earring.NONE, EarringSide.BOTH, 0, pipe, gameColour(config.pipeColour()) & 0xFFFF, colour & 0xFFFF, elfEars, -1, null);
 	}
 
 	/** The head chosen for the player's body type. */

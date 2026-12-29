@@ -1,6 +1,7 @@
 package com.makeoverapprentice;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -13,7 +14,8 @@ import net.runelite.api.WorldView;
 
 /**
  * Puts glasses and a pipe, or a beard, on the player's own face in headgear that hides the hair, as an object of its own
- * that follows the face in their model. Only a beard changes the player: it hides their own while the scene is drawn.
+ * that follows the face in their model. Only a beard changes the player while the scene is drawn: it hides their own, hair on
+ * the headgear gets its colour, and bare ears on it can become an elf's.
  */
 class FaceWear
 {
@@ -34,14 +36,16 @@ class FaceWear
 	// The front before it's brought nearer, and the camera position it was last done for.
 	private float[][] front;
 	private double[] facedCamera;
-	// A point that no shown face uses.
+	// A point that no shown face uses, and whether there are any shown faces.
 	private int spare;
+	private boolean shows;
 	private RuneLiteObject object;
 	private WorldView shownIn;
-	// The third face colours of the player's model while their own jaw is hidden, where that starts and its colours.
-	private int[] hiddenIn;
-	private int hiddenAt;
-	private int[] hiddenColours;
+	// The face colours of the player's model while some are changed, by corner, which faces, and their colours before and now.
+	private int[][] changedIn;
+	private int[] changed;
+	private int[][] before;
+	private int[][] now;
 
 	@Inject
 	FaceWear(Client client)
@@ -65,14 +69,25 @@ class FaceWear
 		}
 		WorldView view = player.getWorldView();
 		Model from = made == null || object == null || view == null || player.getLocalLocation() == null ? null : player.getModel();
-		if (from == null || !follow(from))
+		if (from == null || view != shownIn)
+		{
+			hide();
+		}
+		if (from == null)
+		{
+			return;
+		}
+		// Before the copies of headgear take their colours from there.
+		changeFaces(from);
+		if (!follow(from))
 		{
 			hide();
 			return;
 		}
-		if (view != shownIn)
+		if (!shows)
 		{
-			hide();
+			// Only the headgear's hair changes.
+			return;
 		}
 		MakeoverApprenticePlugin.place(object, player);
 		if (!client.isRuneLiteObjectRegistered(object))
@@ -80,33 +95,47 @@ class FaceWear
 			client.registerRuneLiteObject(object);
 			shownIn = view;
 		}
-		hideJaw(from);
 	}
 
-	/** Hides the player's own jaw if a beard takes its place. */
-	private void hideJaw(Model from)
+	/** Hides the player's own jaw if a beard takes its place, and colours hair on the headgear like that. */
+	private void changeFaces(Model from)
 	{
-		if (extras.getJawFaces() == 0)
+		int jaw = extras.getJawFaces();
+		int start = from.getFaceCount() - extras.getJawStart();
+		int[] hair = extras.getHair();
+		if (jaw + hair.length == 0 || start < hair.length)
 		{
 			return;
 		}
-		hiddenIn = from.getFaceColors3();
-		hiddenAt = from.getFaceCount() - extras.getJawStart();
-		hiddenColours = Arrays.copyOfRange(hiddenIn, hiddenAt, hiddenAt + extras.getJawFaces());
-		Arrays.fill(hiddenIn, hiddenAt, hiddenAt + hiddenColours.length, PlayerBody.HIDDEN);
-	}
-
-	/** Shows the player's own jaw again, as interfaces and other plugins use the same model. */
-	void showJaw()
-	{
-		for (int i = 0; hiddenIn != null && i < hiddenColours.length; i++)
+		changedIn = HeadBuilder.colours(from);
+		changed = IntStream.concat(IntStream.range(start, start + jaw), Arrays.stream(hair)).toArray();
+		before = new int[changedIn.length][changed.length];
+		now = new int[changedIn.length][changed.length];
+		for (int i = 0; i < changedIn.length; i++)
 		{
-			if (hiddenIn[hiddenAt + i] == PlayerBody.HIDDEN)
+			for (int at = 0; at < changed.length; at++)
 			{
-				hiddenIn[hiddenAt + i] = hiddenColours[i];
+				before[i][at] = changedIn[i][changed[at]];
+				now[i][at] = at >= jaw ? extras.getHairShades()[i][at - jaw] : i == 2 ? PlayerBody.HIDDEN : before[i][at];
+				changedIn[i][changed[at]] = now[i][at];
 			}
 		}
-		hiddenIn = null;
+	}
+
+	/** Shows the player's own jaw and headgear again, as interfaces and other plugins use the same model. */
+	void showJaw()
+	{
+		for (int i = 0; changedIn != null && i < changedIn.length; i++)
+		{
+			for (int at = 0; at < changed.length; at++)
+			{
+				if (changedIn[i][changed[at]] == now[i][at])
+				{
+					changedIn[i][changed[at]] = before[i][at];
+				}
+			}
+		}
+		changedIn = null;
 	}
 
 	/** Takes over what was made and prepares its model, if there's any. Returns false while models load. */
@@ -129,7 +158,9 @@ class FaceWear
 		face = new float[places.length][count];
 		rest = Arrays.stream(HeadBuilder.places(model)).map(float[]::clone).toArray(float[][]::new);
 		shades = Arrays.stream(HeadBuilder.colours(model)).map(int[]::clone).toArray(int[][]::new);
-		spare = HeadBuilder.usedPoints(model).previousClearBit(model.getVerticesCount() - 1);
+		BitSet used = HeadBuilder.usedPoints(model);
+		shows = !used.isEmpty();
+		spare = used.previousClearBit(model.getVerticesCount() - 1);
 		front = new float[places.length][extras.getFront().length];
 		object = new RuneLiteObject(client)
 		{

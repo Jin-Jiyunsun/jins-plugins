@@ -139,7 +139,10 @@ class HeadBuilder
 		// The top of the forehead goes out to the roots of the fringe, and those down onto it.
 		NpcID.GENERAL_MONTOYA, new int[][]{{3, -186, -17, 8, -187, -15}, {3, -187, -19, 3, -186, -18}},
 		// The chin under Baldwin's moustache is so low that it counts as neck.
-		NpcID.WYRMSCRAIG_NOBLE_2, new int[][]{{2, -168, -15, 2, -169, -15}}
+		NpcID.WYRMSCRAIG_NOBLE_2, new int[][]{{2, -168, -15, 2, -169, -15}},
+		// Elves' hair around the face, which is a little too far out for a player's.
+		NpcID.PORT_TASK_MASTER_PRIFDDINAS, new int[][]{{4, -187, -13, 3, -187, -12}, {7, -182, -11, 6, -183, -13}, {7, -176, -10, 6, -176, -10}},
+		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP, new int[][]{{3, -187, -13, 3, -187, -12}, {7, -183, -13, 6, -183, -13}, {8, -180, -9, 7, -180, -9}}
 	);
 	// Ava, whose face in dialogue is narrower than players', and how much larger that hair gets to go on theirs, and how
 	// far up and forward it moves.
@@ -181,6 +184,11 @@ class HeadBuilder
 	private static final float LOBE_BACK = -1;
 	// How much further down elf ears reach there.
 	private static final float ELF_LOBE = 1.5f;
+	// The Crystal and Corrupted helms' models for body type B, which leave the ears bare, the middle of those ears, and
+	// where it goes to make them an elf's: out, down and back.
+	private static final Set<Integer> BARE_EARS = Set.of(38157, 38158, 38159, 38160, 38161, 38162, 38163, 38164, 59949, 59950);
+	private static final int[] BARE_EAR = {9, -176, 2};
+	private static final int[] BARE_EAR_TIP = {17, -182, 13};
 	// How far down hanging earrings are while they're joined to a head, to keep their points apart.
 	private static final int EARRINGS_APART = 2000;
 	// How many hidden copies of the plain jaw a head has, as spare faces for the player's neck, and how far apart they
@@ -304,7 +312,7 @@ class HeadBuilder
 	private static final float BEARD_REACH = 6;
 	private static final Map<Integer, Float> BEARD_REACHES = Map.of(6695, 20f, 46579, 3f, 40911, 0f);
 	private static final FaceExtras NOTHING = new FaceExtras(null, new int[0], new double[0], new int[0], new float[0][],
-		new int[0], new int[0], 0, 0, new int[0]);
+		new int[0], new int[0], 0, 0, new int[0], new int[0], new int[3][0]);
 	// ModelData.scale's value for the size a model already has.
 	private static final int SAME_SIZE = 128;
 
@@ -373,7 +381,9 @@ class HeadBuilder
 		int[][] gapPoints = GAP_POINTS.get(head.getNpcId());
 		if (gapPoints != null)
 		{
-			parts[0] = withoutGaps(parts[0], gapPoints);
+			// An elf's hair comes after the face.
+			int hairAt = elf ? 1 : 0;
+			parts[hairAt] = withoutGaps(parts[hairAt], gapPoints);
 		}
 		int[][] beardPoints = GAP_POINTS.get(look.getBeard().getNpcId());
 		if (beardPoints != null && beardAt < parts.length)
@@ -2344,7 +2354,7 @@ class HeadBuilder
 		double[] nearer = new double[front.length];
 		Arrays.fill(nearer, FaceWear.GLASSES_NEARER);
 		return new FaceExtras(model, front, nearer, face.corners(), face.places(),
-			new int[0], new int[0], 0, 0, new int[0]);
+			new int[0], new int[0], 0, 0, new int[0], new int[0], new int[3][0]);
 	}
 
 	/** The beard for the player's own face in headgear that hides the hair, or their own if another doesn't fit in it. */
@@ -2354,13 +2364,20 @@ class HeadBuilder
 		return models == null || Arrays.stream(models.getWorld()).anyMatch(NO_BEARD::contains) ? Beard.OWN : beard;
 	}
 
-	/** Whether the beard under headgear can be in another colour: not if the headgear has hair in the player's own. */
-	boolean colouredBeard(int equipmentId, boolean bodyB, Beard beard, int ownBeard)
+	/** Whether headgear that hides the hair leaves the ears bare, so they can be an elf's. */
+	boolean hasBareEars(int equipmentId, boolean bodyB)
+	{
+		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
+		return models != null && Arrays.stream(models.getWorld()).anyMatch(BARE_EARS::contains);
+	}
+
+	/** Whether any hair or beard shows with headgear that hides the player's own hair. */
+	boolean showsHair(int equipmentId, boolean bodyB, Beard beard, int ownBeard)
 	{
 		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
 		ModelData[] headgear = models == null ? null : load(models.getWorld());
 		ModelData[] own = load(ownChathead.worldModels(ownBeard, bodyB));
-		return headgear != null && own != null && !hasHair(headgear) && (beard != Beard.OWN || hasHair(own));
+		return headgear != null && own != null && (hasHair(headgear) || beard != Beard.OWN || hasHair(own));
 	}
 
 	private static boolean hasHair(ModelData[] parts)
@@ -2381,19 +2398,22 @@ class HeadBuilder
 	}
 
 	/**
-	 * A beard in place of the player's own in headgear that hides the hair but not the jaw, or their own in another colour.
+	 * A beard in place of the player's own in headgear that hides the hair but not the jaw, or their own in another colour,
+	 * and that colour for hair that's part of the headgear, which can also hide the jaw.
 	 *
 	 * @param ownBeard the player's own by equipment id
-	 * @param hair the colour for the beard, as in Look, and the player's own, which it keeps if the headgear has hair
+	 * @param hair the colour for both, as in Look, and the player's own
+	 * @param elfEars whether the headgear's own ears become an elf's, see hasBareEars
 	 * @return null while models load
 	 */
 	@Nullable
-	FaceExtras beardOnFace(int equipmentId, boolean bodyB, Beard beard, int ownBeard, int skin, int hair, int ownHair)
+	FaceExtras beardOnFace(int equipmentId, boolean bodyB, Beard beard, int ownBeard, int skin, int hair, int ownHair, boolean elfEars)
 	{
 		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
 		ModelData[] headgear = models == null ? null : load(models.getWorld());
 		int[] ownModels = ownChathead.worldModels(ownBeard, bodyB);
-		int[] beardModels = beardModels(beard, ownBeard, bodyB);
+		// Without a jaw of their own, the headgear hides it.
+		int[] beardModels = ownBeard == 0 ? ownModels : beardModels(beard, ownBeard, bodyB);
 		ModelData[] own = load(ownModels);
 		ModelData[] parts = load(beardModels);
 		// A team icon in the same slot comes after the beard.
@@ -2403,8 +2423,7 @@ class HeadBuilder
 			return null;
 		}
 		boolean same = Arrays.equals(ownModels, beardModels);
-		int colour = hasHair(headgear) ? ownHair : hair;
-		if (faces(own) == 0 || skin == -1 || colour == -1 || same && (colour == ownHair || !hasHair(own)))
+		if (own.length > 0 && faces(own) == 0 || skin == -1 || hair == -1 || same && !elfEars && (hair == ownHair || !hasHair(own) && !hasHair(headgear)))
 		{
 			return NOTHING;
 		}
@@ -2414,22 +2433,31 @@ class HeadBuilder
 		// The headgear is there for the light where they meet, and to cover the beard as in the game.
 		ModelData data = client.mergeModels(Stream.concat(Arrays.stream(headgear), Arrays.stream(parts)
 			.map(part -> moved(part, -down, 0))).toArray(ModelData[]::new)).cloneColors().cloneTransparencies(true);
-		data.recolor(BASE_SKIN, (short) skin).recolor(BASE_HAIR, (short) (colour >>> 16)).recolor(BASE_HAIR_SHADE, (short) colour);
+		data.recolor(BASE_SKIN, (short) skin).recolor(BASE_HAIR, (short) (hair >>> 16)).recolor(BASE_HAIR_SHADE, (short) hair);
 		boolean[] hidden = new boolean[data.getFaceCount()];
 		Model lit = data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z);
 		boolean[] bare = new boolean[start];
+		boolean[] isHair = new boolean[start];
 		int before = 0;
 		for (ModelData part : headgear)
 		{
 			System.arraycopy(facesIn(part, BASE_SKIN, ZOMBIE_SKIN), 0, bare, before, part.getFaceCount());
+			System.arraycopy(facesIn(part, BASE_HAIR, BASE_HAIR_SHADE), 0, isHair, before, part.getFaceCount());
 			before += part.getFaceCount();
 		}
 		float reach = Arrays.stream(models.getWorld()).filter(BEARD_REACHES::containsKey).mapToObj(BEARD_REACHES::get)
 			.findFirst().orElse(BEARD_REACH);
 		float[] nearer = BeardCover.find(lit, bare, BEARD_PRIORITY, reach);
 		int[] covers = IntStream.range(0, start).filter(i -> nearer[i] > 0).toArray();
+		BitSet earTips = elfEars ? stretchEars(lit) : new BitSet();
+		int[][] corners = corners(lit);
+		int[] ears = IntStream.range(0, start).filter(i -> Arrays.stream(corners).anyMatch(corner -> earTips.get(corner[i]))).toArray();
+		int[] hairFaces = IntStream.concat(IntStream.range(0, hair == ownHair ? 0 : start).filter(i -> isHair[i]), Arrays.stream(ears)).toArray();
+		int[][] hairShades = Arrays.stream(colours(lit)).map(shades -> Arrays.stream(hairFaces).map(i -> shades[i]).toArray()).toArray(int[][]::new);
+		Arrays.fill(hairShades[2], hairFaces.length - ears.length, hairFaces.length, PlayerBody.HIDDEN);
 		Arrays.fill(hidden, 0, start, true);
-		Arrays.stream(covers).forEach(i -> hidden[i] = false);
+		int[] copied = IntStream.concat(Arrays.stream(covers), Arrays.stream(ears)).toArray();
+		Arrays.stream(copied).forEach(i -> hidden[i] = false);
 		Model model = hide(lit, hidden);
 		gatherSpare(model);
 		FaceCorners face = new FaceCorners();
@@ -2438,14 +2466,17 @@ class HeadBuilder
 		// Which corner of the player's model each point stays on, and how much nearer it goes.
 		Map<Integer, Integer> pinned = new TreeMap<>();
 		Map<Integer, Float> front = new TreeMap<>();
-		int[][] corners = corners(model);
-		for (int i = 0; i < covers.length * corners.length; i++)
+		for (int i = 0; i < copied.length * corners.length; i++)
 		{
 			int side = i % corners.length;
-			int cover = covers[i / corners.length];
-			pinned.put(corners[side][cover], cover * corners.length + side);
-			front.merge(corners[side][cover], nearer[cover], Math::max);
+			int from = copied[i / corners.length];
+			pinned.put(corners[side][from], from * corners.length + side);
+			if (nearer[from] > 0)
+			{
+				front.merge(corners[side][from], nearer[from], Math::max);
+			}
 		}
+		pinned.keySet().removeIf(earTips::get);
 		usedPoints(model).stream().filter(point -> !pinned.containsKey(point)).forEach(point ->
 		{
 			int corner = cornerAt(own, -jawStart, model, point, down);
@@ -2457,7 +2488,25 @@ class HeadBuilder
 		return new FaceExtras(model, front.keySet().stream().mapToInt(Integer::intValue).toArray(),
 			front.values().stream().mapToDouble(Float::doubleValue).toArray(), face.corners(), face.places(),
 			pinned.keySet().stream().mapToInt(Integer::intValue).toArray(),
-			pinned.values().stream().mapToInt(Integer::intValue).toArray(), jawStart, faces(own), covers);
+			pinned.values().stream().mapToInt(Integer::intValue).toArray(), jawStart, faces(own), covers, hairFaces, hairShades);
+	}
+
+	/** Moves the middle of a helm's bare ears out to where the tips of an elf's are. Returns those points. */
+	private static BitSet stretchEars(Model model)
+	{
+		BitSet tips = new BitSet();
+		float[][] places = places(model);
+		for (int point = 0; point < model.getVerticesCount(); point++)
+		{
+			if (Math.abs(places[0][point]) == BARE_EAR[0] && places[1][point] == BARE_EAR[1] && places[2][point] == BARE_EAR[2])
+			{
+				tips.set(point);
+				places[0][point] = Math.signum(places[0][point]) * BARE_EAR_TIP[0];
+				places[1][point] = BARE_EAR_TIP[1];
+				places[2][point] = BARE_EAR_TIP[2];
+			}
+		}
+		return tips;
 	}
 
 	private static int faces(ModelData[] parts)

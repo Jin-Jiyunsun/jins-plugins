@@ -1,5 +1,6 @@
 package com.makeoverapprentice;
 
+import com.makeoverapprentice.PlayerCopy.Spot;
 import net.runelite.api.Client;
 import net.runelite.api.Constants;
 import net.runelite.api.Model;
@@ -12,18 +13,41 @@ import net.runelite.api.coords.LocalPoint;
 /** An object that's drawn where the player is, such as the worn head. */
 class PlayerObject extends RuneLiteObject
 {
+	// How much nearer to the camera the game is told it is.
+	private static final int NEARER = 100;
+	// How far a copy can be from the player.
+	private static final int REACH = 8 * Perspective.LOCAL_TILE_SIZE;
+
 	private final Client client;
 	private final Runnable faceCamera;
+	private final PlayerCopy copy;
 	// The world it's shown in, the main one or a boat's own, or null while it isn't.
 	private WorldView shownIn;
+	// Where the player is.
+	private Spot player;
+	// Where the game is told it is, while a copy of the player can still turn up elsewhere, or null.
+	private Spot told;
+	// Its points before they were moved from there to where it should be, or null.
+	private float[][] unmoved;
 
-	/** @param faceCamera puts the model in place for the camera, which moves just before the game asks for it */
-	PlayerObject(Client client, Model model, Runnable faceCamera)
+	/**
+	 * @param faceCamera puts the model in place for the camera, which moves just before the game asks for it
+	 * @param copy       the copy of the player to stand at instead, if there's one
+	 */
+	PlayerObject(Client client, Model model, Runnable faceCamera, PlayerCopy copy)
 	{
 		super(client);
 		this.client = client;
 		this.faceCamera = faceCamera;
+		this.copy = copy;
 		setModel(model);
+	}
+
+	@Override
+	public void setModel(Model model)
+	{
+		moveBack();
+		super.setModel(model);
 	}
 
 	@Override
@@ -31,7 +55,19 @@ class PlayerObject extends RuneLiteObject
 	{
 		if (shownIn != null)
 		{
-			faceCamera.run();
+			moveBack();
+			if (told == null)
+			{
+				faceCamera.run();
+			}
+			else
+			{
+				Spot spot = spot();
+				put(spot);
+				faceCamera.run();
+				put(told);
+				move(spot);
+			}
 		}
 		return super.getModel();
 	}
@@ -39,6 +75,7 @@ class PlayerObject extends RuneLiteObject
 	/** Shows it where the player is, which has to be known. */
 	void show(Player player)
 	{
+		settle();
 		if (shownIn != player.getWorldView())
 		{
 			// It can still be in another world.
@@ -46,6 +83,11 @@ class PlayerObject extends RuneLiteObject
 			shownIn = player.getWorldView();
 		}
 		place(player);
+		if (copy.isExpected() && client.isGpu())
+		{
+			told = nearer(guess());
+			put(told);
+		}
 		if (!client.isRuneLiteObjectRegistered(this))
 		{
 			client.registerRuneLiteObject(this);
@@ -54,6 +96,7 @@ class PlayerObject extends RuneLiteObject
 
 	void hide()
 	{
+		settle();
 		if (client.isRuneLiteObjectRegistered(this))
 		{
 			client.removeRuneLiteObject(this);
@@ -71,10 +114,94 @@ class PlayerObject extends RuneLiteObject
 			// Removed at the start of the next frame, as the scene may be drawing now.
 			return;
 		}
-		setLocation(location, view.getPlane());
-		// setLocation doesn't set the height. Actors stand at their footprint's height plus any animation offset.
-		setZ(footprintHeight(view, location, player.getFootprintSize()) - player.getAnimationHeightOffset());
-		setOrientation(player.getCurrentOrientation());
+		// Actors stand at their footprint's height plus any animation offset.
+		this.player = new Spot(location.getX(), location.getY(),
+			footprintHeight(view, location, player.getFootprintSize()) - player.getAnimationHeightOffset(), player.getCurrentOrientation());
+		if (told == null)
+		{
+			setLocation(location, view.getPlane());
+			put(this.player);
+		}
+	}
+
+	/** Puts it where it was drawn, once the scene is. */
+	void settle()
+	{
+		moveBack();
+		if (told != null)
+		{
+			put(spot());
+			told = null;
+		}
+	}
+
+	/** Undoes move, which has to be done before changing the model. */
+	void moveBack()
+	{
+		if (unmoved != null)
+		{
+			Model model = super.getModel();
+			Meshes.copy(unmoved, Meshes.places(model), 0, model.getVerticesCount());
+			Meshes.measure(model);
+			unmoved = null;
+		}
+	}
+
+	/** Moves the points to where they'd be if it stood somewhere else than the game was told. */
+	private void move(Spot spot)
+	{
+		Model model = super.getModel();
+		float[][] places = Meshes.places(model);
+		int count = model.getVerticesCount();
+		unmoved = Meshes.copy(places, count);
+		int turn = spot.getTurn() - told.getTurn() & 2047;
+		float sin = Perspective.SINEF[turn];
+		float cos = Perspective.COSINEF[turn];
+		float backSin = Perspective.SINEF[told.getTurn()];
+		float backCos = Perspective.COSINEF[told.getTurn()];
+		int wayX = spot.getX() - told.getX();
+		int wayY = spot.getY() - told.getY();
+		float x = wayX * backCos - wayY * backSin;
+		float y = wayY * backCos + wayX * backSin;
+		for (int i = 0; i < count; i++)
+		{
+			float oldX = places[0][i];
+			float oldY = places[2][i];
+			Meshes.put(places, i, oldX * cos + oldY * sin + x, places[1][i] + spot.getZ() - told.getZ(), oldY * cos - oldX * sin + y);
+		}
+		Meshes.measure(model);
+	}
+
+	private void put(Spot spot)
+	{
+		setX(spot.getX());
+		setY(spot.getY());
+		setZ(spot.getZ());
+		setOrientation(spot.getTurn());
+	}
+
+	private Spot spot()
+	{
+		Spot spot = copy.getSpot();
+		return spot == null ? player : spot;
+	}
+
+	/** Where it will likely be this frame: about where the copy was last, unless the player is far from there now. */
+	private Spot guess()
+	{
+		Spot last = copy.getLast();
+		return last == null || Math.max(Math.abs(last.getX() - player.getX()), Math.abs(last.getY() - player.getY())) > REACH ? player : last;
+	}
+
+	/** A place nearer to the camera, as the nearest objects are drawn last, once it's known where the copy is. */
+	private Spot nearer(Spot spot)
+	{
+		double[] camera = Viewpoint.camera(client, shownIn, this);
+		double part = Math.min(0.5, NEARER / Math.sqrt(camera[0] * camera[0] + camera[1] * camera[1] + camera[2] * camera[2]));
+		double sin = Perspective.SINEF[getOrientation()];
+		double cos = Perspective.COSINEF[getOrientation()];
+		return new Spot((int) (spot.getX() + (camera[0] * cos + camera[2] * sin) * part),
+			(int) (spot.getY() + (camera[2] * cos - camera[0] * sin) * part), (int) (spot.getZ() + camera[1] * part), spot.getTurn());
 	}
 
 	/**

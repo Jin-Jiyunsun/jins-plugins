@@ -33,7 +33,10 @@ public class MakeoverApprenticeDebugPlugin extends Plugin
 	@Inject
 	private ModelLog modelLog;
 
-	private final Overlay duringScene = new AfterScene(() -> modelLog.duringScene(), Overlay.PRIORITY_LOW);
+	@Inject
+	private CopyLog copyLog;
+
+	private final Overlay duringScene = new AfterScene(this::endScene, Overlay.PRIORITY_LOW);
 
 	@Override
 	protected void startUp()
@@ -41,6 +44,7 @@ public class MakeoverApprenticeDebugPlugin extends Plugin
 		overlayManager.add(cameraOverlay);
 		overlayManager.add(duringScene);
 		renderCallbackManager.register(drawErrors);
+		renderCallbackManager.register(copyLog);
 		drawErrors.listen();
 	}
 
@@ -50,7 +54,14 @@ public class MakeoverApprenticeDebugPlugin extends Plugin
 		overlayManager.remove(cameraOverlay);
 		overlayManager.remove(duringScene);
 		renderCallbackManager.unregister(drawErrors);
+		renderCallbackManager.unregister(copyLog);
 		drawErrors.stopListening();
+	}
+
+	private void endScene()
+	{
+		modelLog.duringScene();
+		copyLog.endScene();
 	}
 
 	@Subscribe

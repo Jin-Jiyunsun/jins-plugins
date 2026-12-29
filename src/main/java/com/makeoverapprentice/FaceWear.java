@@ -5,6 +5,7 @@ import java.util.BitSet;
 import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
+import javax.annotation.Nullable;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
@@ -39,6 +40,9 @@ class FaceWear
 	private int seen;
 	private boolean shows;
 	private PlayerObject object;
+	private PlayerCopy copy;
+	// How many faces the player has.
+	private int faces;
 	// The player's face colours by corner while some are changed, which faces, and their colours before and now.
 	private int[][] changedIn;
 	private int[] changed;
@@ -54,12 +58,14 @@ class FaceWear
 	/**
 	 * Shows them for this frame.
 	 *
+	 * @param copy   the copy of the player to follow instead, if there's one
 	 * @param wanted everything they depend on
 	 * @param maker makes them, or gives null while models load
 	 */
-	void show(Player player, List<Object> wanted, Supplier<FaceExtras> maker)
+	void show(Player player, PlayerCopy copy, List<Object> wanted, Supplier<FaceExtras> maker)
 	{
 		showJaw();
+		this.copy = copy;
 		if (!wanted.equals(made))
 		{
 			hide();
@@ -74,7 +80,9 @@ class FaceWear
 		}
 		// Before the copies of headgear take their colours from there.
 		changeFaces(from);
-		if (!follow(from))
+		copy.know(from);
+		faces = from.getFaceCount();
+		if (!follow(from, from))
 		{
 			hide();
 		}
@@ -82,6 +90,24 @@ class FaceWear
 		{
 			// Else only the headgear's hair changes.
 			object.show(player);
+		}
+	}
+
+	/** Moves them along with the face of a copy of the player, if they're shown. */
+	void followCopy(Model copy)
+	{
+		if (object != null && client.isRuneLiteObjectRegistered(object))
+		{
+			follow(copy, null);
+		}
+	}
+
+	/** Puts them where they were drawn, once the scene is. */
+	void settle()
+	{
+		if (object != null)
+		{
+			object.settle();
 		}
 	}
 
@@ -151,7 +177,7 @@ class FaceWear
 		shows = !used.isEmpty();
 		seen = Math.max(0, used.nextSetBit(0));
 		spare = used.previousClearBit(model.getVerticesCount() - 1);
-		object = new PlayerObject(client, model, this::faceCamera);
+		object = new PlayerObject(client, model, this::faceCamera, copy);
 		return true;
 	}
 
@@ -179,25 +205,31 @@ class FaceWear
 		Meshes.measure(model);
 	}
 
-	/** Moves them along with the face. Returns false if it isn't where it should be in the player's model. */
-	private boolean follow(Model from)
+	/**
+	 * Moves them along with the face. Returns false if it isn't where it should be in the model.
+	 *
+	 * @param from the player's model or a copy of it
+	 * @param look the model to take the light, tint and fade from, or null to keep them
+	 */
+	private boolean follow(Model from, @Nullable Model look)
 	{
 		int[] corners = extras.getCorners();
 		int[][] fromCorners = Meshes.corners(from);
 		float[][] fromPlaces = Meshes.places(from);
-		if (from.getFaceCount() < extras.getJawStart())
+		if (faces < extras.getJawStart())
 		{
 			return false;
 		}
 		for (int i = 0; i < corners.length; i++)
 		{
-			int point = pointAt(from, fromCorners, corners[i]);
+			int point = pointAt(fromCorners, corners[i]);
 			if (point == -1)
 			{
 				return false;
 			}
 			Meshes.put(face, i, fromPlaces, point);
 		}
+		object.moveBack();
 		Model model = extras.getModel();
 		float[][] places = Meshes.places(model);
 		if (fit != null)
@@ -211,7 +243,7 @@ class FaceWear
 		}
 		for (int i = 0; i < extras.getPinned().length; i++)
 		{
-			int point = pointAt(from, fromCorners, extras.getPinnedTo()[i]);
+			int point = pointAt(fromCorners, extras.getPinnedTo()[i]);
 			if (point == -1)
 			{
 				return false;
@@ -233,7 +265,10 @@ class FaceWear
 			// As far below the feet as the face is above them, as the GPU plugin sorts by the model's size.
 			places[1][spare] = -places[1][seen];
 		}
-		copyLook(model, from, corners);
+		if (look != null)
+		{
+			copyLook(model, look, corners);
+		}
 		for (int i = 0; i < extras.getFront().length; i++)
 		{
 			Meshes.put(front, i, places, extras.getFront()[i]);
@@ -244,10 +279,10 @@ class FaceWear
 	}
 
 	/** The point at a corner of the player's model, which can be counted from the end, or -1 if there's none. */
-	private static int pointAt(Model from, int[][] corners, int corner)
+	private int pointAt(int[][] corners, int corner)
 	{
-		int at = corner < 0 ? corner + corners.length * from.getFaceCount() : corner;
-		return at < 0 || at >= corners.length * from.getFaceCount() ? -1 : corners[at % corners.length][at / corners.length];
+		int at = corner < 0 ? corner + corners.length * faces : corner;
+		return at < 0 || at >= corners.length * faces ? -1 : corners[at % corners.length][at / corners.length];
 	}
 
 	/**

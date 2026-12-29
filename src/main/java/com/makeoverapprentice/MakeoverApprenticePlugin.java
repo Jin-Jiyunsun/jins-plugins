@@ -26,6 +26,8 @@ import net.runelite.api.NpcOverrides;
 import net.runelite.api.Player;
 import net.runelite.api.PlayerComposition;
 import net.runelite.api.Renderable;
+import net.runelite.api.Scene;
+import net.runelite.api.TileObject;
 import net.runelite.api.WorldView;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameStateChanged;
@@ -40,6 +42,7 @@ import net.runelite.client.callback.RenderCallback;
 import net.runelite.client.callback.RenderCallbackManager;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.PluginChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.plugins.PluginManager;
@@ -184,6 +187,8 @@ public class MakeoverApprenticePlugin extends Plugin
 
 	@Inject
 	private FaceWear beardWear;
+	// The player's copy by another plugin, which all of it follows if there's one.
+	private final PlayerCopy playerCopy = new PlayerCopy();
 
 	// Whether the head is shown this frame, so the draw hook can move it.
 	private boolean tracking;
@@ -203,6 +208,27 @@ public class MakeoverApprenticePlugin extends Plugin
 				faceWear.place(player);
 				beardWear.place(player);
 			}
+			return true;
+		}
+	};
+	// Only registered while that plugin is on.
+	private final RenderCallback copyCallback = new RenderCallback()
+	{
+		@Override
+		public boolean addEntity(Renderable renderable, boolean ui)
+		{
+			Model copy = ui ? null : playerCopy.add(renderable);
+			if (copy != null)
+			{
+				followCopy(copy);
+			}
+			return true;
+		}
+
+		@Override
+		public boolean drawObject(Scene scene, TileObject object)
+		{
+			playerCopy.draw(object);
 			return true;
 		}
 	};
@@ -289,7 +315,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	private final Overlay afterScene = new AfterScene(this::endScene, Overlay.PRIORITY_DEFAULT);
 	private final Overlay outline = new AfterScene(() -> wornOutline.draw(), Overlay.PRIORITY_HIGH);
 	// Shows the player's own head again for interfaces and other plugins, after all overlays that go by what's hidden.
-	private final Overlay afterOverlays = new AfterScene(() -> body.showHead(), Overlay.PRIORITY_HIGHEST + 1);
+	private final Overlay afterOverlays = new AfterScene(this::showOwn, Overlay.PRIORITY_HIGHEST + 1);
 	// The same for frames without a scene, when overlays don't run.
 	private final Runnable afterFrame = this::endFrame;
 	// Whether Improved Tile Indicators keeps tiles below the player, so they should be below the worn head too.
@@ -304,6 +330,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	protected void startUp()
 	{
 		renderCallbackManager.register(drawCallback);
+		clientThread.invoke(() -> expectCopy(isActive(PlayerCopy.PLUGIN)));
 		overlays().forEach(overlayManager::add);
 		drawManager.registerEveryFrameListener(afterFrame);
 	}
@@ -316,6 +343,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		drawManager.unregisterEveryFrameListener(afterFrame);
 		clientThread.invoke(() ->
 		{
+			expectCopy(false);
 			dialogueHead.show(null);
 			clear();
 			faceWear.forget();
@@ -364,9 +392,33 @@ public class MakeoverApprenticePlugin extends Plugin
 	{
 		copied = hasCopy(client.getTopLevelWorldView());
 		// That setting is on by default.
-		tilesBelow = pluginManager.getPlugins().stream()
-			.anyMatch(plugin -> TILE_PLUGIN.equals(plugin.getName()) && pluginManager.isPluginActive(plugin))
+		tilesBelow = isActive(TILE_PLUGIN)
 			&& !"false".equals(configManager.getConfiguration(TILE_GROUP, TILES_BELOW_PLAYER));
+	}
+
+	@Subscribe
+	public void onPluginChanged(PluginChanged event)
+	{
+		if (PlayerCopy.PLUGIN.equals(event.getPlugin().getName()))
+		{
+			clientThread.invoke(() -> expectCopy(event.isLoaded()));
+		}
+	}
+
+	/** Looks for a copy of the player from now on, or stops doing so. */
+	private void expectCopy(boolean expected)
+	{
+		renderCallbackManager.unregister(copyCallback);
+		if (expected)
+		{
+			renderCallbackManager.register(copyCallback);
+		}
+		playerCopy.expect(expected);
+	}
+
+	private boolean isActive(String name)
+	{
+		return pluginManager.getPlugins().stream().anyMatch(plugin -> name.equals(plugin.getName()) && pluginManager.isPluginActive(plugin));
 	}
 
 	/** Whether a world, or a boat in it, has an NPC that uses the player's own model. */
@@ -425,6 +477,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	@Subscribe
 	public void onBeforeRender(BeforeRender event)
 	{
+		playerCopy.start();
 		wearHead();
 		addToFace();
 		dialogueHead.show(transformed() ? null : built == null || isBare(built) ? ownFace() : built);
@@ -457,7 +510,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			int glassesColour = gameColour(config.glassesColour());
 			Pipe pipe = config.pipe();
 			int pipeColour = gameColour(config.pipeColour());
-			faceWear.show(player, Arrays.asList(headgear, bodyB, glasses, glassesColour, pipe, pipeColour, beard, ownBeard),
+			faceWear.show(player, playerCopy, Arrays.asList(headgear, bodyB, glasses, glassesColour, pipe, pipeColour, beard, ownBeard),
 				() -> headBuilder.faceExtras(headgear, bodyB, glasses, glassesColour, pipe, pipeColour, beard, ownBeard));
 		}
 		else
@@ -473,7 +526,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		int hair = wantedHair(composition);
 		int ownHair = hairColours(composition, HairColour.OWN);
 		boolean elfEars = config.ears() == Ears.ELVEN && headBuilder.hasBareEars(headgear, bodyB);
-		beardWear.show(player, Arrays.asList(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars),
+		beardWear.show(player, playerCopy, Arrays.asList(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars),
 			() -> headBuilder.beardOnFace(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars));
 	}
 
@@ -504,6 +557,22 @@ public class MakeoverApprenticePlugin extends Plugin
 	{
 		sceneDrawn = true;
 		body.putGearBack();
+		if (headObject != null)
+		{
+			headObject.settle();
+		}
+		faceWear.settle();
+		beardWear.settle();
+		if (!playerCopy.isExpected())
+		{
+			beardWear.showJaw();
+		}
+	}
+
+	/** Shows the player's own head and jaw again. */
+	private void showOwn()
+	{
+		body.showHead();
 		beardWear.showJaw();
 	}
 
@@ -511,8 +580,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	private void endFrame()
 	{
 		body.putGearBack();
-		body.showHead();
-		beardWear.showJaw();
+		showOwn();
 	}
 
 	/** Keeps tiles from being cleared in the shape of the player's own hidden head. */
@@ -808,6 +876,29 @@ public class MakeoverApprenticePlugin extends Plugin
 	 */
 	private void track(Player player, Model model)
 	{
+		moveHead(model);
+		copyFade(model);
+		copyTint(model);
+		playerCopy.know(model);
+		headObject.show(player);
+	}
+
+	/** Moves all that's worn along with a copy of the player. */
+	private void followCopy(Model model)
+	{
+		if (tracking)
+		{
+			moveHead(model);
+			wornOutline.follow(model, headObject);
+		}
+		faceWear.followCopy(model);
+		beardWear.followCopy(model);
+	}
+
+	/** Moves the points of the head to where the hidden one's are in the player's model, or in a copy of it. */
+	private void moveHead(Model model)
+	{
+		headObject.moveBack();
 		HeadFit fit = followed.getFit();
 		float[][] places = Meshes.places(headModel);
 		float[][] own = Meshes.places(model);
@@ -821,9 +912,6 @@ public class MakeoverApprenticePlugin extends Plugin
 			int point = pair[2] == -1 ? pair[1] : pair[2];
 			Meshes.put(places, pair[0], from[0][point] + offset[0], from[1][point] + offset[1], from[2][point] + offset[2]);
 		}
-		copyFade(model);
-		copyTint(model);
-		headObject.show(player);
 		facedCamera = null;
 		measure();
 	}
@@ -1541,7 +1629,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		neckJoined = false;
 		if (headObject == null)
 		{
-			headObject = new PlayerObject(client, model, this::faceCamera);
+			headObject = new PlayerObject(client, model, this::faceCamera, playerCopy);
 		}
 		headObject.setModel(model);
 		unfaced = new float[3][count];

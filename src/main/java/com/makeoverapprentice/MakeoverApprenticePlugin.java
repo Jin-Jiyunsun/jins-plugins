@@ -32,7 +32,6 @@ import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
-import net.runelite.api.gameval.NpcID;
 import net.runelite.api.hooks.DrawCallbacks;
 import net.runelite.api.kit.KitType;
 import net.runelite.api.widgets.Widget;
@@ -97,6 +96,10 @@ public class MakeoverApprenticePlugin extends Plugin
 	private static final int NECK_CUT = 10;
 	// Neck faces all reach down to within this of the bottom of the skin. The chin's underside doesn't.
 	private static final float NECK_END = 4.5f;
+	// How far above the bottom of the neck its highest faces start, which a scarf covers.
+	private static final int SCARF_TOP = 14;
+	// The third colour of faces with one shade all over.
+	private static final int FLAT = -1;
 	// Where the back of the jaw is: its lowest and highest points above the bottom of the neck, and how far to the
 	// front (less is further).
 	private static final float JAW_BOTTOM = 7;
@@ -114,12 +117,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	private static final float NECK_GAP = 0.5f;
 	// How far above the bottom of the player's neck, and how far from its corners, the bottom corners of a head's own
 	// neck can be.
-	private static final float SCARF_BOTTOM = 2;
-	private static final float SCARF_JOIN = 3;
-	// NPC ids of heads that keep their own neck, such as with a scarf.
-	private static final Set<Integer> NO_NECK_CUT = new HashSet<>(Arrays.asList(
-		NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP
-	));
+	private static final float STUB_BOTTOM = 2;
+	private static final float STUB_JOIN = 3;
 
 	// How long the player can be missing from the scene before they count as hidden, in client cycles of 20 ms, and the
 	// same right after loading.
@@ -210,8 +209,6 @@ public class MakeoverApprenticePlugin extends Plugin
 
 	// The look the head was last built for, or null if the game's own shows.
 	private Look built;
-	// The height of that head's neck cut, or 0 if it keeps its own neck.
-	private int cutAt;
 	// Whether it uses its own neck because the player's has a gap.
 	private boolean gap;
 	// The skin faces of the player's own head, how many frames those have gone by colour while models load (0 once
@@ -228,7 +225,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	private final List<Integer> neckFaces = new ArrayList<>();
 	// The points of the neck's copy, if the player's own still shows in front of it.
 	private int[] neckCopy = new int[0];
-	// Player face corners with changed light: the face, the corner, the shade, the point and its normal.
+	// Player face corners with changed light: the face, the corner, the shade, and for smooth faces the point and its
+	// normal.
 	private final List<int[]> relit = new ArrayList<>();
 	// Faces of the player's own head that stay, and the points they're moved to. See findKept.
 	private final List<Integer> keptFaces = new ArrayList<>();
@@ -489,8 +487,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	private static boolean isBare(Look look)
 	{
 		return look.getHead() instanceof OwnHead && look.getHair() == ((OwnHead) look.getHead()).getHair()
-			&& look.getBeard() == Beard.OWN && look.getFacePaint() == -1 && look.getGlasses() == Glasses.NONE && look.getEarring() == Earring.NONE
-			&& look.getPipe() == Pipe.NONE && !look.isElfEars();
+			&& look.getBeard() == Beard.OWN && look.getFacePaint() == -1 && look.getScarf() == -1
+			&& look.getGlasses() == Glasses.NONE && look.getEarring() == Earring.NONE && look.getPipe() == Pipe.NONE && !look.isElfEars();
 	}
 
 	/** Whether the player is transformed into an NPC. */
@@ -625,7 +623,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			// The neck is copied with the game's own light.
 			found.start();
 			findSkin(model, composition);
-			gap = cutAt > 0 && hasGap(model);
+			gap = hasGap(model);
 			findKept(model);
 			hideOwnHead(model, composition);
 			attachNeck(model);
@@ -692,7 +690,8 @@ public class MakeoverApprenticePlugin extends Plugin
 			earring, config.earringSide(), gameColour(config.earringColour()),
 			pipe, gameColour(config.pipeColour()),
 			gameColour(config.eyeColour()), elfEars,
-			config.facePaint() ? gameColour(config.facePaintColour()) : -1, hat);
+			config.facePaint() ? gameColour(config.facePaintColour()) : -1,
+			config.scarf() ? gameColour(config.scarfColour()) : -1, hat);
 	}
 
 	/**
@@ -729,7 +728,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			return null;
 		}
 		return new Look(ownHead(composition), playerSkin(composition), hair, beard, 0, glasses,
-			gameColour(config.glassesColour()), Earring.NONE, EarringSide.BOTH, 0, pipe, gameColour(config.pipeColour()), colour, elfEars, -1, null);
+			gameColour(config.glassesColour()), Earring.NONE, EarringSide.BOTH, 0, pipe, gameColour(config.pipeColour()), colour, elfEars, -1, -1, null);
 	}
 
 	private Head chosenHead(PlayerComposition composition)
@@ -894,7 +893,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	/** Hides the skin faces of the head's neck where the player's own neck shows instead. */
 	private void hideNeckStub()
 	{
-		if (cutAt <= 0 || gap)
+		if (gap)
 		{
 			return;
 		}
@@ -1001,7 +1000,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	 */
 	private List<Integer> shownNeck(Model player)
 	{
-		return cutAt == 0 ? new ArrayList<>() : ownNeck(player, neckLine(), hasChin() ? neckBottom() - NECK_END : neckLine());
+		return ownNeck(player, neckLine(), hasChin() ? neckBottom() - NECK_END : neckLine());
 	}
 
 	/** Whether the head has hair that reaches the bottom of the neck. */
@@ -1041,7 +1040,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	{
 		neckFaces.clear();
 		neckCopy = new int[0];
-		if (cutAt == 0 || keptFaces.isEmpty())
+		if (keptFaces.isEmpty())
 		{
 			return;
 		}
@@ -1077,7 +1076,8 @@ public class MakeoverApprenticePlugin extends Plugin
 				continue;
 			}
 			drawn.set(spare);
-			headUnlit[spare] = (short) built.getSkin();
+			boolean covered = built.getScarf() != -1 && ownSkin.get(face) && isScarf(followed.getRest()[1], corners, face, neckBottom());
+			headUnlit[spare] = (short) (covered ? built.getScarf() : built.getSkin());
 			for (int i = 0; i < corners.length; i++)
 			{
 				int own = corners[i][face];
@@ -1095,7 +1095,7 @@ public class MakeoverApprenticePlugin extends Plugin
 					}
 				}
 				headCorners[i][spare] = point;
-				headColours[i][spare] = colours[i][face];
+				headColours[i][spare] = covered && i == 0 && colours[2][face] == FLAT ? scarfShade(colours[0][face]) : colours[i][face];
 			}
 			neckFaces.add(face);
 		}
@@ -1165,7 +1165,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		float[][] at = restWithNeck();
 		float[][] ownAt = followed.getRest();
 		float[][] body = followed.getBody();
-		float top = neckLine();
+		float top = built.getScarf() == -1 ? neckLine() : neckBottom() - SCARF_TOP;
 		for (float y : body[1])
 		{
 			top = Math.min(top, y);
@@ -1173,7 +1173,12 @@ public class MakeoverApprenticePlugin extends Plugin
 		SharedLight light = new SharedLight(top);
 		int[][] headCorners = Meshes.corners(headModel);
 		int[][] headColours = Meshes.colours(headModel);
+		int scarf = built.getScarf();
+		float bottom = headBottom();
+		Set<Integer> scarfFaces = IntStream.range(0, scarf == -1 ? 0 : headSkin.length)
+			.filter(face -> isSkin(face) && isScarf(headRest[1], headCorners, face, bottom)).boxed().collect(Collectors.toSet());
 		Set<Integer> neck = new HashSet<>(headNeck());
+		neck.addAll(scarfFaces);
 		// Only smooth faces share their light.
 		for (int face = 0; face < headColours[2].length; face++)
 		{
@@ -1218,6 +1223,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			light.add(SharedLight.Part.BODY, body, corner, corner + 1, corner + 2);
 		}
 
+		scarfFaces.stream().filter(face -> headColours[2][face] == FLAT).forEach(face -> headColours[0][face] = scarfShade(headColours[0][face]));
 		int[][] facing = Meshes.facing(headModel);
 		short[] textures = headModel.getFaceTextures();
 		for (int face = 0; face < headColours[2].length; face++)
@@ -1233,7 +1239,7 @@ public class MakeoverApprenticePlugin extends Plugin
 				// Textured faces only have a brightness.
 				boolean textured = textures != null && textures[face] != -1;
 				int bright = SharedLight.brightness(way);
-				headColours[i][face] = textured ? lightness(bright) : headUnlit[face] & 0xFF80 | lightness((headUnlit[face] & 127) * bright >> 7);
+				headColours[i][face] = textured ? lightness(bright) : lit(scarfFaces.contains(face) ? scarf : headUnlit[face], bright);
 				for (int axis = 0; axis < facing.length && facing[0] != null; axis++)
 				{
 					facing[axis][point] = way[axis];
@@ -1245,13 +1251,18 @@ public class MakeoverApprenticePlugin extends Plugin
 		neckPairs.stream().filter(pair -> pair[2] != -1).forEach(pair -> meets.put(pair[1], pair[2]));
 		for (int face = 0; face < player.getFaceCount(); face++)
 		{
+			boolean covered = scarf != -1 && ownSkin.get(face) && isScarf(ownAt[1], corners, face, neckBottom());
+			if (covered && colours[2][face] == FLAT && !keptFaces.contains(face))
+			{
+				relit.add(new int[]{face, 0, scarfShade(colours[0][face])});
+			}
 			for (int i = 0; i < corners.length && colours[2][face] >= 0 && (!ranges.contains(face) || isShown(face, colours[2])); i++)
 			{
 				int point = corners[i][face];
 				int[] was = ownPoints.get(point) ? light.facing(SharedLight.Part.OWN_HEAD, ownAt, point) : null;
 				int[] now = was == null ? null : meets.containsKey(point) ? light.facing(SharedLight.Part.WORN_HEAD, at, meets.get(point))
 					: light.facing(SharedLight.Part.WORN_HEAD, ownAt, point);
-				if (now == null || Arrays.equals(was, now))
+				if (now == null || !covered && Arrays.equals(was, now))
 				{
 					continue;
 				}
@@ -1262,7 +1273,7 @@ public class MakeoverApprenticePlugin extends Plugin
 				// The unlit colour is only known for skin. For the rest it's worked out from the old light.
 				boolean isSkin = shade >> 7 == skin >> 7 && (shade & 127) == lightness((skin & 127) * before >> 7);
 				int lightness = isSkin ? (skin & 127) * bright >> 7 : Math.round((shade & 127) * (float) bright / Math.max(1, before));
-				relit.add(new int[]{face, i, shade & ~127 | lightness(lightness), point, now[0], now[1], now[2]});
+				relit.add(new int[]{face, i, covered ? lit(scarf, bright) : shade & ~127 | lightness(lightness), point, now[0], now[1], now[2]});
 			}
 		}
 	}
@@ -1271,6 +1282,19 @@ public class MakeoverApprenticePlugin extends Plugin
 	private boolean isShown(int face, int[] shown)
 	{
 		return followed.getRanges().contains(face) && shown[face] >= 0 && !keptFaces.contains(face);
+	}
+
+	/** A colour in a light of this brightness, in 128ths. */
+	private static int lit(int colour, int bright)
+	{
+		return colour & 0xFF80 | lightness((colour & 127) * bright >> 7);
+	}
+
+	/** The scarf's shade in place of a flat skin face's. */
+	private int scarfShade(int shade)
+	{
+		int scarf = built.getScarf();
+		return scarf & 0xFF80 | lightness((scarf & 127) * (shade & 127) / Math.max(1, built.getSkin() & 127));
 	}
 
 	/** Limits a lightness like the game does. */
@@ -1505,7 +1529,6 @@ public class MakeoverApprenticePlugin extends Plugin
 		headModel = model;
 		headBase = Meshes.copy(Meshes.colours(model));
 		neckJoined = false;
-		cutAt = NO_NECK_CUT.contains(look.getHead().getNpcId()) ? 0 : NECK_CUT;
 		if (headObject == null)
 		{
 			headObject = new PlayerObject(client, model, this::faceCamera);
@@ -1525,7 +1548,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	private void findKept(Model player)
 	{
 		keptFaces.clear();
-		if (cutAt > 0 && !gap && !client.isGpu())
+		if (!gap && !client.isGpu())
 		{
 			return;
 		}
@@ -1594,7 +1617,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	{
 		neckPairs.clear();
 		neckOffsets.clear();
-		if (cutAt > 0 && !gap)
+		if (!gap)
 		{
 			return;
 		}
@@ -1602,12 +1625,12 @@ public class MakeoverApprenticePlugin extends Plugin
 		// Hair can hang near the bottom of the neck, so this is only for corners that some hairstyles leave out.
 		int[] neck = below(followed.getRest(), end, points(player, ownNeck));
 		int[] bottom = below(followed.getRest(), end, followed.getRanges().corners(player));
-		Set<Integer> neckCorners = gap ? Arrays.stream(points(headModel, headNeck())).boxed().collect(Collectors.toSet()) : Set.of();
+		Set<Integer> neckCorners = Arrays.stream(points(headModel, headNeck())).boxed().collect(Collectors.toSet());
 		float[][] body = followed.getBody();
-		for (int point : below(headRest, neckBottom() - SCARF_BOTTOM, Meshes.points(Meshes.corners(headModel), IntStream.range(0, headExtras))))
+		for (int point : below(headRest, neckBottom() - STUB_BOTTOM, Meshes.points(Meshes.corners(headModel), IntStream.range(0, headExtras))))
 		{
-			int own = nearest(point, neck, SCARF_JOIN);
-			own = own == -1 ? nearest(point, bottom, SCARF_JOIN) : own;
+			int own = nearest(point, neck, STUB_JOIN);
+			own = own == -1 ? nearest(point, bottom, STUB_JOIN) : own;
 			if (own != -1)
 			{
 				attach(point, own, followed.getRest(), own);
@@ -1630,7 +1653,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	private void attach(int point, int own, float[][] places, int at)
 	{
 		neckPairs.add(new int[]{point, own, -1});
-		neckOffsets.add(!gap ? new float[3] : new float[]{headRest[0][point] - places[0][at],
+		neckOffsets.add(new float[]{headRest[0][point] - places[0][at],
 			headRest[1][point] - places[1][at], headRest[2][point] - places[2][at]});
 	}
 
@@ -1650,6 +1673,12 @@ public class MakeoverApprenticePlugin extends Plugin
 	private static boolean isNeck(float[] restY, int[][] corners, int face, float line, float end)
 	{
 		return Meshes.least(restY, corners, face) > line && Meshes.most(restY, corners, face) > end;
+	}
+
+	/** Whether a scarf covers a skin face, by its corners' heights and the bottom of the neck. */
+	private static boolean isScarf(float[] restY, int[][] corners, int face, float bottom)
+	{
+		return Meshes.least(restY, corners, face) > bottom - SCARF_TOP && Meshes.most(restY, corners, face) > bottom - NECK_END;
 	}
 
 	/** Whether a face of the head is skin that shows. */
@@ -1691,7 +1720,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	/** Below this height (y points down) the player's own neck shows instead of the head's. */
 	private float neckLine()
 	{
-		return neckBottom() - cutAt;
+		return neckBottom() - NECK_CUT;
 	}
 
 	private int neckBottom()

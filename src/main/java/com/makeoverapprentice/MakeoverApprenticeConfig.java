@@ -43,9 +43,16 @@ public interface MakeoverApprenticeConfig extends Config
 	String pipeSection = "pipeSection";
 
 	@ConfigSection(
+		name = "Scarf",
+		description = "A scarf to wear with any hairstyle, or your own.",
+		position = 4
+	)
+	String scarfSection = "scarfSection";
+
+	@ConfigSection(
 		name = "Outline",
 		description = "An outline around your character.",
-		position = 4
+		position = 5
 	)
 	String outlineSection = "outlineSection";
 
@@ -239,6 +246,30 @@ public interface MakeoverApprenticeConfig extends Config
 	default Color pipeColour()
 	{
 		return new Color(96, 69, 27);
+	}
+
+	@ConfigItem(
+		keyName = "scarf",
+		name = "Scarf",
+		description = "Wraps a scarf around your neck, with a chosen<br>hairstyle or your own. Headgear that hides your<br>hair hides it.",
+		position = 0,
+		section = scarfSection
+	)
+	default boolean scarf()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "scarfColour",
+		name = "Scarf colour",
+		description = "The colour of the scarf.",
+		position = 1,
+		section = scarfSection
+	)
+	default Color scarfColour()
+	{
+		return new Color(60, 39, 28);
 	}
 
 	@ConfigItem(

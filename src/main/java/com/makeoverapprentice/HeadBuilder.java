@@ -102,7 +102,9 @@ class HeadBuilder
 		NpcID.WYRMSCRAIG_VILLAGER_3, new short[]{4442, 8534},
 		NpcID.SWAN_FRANKLIN, new short[]{4544, BASE_HAIR},
 		NpcID.PMOON_BUILDER2_CHATHEAD_SPOOF, new short[]{BASE_SKIN, 4},
-		NpcID.VARLAMORE_WORKER_F_1, new short[]{BASE_SKIN, 4}
+		NpcID.VARLAMORE_WORKER_F_1, new short[]{BASE_SKIN, 4},
+		// Ros's scarf, which is a setting instead.
+		NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP, new short[]{3350, BASE_HAIR}
 	);
 
 	// Heads whose face differs a little from the players' in the world, and gets its shape.
@@ -201,6 +203,12 @@ class HeadBuilder
 		{2, -184, -14, 2, -184, -12}, {3, -192, 0, 3, -189, 0}, {0, -189, 5, 0, -187, 5}, {8, -186, -1, 6, -184, -1},
 		{6, -184, 6, 5, -183, 4}, {9, -179, -4, 8, -179, -4}, {9, -180, 0, 7, -180, 0}, {9, -178, 1, 7, -178, 1}
 	};
+	// The same for body type A and the Port Roberts worker's hair: the forehead meets its edge and the top stays under it.
+	private static final int[][] UNDER_MANE = {
+		{7, -190, -17, 6, -190, -16}, {8, -186, -17, 8, -187, -16}, {10, -184, -12, 9, -183, -12}, {10, -180, -10, 10, -180, -9},
+		{0, -192, -16, 0, -191, -14}, {10, -191, -6, 8, -189, -6}, {5, -196, -4, 4, -193, -4}, {0, -192, 2, 0, -190, 1},
+		{8, -187, 4, 5, -185, 3}
+	};
 	// Ava, whose face in dialogue is narrower than players', and how much larger that hair gets to go on theirs, and
 	// how far up and forward it moves.
 	private static final int NARROW_FACE = NpcID.ANMA_ASSISTANT;
@@ -258,11 +266,14 @@ class HeadBuilder
 
 	// Guildmaster Apatura, whose mask is part of the face.
 	private static final int MASKED = NpcID.HG_APATURA;
+	// The Port Roberts worker with an eyepatch, which has no eye under it.
+	private static final int PATCHED = NpcID.PORT_ROBERTS_WORKER_M1;
 	// Elves and others whose hair goes on a player's face instead of their own.
 	private static final Set<Integer> ONLY_HAIR = new HashSet<>(Arrays.asList(
 		NpcID.PORT_TASK_MASTER_PRIFDDINAS,
 		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP,
-		MASKED
+		MASKED,
+		PATCHED
 	));
 	// The colours of the elves' skin, eyes, mouth and collar, which are left out.
 	private static final short[] ELF_FACE = {BASE_SKIN, 0, 127, 2454, 2469, 2489, 30922, -22464};
@@ -272,6 +283,8 @@ class HeadBuilder
 	private static final short[] AVA_FACE = {BASE_SKIN, 0, 8, 127, 1944, 4661, 28077};
 	// The same for Guildmaster Apatura, in the world and in dialogue, with the mask.
 	private static final short[] MASKED_FACE = {BASE_SKIN, 0, 127, 1944, 4661, 5388, 5392, 6806};
+	// The same for the worker, with the patch.
+	private static final short[] PATCHED_FACE = {BASE_SKIN, 0, -915, 1944, 3470, 3980, 4659};
 	// How far out a player's face can be to stay under that hair, which leaves no room for ears, and the same for the
 	// temples, above this height (y points down).
 	private static final int UNDER_LONG_HAIR = 27;
@@ -329,6 +342,10 @@ class HeadBuilder
 	// The colour of Prince Itzla Arkan's scar, which is partly on his jaw.
 	private static final short SCAR = 4430;
 	private static final int[] PLAYER_CHATHEAD = {120};
+	private static final int[] PLAYER_CHATHEAD_A = {63};
+	// How far down a chathead's neck starts, and how far each of its faces reaches at least.
+	private static final int CHATHEAD_NECK_TOP = 12;
+	private static final int CHATHEAD_NECK_BOTTOM = 48;
 	// How far the crown of the player's face is brought in for an elf's hair, and where it starts: above this height (y
 	// points down) and behind the forehead, in world units.
 	private static final float CROWN_IN = 0.35f;
@@ -429,7 +446,7 @@ class HeadBuilder
 		boolean onlyHair = ONLY_HAIR.contains(head.getNpcId());
 		if (onlyHair)
 		{
-			models = withFace(new int[]{PLAYER_FACE[0]}, models);
+			models = withFace(new int[]{(head.isBodyTypeB() ? PLAYER_FACE : PLAYER_FACE_A)[0]}, models);
 		}
 		int beardAt = models == null ? 0 : models.length;
 		boolean bodyB = head.isBodyTypeB();
@@ -492,8 +509,9 @@ class HeadBuilder
 		ModelData before = null;
 		if (onlyHair)
 		{
-			hideFace(parts, 1, beardAt, head.getNpcId() == MASKED ? MASKED_FACE : ELF_FACE, hidden);
-			parts[0] = head.getNpcId() == MASKED ? withoutGaps(parts[0], UNDER_FRINGE) : smallerCrown(parts[0], 1, 0, 0);
+			hideFace(parts, 1, beardAt, faceColours(head), hidden);
+			parts[0] = head.getNpcId() == MASKED ? withoutGaps(parts[0], UNDER_FRINGE)
+				: head.getNpcId() == PATCHED ? withoutGaps(withoutGaps(parts[0], UNDER_MANE), WIDER_EYES) : smallerCrown(parts[0], 1, 0, 0);
 		}
 		if (head.getNpcId() == LOOSE_TAIL)
 		{
@@ -836,7 +854,7 @@ class HeadBuilder
 		int[] models = own == null ? chatheadModels(look.getHead()) : ownModels(without);
 		if (onPlayerFace(look.getHead()))
 		{
-			models = withFace(PLAYER_CHATHEAD, models);
+			models = withFace(look.getHead().isBodyTypeB() ? PLAYER_CHATHEAD : PLAYER_CHATHEAD_A, models);
 		}
 		int beardAt = models == null ? 0 : models.length;
 		if (!ownBeard)
@@ -910,10 +928,7 @@ class HeadBuilder
 		hideBeard(look.getHead(), parts[0], CHATHEAD_SIZE, CHATHEAD_DOWN, CHATHEAD_BACK, hidden);
 		if (onPlayerFace(look.getHead()))
 		{
-			hideFace(parts, hair, from.beardAt,
-				look.getHead().getNpcId() == LOOSE_TAIL ? AUB_FACE
-					: look.getHead().getNpcId() == NARROW_FACE ? AVA_FACE
-					: look.getHead().getNpcId() == MASKED ? MASKED_FACE : ELF_FACE, hidden);
+			hideFace(parts, hair, from.beardAt, faceColours(look.getHead()), hidden);
 			parts[0] = smallerCrown(parts[0], CHATHEAD_SIZE, CHATHEAD_DOWN, CHATHEAD_BACK);
 		}
 		if (look.getHead().getNpcId() == MASKED)
@@ -948,13 +963,17 @@ class HeadBuilder
 		}
 		boolean[] irises = irises(joined);
 		if (own && look.getBeard() == Beard.OWN && look.getHair() == ((OwnHead) look.getHead()).getHair()
-			&& paint == null && Arrays.stream(worn).allMatch(Objects::isNull) && corners(joined, irises).length == 0)
+			&& paint == null && look.getScarf() == -1 && Arrays.stream(worn).allMatch(Objects::isNull) && corners(joined, irises).length == 0)
 		{
 			return new Chathead(null, null, null);
 		}
 		Unlit unlit = join(look, joined, hidden, hat.length == 0 ? null : hat(look, hat, 0),
 			worn[3], worn[0], fromWorld ? enlarged(worn[1]) : worn[1]);
 		paint(unlit.data, irises, look.getEyeColour());
+		if (look.getScarf() != -1)
+		{
+			paint(unlit.data, chatheadNeck(unlit), look.getScarf());
+		}
 		if (own && worn[0] != null && look.getGlasses() != Glasses.MONOCLE
 			&& isOnlyForGlasses(((OwnHead) look.getHead()).getWorn()[0], look.getHead().isBodyTypeB()))
 		{
@@ -1355,6 +1374,24 @@ class HeadBuilder
 	private static boolean onPlayerFace(Head head)
 	{
 		return ONLY_HAIR.contains(head.getNpcId()) || head.getNpcId() == LOOSE_TAIL || head.getNpcId() == NARROW_FACE;
+	}
+
+	/** The colours of the face of such a head, which are left out. */
+	private static short[] faceColours(Head head)
+	{
+		switch (head.getNpcId())
+		{
+			case LOOSE_TAIL:
+				return AUB_FACE;
+			case NARROW_FACE:
+				return AVA_FACE;
+			case MASKED:
+				return MASKED_FACE;
+			case PATCHED:
+				return PATCHED_FACE;
+			default:
+				return ELF_FACE;
+		}
 	}
 
 	/** A face followed by the models that go on it, or null if one isn't available. */
@@ -2044,6 +2081,15 @@ class HeadBuilder
 		return JagexColor.packHSL(JagexColor.unpackHue(skin),
 			Math.max(0, JagexColor.unpackSaturation(skin) + STUBBLE_SATURATION),
 			(int) Math.round(from + (JagexColor.unpackLuminance(hair) - from) * STUBBLE_HAIR));
+	}
+
+	/** Which faces of a chathead are the neck: skin from the chin to the bottom. */
+	private static boolean[] chatheadNeck(Unlit chathead)
+	{
+		int[][] corners = Meshes.corners(chathead.data);
+		float[] down = chathead.data.getVerticesY();
+		return only(chathead.skin, face -> Meshes.least(down, corners, face) >= CHATHEAD_NECK_TOP
+			&& Meshes.most(down, corners, face) >= CHATHEAD_NECK_BOTTOM);
 	}
 
 	/** Gives some faces another colour, on a model with its own colour list. */

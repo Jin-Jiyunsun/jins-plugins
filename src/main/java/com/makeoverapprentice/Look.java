@@ -28,6 +28,8 @@ class Look
 	boolean elfEars;
 	/** The face paint's colour, or -1 for none. */
 	int facePaint;
+	/** The scarf's colour, or -1 for none. */
+	int scarf;
 	/** The player's own hat, or null. */
 	@Nullable
 	Hat hat;

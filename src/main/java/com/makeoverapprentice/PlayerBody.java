@@ -215,7 +215,7 @@ final class PlayerBody
 			for (int[] corner : corners)
 			{
 				change(shades[corner[1]], corner[0], corner[2]);
-				for (int axis = 0; axis < facing.length && facing[0] != null; axis++)
+				for (int axis = 0; axis < facing.length && facing[0] != null && corner.length > 3; axis++)
 				{
 					change(facing[axis], corner[3], corner[4 + axis]);
 				}

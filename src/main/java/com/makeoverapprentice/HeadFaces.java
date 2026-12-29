@@ -82,8 +82,8 @@ final class HeadFaces
 	}
 
 	/**
-	 * Finds the sizes by having the game make the model with some slots emptied, which drops its stored one. Must run on
-	 * the client thread. Returns null if there's no head.
+	 * Finds the sizes by having the game make the model with some slots emptied, which drops its stored one. Must run
+	 * on the client thread. Returns null if there's no head.
 	 *
 	 * @param beard the most faces of the jaw slot that are the jaw, as team icons go there too
 	 */

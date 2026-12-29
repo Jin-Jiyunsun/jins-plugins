@@ -8,7 +8,7 @@ import net.runelite.api.Player;
 import net.runelite.api.RuneLiteObject;
 import net.runelite.client.ui.overlay.outline.ModelOutlineRenderer;
 
-/** Draws an outline around the player. A worn head is an object of its own, so the body and that are outlined as one. */
+/** Draws one outline around the player's body and the worn head, which are separate objects. */
 class WornOutline
 {
 	private final Client client;

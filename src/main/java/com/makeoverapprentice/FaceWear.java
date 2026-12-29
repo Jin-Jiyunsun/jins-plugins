@@ -12,9 +12,8 @@ import net.runelite.api.Player;
 import net.runelite.api.WorldView;
 
 /**
- * Puts FaceExtras on the player's own face, as an object of its own that follows the face in their model. Only a beard
- * changes the player while the scene is drawn: it hides their own, hair on the headgear gets its colour, and bare ears on it
- * can become an elf's.
+ * Puts FaceExtras on the player's own face, as an object that follows it. A beard also changes the player while the
+ * scene is drawn: it hides their own, and hair and bare ears on headgear change along.
  */
 class FaceWear
 {
@@ -40,7 +39,7 @@ class FaceWear
 	private int seen;
 	private boolean shows;
 	private PlayerObject object;
-	// The face colours of the player's model while some are changed, by corner, which faces, and their colours before and now.
+	// The player's face colours by corner while some are changed, which faces, and their colours before and now.
 	private int[][] changedIn;
 	private int[] changed;
 	private int[][] before;
@@ -86,7 +85,7 @@ class FaceWear
 		}
 	}
 
-	/** Hides the player's own jaw if a beard takes its place, and colours hair on the headgear like that. */
+	/** Hides the player's own jaw under a beard, and recolours hair on the headgear. */
 	private void changeFaces(Model from)
 	{
 		int jaw = extras.getJawFaces();
@@ -157,8 +156,8 @@ class FaceWear
 	}
 
 	/**
-	 * Brings the front nearer to the camera, so headgear right next to glasses doesn't cut into them, and headgear covers
-	 * a beard.
+	 * Brings the front nearer to the camera, so headgear right next to glasses doesn't cut into them, and headgear
+	 * covers a beard.
 	 */
 	private void faceCamera()
 	{

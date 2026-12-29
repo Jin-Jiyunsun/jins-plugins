@@ -3,8 +3,8 @@ package com.makeoverapprentice;
 import net.runelite.api.Model;
 
 /**
- * Finds the parts of headgear that a beard comes out through. The game paints those over the beard whatever their depth,
- * but graphics plugins draw our objects by depth, so copies of them have to be brought in front of it.
+ * Finds the parts of headgear that a beard comes out through. The game paints those over the beard whatever their
+ * depth, but graphics plugins draw our objects by depth, so copies of them have to be brought in front of it.
  */
 final class BeardCover
 {
@@ -25,7 +25,8 @@ final class BeardCover
 	}
 
 	/**
-	 * How much nearer to the camera each face of the headgear has to go to cover the beard, or 0 if the beard is behind it.
+	 * How much nearer to the camera each face of the headgear has to go to cover the beard, or 0 if the beard is behind
+	 * it.
 	 *
 	 * @param skin which faces of the headgear are skin, which never covers it. The beard's come after all of these
 	 * @param above the draw order that headgear has to be above to cover it
@@ -97,7 +98,7 @@ final class BeardCover
 		return false;
 	}
 
-	/** How far it is from a place to a face along a line, or against it for -1. 0 if the line misses it or it's too far. */
+	/** How far a place is from a face along a line, or against it for -1. 0 if the line misses it or it's too far. */
 	private float distance(float[] place, float[] way, float[][] sides, int side)
 	{
 		float[] across = cross(way, sides[2]);

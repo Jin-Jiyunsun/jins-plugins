@@ -72,13 +72,13 @@ class HeadBuilder
 		// 25th anniversary helmet, V's helm, Rock-shell helm, and Morrigan's coif and Witch hat (type B).
 		31751, 31826, 35943, 47962, 60071, 60075, 54126, 60306, 8747, 8753, 35956, 47981, 46644
 	);
-	// Headgear that neither glasses nor a pipe go on: camel masks, as their snout is in the skin's colour, Koriff's cowl
-	// (type A), part of which moves differently from the face, and Void helms.
+	// Headgear that neither glasses nor a pipe go on: camel masks, as their snout is in the skin's colour, Koriff's
+	// cowl (type A), part of which moves differently from the face, and Void helms.
 	private static final Set<Integer> NOTHING_ON = Set.of(
 		10836, 10840, 44942, 19820, 162, 43254, 43285, 27150, 27138, 43267, 43298, 27151, 27137, 43268, 43299
 	);
-	// Headgear that hides the hair but not the jaw and keeps the player's own beard (type A): Koriff's cowl, as above, and
-	// Saika's hood and veil, which are see-through.
+	// Headgear that hides the hair but not the jaw and keeps the player's own beard (type A): Koriff's cowl, as above,
+	// and Saika's hood and veil, which are see-through.
 	private static final Set<Integer> NO_BEARD = Set.of(44942, 44938, 44941);
 	// Graceful hoods' world models. Their mask covers the jaw, so only glasses go on.
 	private static final Set<Integer> ONLY_GLASSES = Set.of(
@@ -118,8 +118,8 @@ class HeadBuilder
 		57187, new short[]{14775, 15907, 16819, 16916, 16929} // Aub's hat of leaves
 	);
 
-	// The colour of the face paint on Duradel's and Kuradal's heads, in the world and in dialogue, by model id. Kuradal's
-	// beads have it too, but hang lower than this (y points down).
+	// The colour of the face paint on Duradel's and Kuradal's heads, in the world and in dialogue, by model id.
+	// Kuradal's beads have it too, but hang lower than this (y points down).
 	private static final Map<Integer, Short> FACE_PAINT = Map.of(
 		231, (short) 926, 64, (short) 926,
 		54077, (short) 929, 53223, (short) 929
@@ -138,8 +138,8 @@ class HeadBuilder
 	private static final int TAIL_IN = 3;
 	// Points that cause gaps in heads and beards, by NPC: where they are, and where they go, as on the left side.
 	private static final Map<Integer, int[][]> GAP_POINTS = Map.of(
-		// The corners below the ears go onto the jaw's. Those halfway along the bottom of the neck, which nothing on the
-		// body holds in place, go onto its corners.
+		// The corners below the ears go onto the jaw's. Those halfway along the bottom of the neck, which nothing on
+		// the body holds in place, go onto its corners.
 		NpcID.TRR_RED_ROCK_RECEPTIONIST, new int[][]{{6, -174, -2, 7, -174, -2}, {0, -162, 5, 5, -162, 5}, {0, -161, -3, 4, -161, -3}},
 		// Points around the built-in jaw that are as close to the wrong corner of others.
 		NpcID.SLAYER_MASTER_5_KURADAL, new int[][]{{0, -168, -5, 1, -168, -5}, {8, -174, -3, 7, -174, -3}},
@@ -151,8 +151,8 @@ class HeadBuilder
 		NpcID.PORT_TASK_MASTER_PRIFDDINAS, new int[][]{{4, -187, -13, 3, -187, -12}, {7, -182, -11, 6, -183, -13}, {7, -176, -10, 6, -176, -10}},
 		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP, new int[][]{{3, -187, -13, 3, -187, -12}, {7, -183, -13, 6, -183, -13}, {8, -180, -9, 7, -180, -9}}
 	);
-	// Ava, whose face in dialogue is narrower than players', and how much larger that hair gets to go on theirs, and how
-	// far up and forward it moves.
+	// Ava, whose face in dialogue is narrower than players', and how much larger that hair gets to go on theirs, and
+	// how far up and forward it moves.
 	private static final int NARROW_FACE = NpcID.ANMA_ASSISTANT;
 	private static final float HAIR_WIDER = 1.25f;
 	private static final float HAIR_LARGER = 1.08f;
@@ -237,8 +237,8 @@ class HeadBuilder
 	// How far up it is while the head is lit, so it doesn't darken the nose and cheeks.
 	private static final int NOSE_APART = 1500;
 	// World models of headgear with a part right in front of the nose, which its underside would show through: group
-	// ironman helms, Hueycoatl hide coif, 20th anniversary hat, Void mage helm, Zombie helmet (type A), Sleeping cap and
-	// the hoods of the houses of Great Kourend.
+	// ironman helms, Hueycoatl hide coif, 20th anniversary hat, Void mage helm, Zombie helmet (type A), Sleeping cap
+	// and the hoods of the houses of Great Kourend.
 	private static final Set<Integer> NOSE_COVERED = Set.of(
 		42946, 42947, 55175, 55036, 41521, 41530, 27137, 55499, 20185, 31751
 	);
@@ -317,8 +317,8 @@ class HeadBuilder
 	static final byte CHATHEAD_PRIORITY = 1;
 	// The draw order of beards in the world. The game paints headgear above it over them.
 	private static final byte BEARD_PRIORITY = 6;
-	// How far a beard can come out of headgear and still be covered by it, and for some by world model: Easter egg helm,
-	// Hood of Ruin and Trailblazer hood (t3).
+	// How far a beard can come out of headgear and still be covered by it, and for some by world model: Easter egg
+	// helm, Hood of Ruin and Trailblazer hood (t3).
 	private static final float BEARD_REACH = 6;
 	private static final Map<Integer, Float> BEARD_REACHES = Map.of(6695, 20f, 46579, 3f, 40911, 0f);
 	private static final FaceExtras NOTHING = FaceExtras.builder().build();
@@ -576,7 +576,7 @@ class HeadBuilder
 		return look.getSkin() == -1 ? hat : hat.recolor(BASE_SKIN, (short) look.getSkin());
 	}
 
-	/** The glasses that go with headgear: none over masks and other eyewear, and the monocle with a patch over the right eye. */
+	/** The glasses that go with headgear: none over masks and other eyewear, and the monocle with a right eye patch. */
 	Glasses glassesWith(Hat hat, boolean bodyB, Glasses glasses)
 	{
 		ItemModels models = glasses == Glasses.NONE ? null : ownChathead.itemModels(hat.getEquipmentId(), bodyB);
@@ -1776,8 +1776,7 @@ class HeadBuilder
 		short[] find = npc == null ? null : npc.getColorToReplace();
 		short[] replace = npc == null ? null : npc.getColorToReplaceWith();
 		int swaps = find == null || replace == null ? 0 : Math.min(find.length, replace.length);
-		// Other parts in the NPC's skin or hair colour, such as a collar, get the base colours to go along with the
-		// rest.
+		// Other parts in those colours, such as a collar, get the base colours to change along.
 		for (short base : new short[]{BASE_SKIN, BASE_HAIR, BASE_HAIR_SHADE})
 		{
 			int own = npcColour(find, replace, base);
@@ -2023,7 +2022,8 @@ class HeadBuilder
 
 	/**
 	 * The three corners of the open nose of headgear that hides the hair, each as three times one of its faces, counted
-	 * over all its models as in the player's, plus which corner of that. Empty if there's none, null while it's loading.
+	 * over all its models as in the player's, plus which corner of that. Empty if there's none, null while it's
+	 * loading.
 	 */
 	@Nullable
 	int[] noseCorners(int equipmentId, boolean bodyB)
@@ -2069,7 +2069,7 @@ class HeadBuilder
 		}).findFirst().orElse(-1);
 	}
 
-	/** The glasses for the player's own face in headgear that hides the hair, if they have room there. None while it loads. */
+	/** The glasses that fit on the player's own face in headgear that hides the hair. None while models load. */
 	Glasses glassesOnFace(int equipmentId, boolean bodyB, Glasses glasses)
 	{
 		FaceRoom room = glasses == Glasses.NONE ? null : room(equipmentId, bodyB);
@@ -2139,8 +2139,8 @@ class HeadBuilder
 			return NOTHING;
 		}
 		int down = models.getWorldDown();
-		// Its first face goes under the nose, away from the rest while they're joined. The others are hidden, for points
-		// that aren't used.
+		// Its first face goes under the nose, away from the rest while they're joined. The others are hidden, for
+		// points that aren't used.
 		boolean[] hidden = new boolean[jaw.getFaceCount()];
 		Arrays.fill(hidden, nose.length == 0 ? 0 : 1, hidden.length, true);
 		ModelData[] parts = {jaw.cloneVertices().translate(0, -NOSE_APART, 0)};
@@ -2185,7 +2185,7 @@ class HeadBuilder
 			.pinned(under).pinnedTo(nose).nose(nose).build();
 	}
 
-	/** The beard for the player's own face in headgear that hides the hair, or their own if another doesn't fit in it. */
+	/** The beard for the player's own face in headgear that hides the hair, or their own if it doesn't fit. */
 	Beard beardWith(int equipmentId, boolean bodyB, Beard beard)
 	{
 		ItemModels models = bodyB || beard == Beard.OWN ? null : ownChathead.itemModels(equipmentId, false);
@@ -2220,8 +2220,8 @@ class HeadBuilder
 	}
 
 	/**
-	 * A beard in place of the player's own in headgear that hides the hair but not the jaw, or their own in another colour,
-	 * and that colour for hair that's part of the headgear, which can also hide the jaw.
+	 * A beard in place of the player's own in headgear that hides the hair but not the jaw, or their own in another
+	 * colour. Hair that's part of the headgear gets that colour too, also if it hides the jaw.
 	 *
 	 * @param ownBeard the player's own by equipment id
 	 * @param hair the colour for both, as in Look, and the player's own

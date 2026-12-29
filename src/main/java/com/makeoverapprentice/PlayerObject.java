@@ -17,10 +17,7 @@ class PlayerObject extends RuneLiteObject
 	// The world it's shown in, the main one or a boat's own, or null while it isn't.
 	private WorldView shownIn;
 
-	/**
-	 * @param faceCamera puts the model in place for the camera. The game only moves that after BeforeRender, just before it
-	 * asks for the model
-	 */
+	/** @param faceCamera puts the model in place for the camera, which moves just before the game asks for it */
 	PlayerObject(Client client, Model model, Runnable faceCamera)
 	{
 		super(client);

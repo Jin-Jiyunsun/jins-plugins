@@ -50,7 +50,8 @@ final class FacePaint
 	private static class Piece
 	{
 		private final int face;
-		// For each corner a new point, or null for one of the face's own, and how much each of the face's corners counts.
+		// For each corner a new point, or null for one of the face's own, and how much each of the face's corners
+		// counts.
 		private final Point[] points;
 		private final double[][] weights;
 		private final boolean painted;

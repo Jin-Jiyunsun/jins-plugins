@@ -54,7 +54,7 @@ class HeadCutout
 		Perspective.modelToCanvas(client, view, count, head.getX(), head.getY(), head.getZ(), head.getOrientation(),
 			model.getVerticesX(), model.getVerticesZ(), model.getVerticesY(), screenX, screenY);
 
-		// Straight in the pixels, as that's far faster than drawing its faces.
+		// Written straight into the pixels, as that's far faster than drawing faces.
 		BufferProvider overlays = client.getBufferProvider();
 		int left = client.getViewportXOffset();
 		int top = client.getViewportYOffset();

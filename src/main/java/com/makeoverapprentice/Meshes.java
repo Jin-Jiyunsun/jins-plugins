@@ -168,7 +168,7 @@ final class Meshes
 		return x * x + y * y + z * z;
 	}
 
-	/** The nearest of some points of another model, the first of those as near, or -1 if none is within this distance. */
+	/** The nearest of some points of another model, the first if several are as near, or -1 if none is within reach. */
 	static int nearest(float[][] places, int point, float[][] others, int[] from, double within)
 	{
 		int nearest = -1;

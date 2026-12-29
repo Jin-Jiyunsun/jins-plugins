@@ -290,10 +290,9 @@ public class MakeoverApprenticePlugin extends Plugin
 	private boolean sceneCovered;
 	private final Overlay afterScene = new AfterScene(this::endScene, Overlay.PRIORITY_DEFAULT);
 	private final Overlay outline = new AfterScene(() -> wornOutline.draw(), Overlay.PRIORITY_HIGH);
-	// Shows the player's own head again, for interfaces and other plugins that use the model between frames. Overlays
-	// on the scene go by what's hidden, so it's after all of those.
+	// Shows the player's own head again for interfaces and other plugins, after all overlays that go by what's hidden.
 	private final Overlay afterOverlays = new AfterScene(() -> body.showHead(), Overlay.PRIORITY_HIGHEST + 1);
-	// The same for frames without a scene, as while it's loading, when overlays don't run.
+	// The same for frames without a scene, when overlays don't run.
 	private final Runnable afterFrame = this::endFrame;
 	// Whether Improved Tile Indicators keeps tiles below the player, so they should be below the worn head too.
 	private boolean tilesBelow;
@@ -335,8 +334,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
-		// Loading a scene drops the drawn head, so it's added again when loading starts and ends. The player's own head
-		// stays hidden meanwhile. Hopping and logging out start over.
+		// The game drops the drawn head when a scene loads, so it's added again. Hopping and logging out start over.
 		GameState state = event.getGameState();
 		added = false;
 		everAdded = false;
@@ -367,7 +365,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	public void onGameTick(GameTick event)
 	{
 		copied = hasCopy(client.getTopLevelWorldView());
-		// Its setting is on unless switched off.
+		// That setting is on by default.
 		tilesBelow = pluginManager.getPlugins().stream()
 			.anyMatch(plugin -> TILE_PLUGIN.equals(plugin.getName()) && pluginManager.isPluginActive(plugin))
 			&& !"false".equals(configManager.getConfiguration(TILE_GROUP, TILES_BELOW_PLAYER));
@@ -416,7 +414,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		gone = now - lastAdded > (everAdded ? GONE : GONE_LOADING);
 	}
 
-	/** Asks the other plugins, as those that start after this one hide the player without drawCallback knowing. */
+	/** Whether another plugin hides the player. drawCallback misses this for plugins that start after this one. */
 	private boolean isHiddenByPlugin()
 	{
 		Player player = client.getLocalPlayer();
@@ -435,9 +433,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * Closes the nose in headgear that hides the hair, as on all other heads, and adds glasses, a pipe and a beard where
-	 * there's room. Also colours hair that's part of it. Only with a graphics plugin, as without one they would be painted
-	 * over the headgear.
+	 * Adds what fits on the face in headgear that hides the hair: the nose's underside, glasses, a pipe and a beard.
+	 * Only with a graphics plugin, as they'd be painted over the headgear without one.
 	 */
 	private void addToFace()
 	{
@@ -602,7 +599,7 @@ public class MakeoverApprenticePlugin extends Plugin
 
 		if (hiddenByPlugin)
 		{
-			// Only taken out of the scene, so it's back at once.
+			// Only taken out of the scene, so nothing has to be made again.
 			body.showHead();
 			hideObject();
 			return;
@@ -734,7 +731,6 @@ public class MakeoverApprenticePlugin extends Plugin
 			gameColour(config.glassesColour()), Earring.NONE, EarringSide.BOTH, 0, pipe, gameColour(config.pipeColour()), colour, elfEars, -1, null);
 	}
 
-	/** The head chosen for the player's body type. */
 	private Head chosenHead(PlayerComposition composition)
 	{
 		return composition.getGender() == 0 ? config.headBodyTypeA() : config.headBodyTypeB();
@@ -859,9 +855,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/**
-	 * Works out the head's size again after it's moved, with the spare point as far below the player's feet as the head is
-	 * above them. The GPU plugin sorts faces into slots by the model's size, which has too few of them for a head that's
-	 * only high up, with the camera level.
+	 * Measures the head again after it's moved. The spare point goes as far below the feet as the head is above them,
+	 * as the GPU plugin sorts faces by the model's size and has too few slots for a head that's only high up.
 	 */
 	private void measure()
 	{
@@ -1375,7 +1370,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
-	/** A shade with a player's tint, mixed in like graphics plugins do. Negative ones are marks, such as for hidden faces. */
+	/** A shade with a player's tint, mixed in like graphics plugins do. Negative ones are marks, as for hidden faces. */
 	static int tinted(int shade, Model player)
 	{
 		int amount = player.getOverrideAmount();
@@ -1618,7 +1613,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			}
 			else if (neckCorners.contains(point))
 			{
-				// To the player's top, for a hairstyle without that corner. The last of corners in the same place.
+				// For a hairstyle without that corner: to the player's top, the last of corners in the same place.
 				int[] fromLast = IntStream.rangeClosed(1, body[0].length).map(i -> body[0].length - i).toArray();
 				int corner = Meshes.nearest(headRest, point, body, fromLast, NECK_JOIN);
 				own = corner == -1 ? -1 : followed.bodyPoint(player, corner);

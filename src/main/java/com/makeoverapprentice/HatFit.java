@@ -253,8 +253,8 @@ final class HatFit
 	}
 
 	/**
-	 * Brings a hat back up onto its head and moves the parts of the head outside it to just inside, except elf ears, the
-	 * face and the hair beside it.
+	 * Brings a hat back up onto its head and moves the parts of the head outside it to just inside, except elf ears,
+	 * the face and the hair beside it.
 	 *
 	 * @param model the head's faces, then those of elf ears, then the hat's
 	 * @param ears the first ear face, or the first hat face if there are none
@@ -638,7 +638,7 @@ final class HatFit
 			double out = held[tail] ? 1 : hat.nearest(x, y, z, y);
 			if (out == Double.MAX_VALUE)
 			{
-				// Nothing of the hat is level with it, as on a slanted one: as far in as what it hangs from went.
+				// Nothing of a slanted hat can be level with it, so it goes in as far as what it hangs from did.
 				out = Math.hypot(places[0][tops[pair]], places[2][tops[pair]]) / Math.max(1, Math.hypot(x, z));
 			}
 			double part = Math.max(0, 1 - out);
@@ -903,7 +903,7 @@ final class HatFit
 		sticksOut = Math.max(sticksOut, away * part);
 	}
 
-	/** Whether a point is part of the face or the hair beside it, which stay as they are unless a mask covers it all. */
+	/** Whether a point is part of the face or the hair beside it, which stay as they are unless a mask covers it. */
 	private boolean isStill(int point)
 	{
 		return !masked && before[1][point] > -BROW * size && (face[point] || before[2][point] < 0);

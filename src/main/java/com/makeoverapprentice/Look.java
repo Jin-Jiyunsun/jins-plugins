@@ -20,10 +20,8 @@ class Look
 	int glassesColour;
 	Earring earring;
 	EarringSide side;
-	/** The earring's colour. */
 	int earringColour;
 	Pipe pipe;
-	/** The pipe's colour. */
 	int pipeColour;
 	/** The colour of the eyes, only used in dialogue. */
 	int eyeColour;

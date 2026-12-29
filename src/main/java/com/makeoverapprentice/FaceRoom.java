@@ -58,7 +58,8 @@ class FaceRoom
 	}
 
 	/**
-	 * Whether the arms of glasses would go over the outside of headgear, as seen from the sides. Skin and hair don't count.
+	 * Whether the arms of glasses would go over the outside of headgear, seen from the sides. Skin and hair don't
+	 * count.
 	 *
 	 * @param from the first face of the glasses in their model
 	 * @param to where their faces end

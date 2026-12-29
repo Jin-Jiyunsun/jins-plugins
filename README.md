@@ -10,7 +10,9 @@ The plugin is in beta until version 1.0 (currently 0.2.0). If anything looks off
 
 - Pick from over 60 hairstyles, with a separate list for each body type.
 - Add glasses, earrings, a pipe or elf ears, to your own hair as well.
-- Body type A can have another beard, with your own hair as well.
+- Body type A can have another beard, with your own hair as well. Under headgear that hides your hair it needs a graphics plugin, such as GPU or 117 HD, and some helmets keep your own beard.
+- Give the second shade or dyed parts of hair and beards that have them their own colour, for highlights.
+- Recolour the headbands, feathers and flowers of the hairstyles that have them.
 - Wear a scarf like Ros, in any colour, with your own hair as well.
 - Paint your face like the Slayer masters Duradel and Kuradal, in any colour.
 - Hair and beards take your own colour or one you pick. Glasses, earrings and pipes have their own colours, and your eye colour can be changed in dialogue.

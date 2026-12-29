@@ -16,50 +16,57 @@ public interface MakeoverApprenticeConfig extends Config
 
 	@ConfigSection(
 		name = "Hair and beard",
-		description = "Your hairstyle, beard, eyes, ears and face paint.",
+		description = "Your hairstyle, beard, eyes, ears and face paint",
 		position = 0
 	)
 	String headSection = "headSection";
 
 	@ConfigSection(
-		name = "Glasses",
-		description = "Glasses to wear with any hairstyle, or your own.",
+		name = "Hair accessories",
+		description = "Colours for the bands and decorations on chosen<br>hairstyles",
 		position = 1
+	)
+	String accessoriesSection = "accessoriesSection";
+
+	@ConfigSection(
+		name = "Glasses",
+		description = "The style and colour of your glasses",
+		position = 2
 	)
 	String glassesSection = "glassesSection";
 
 	@ConfigSection(
 		name = "Earrings",
-		description = "Earrings to wear with any hairstyle, or your own.",
-		position = 2
+		description = "The style, side and colour of your earrings",
+		position = 3
 	)
 	String earringsSection = "earringsSection";
 
 	@ConfigSection(
 		name = "Pipe",
-		description = "A pipe to smoke with any hairstyle, or your own.",
-		position = 3
+		description = "The style and colour of your pipe",
+		position = 4
 	)
 	String pipeSection = "pipeSection";
 
 	@ConfigSection(
 		name = "Scarf",
-		description = "A scarf to wear with any hairstyle, or your own.",
-		position = 4
+		description = "A scarf around your neck, and its colour",
+		position = 5
 	)
 	String scarfSection = "scarfSection";
 
 	@ConfigSection(
 		name = "Outline",
-		description = "An outline around your character.",
-		position = 5
+		description = "An outline around your character",
+		position = 6
 	)
 	String outlineSection = "outlineSection";
 
 	@ConfigItem(
 		keyName = "headBodyTypeA",
 		name = "Hair A",
-		description = "Your hairstyle while your character has<br>body type A. Only you can see it. Your own<br>hats go over it, and headgear that hides<br>your hair hides it.",
+		description = "Your hairstyle on body type A",
 		position = 0,
 		section = headSection
 	)
@@ -71,7 +78,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "beardBodyTypeA",
 		name = "Beard A",
-		description = "Your beard while your character has body type A,<br>with a chosen hairstyle or your own hair: your own,<br>none, or another one. Under headgear that hides<br>your hair it needs a graphics plugin, and stays<br>your own in some helmets.",
+		description = "Your beard on body type A",
 		position = 1,
 		section = headSection
 	)
@@ -83,7 +90,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "headBodyTypeB",
 		name = "Hair B",
-		description = "Your hairstyle while your character has<br>body type B. Only you can see it. Your own<br>hats go over it, and headgear that hides<br>your hair hides it.",
+		description = "Your hairstyle on body type B",
 		position = 2,
 		section = headSection
 	)
@@ -95,7 +102,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "hairColour",
 		name = "Hair colour",
-		description = "The colour of your hair and beard, chosen or your<br>own: the one your character has, or the custom<br>colour below.",
+		description = "The colour of your hair and beard: your own, or<br>the custom colour below",
 		position = 3,
 		section = headSection
 	)
@@ -107,7 +114,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "customHairColour",
 		name = "Custom hair colour",
-		description = "The hair colour used when Hair colour is Custom.",
+		description = "The colour of your hair and beard when Hair colour<br>is set to Custom",
 		position = 4,
 		section = headSection
 	)
@@ -117,10 +124,34 @@ public interface MakeoverApprenticeConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "eyeColour",
-		name = "Eye colour",
-		description = "The colour of your eyes in dialogue, with a chosen<br>hairstyle or your own. It doesn't show anywhere else,<br>as eyes are only black shapes there.",
+		keyName = "highlights",
+		name = "Highlights",
+		description = "A separate colour for the second shade of hair and<br>beards that have one, and for dyed hair. When off,<br>the second shade follows your hair colour.",
 		position = 5,
+		section = headSection
+	)
+	default boolean highlights()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "highlightColour",
+		name = "Highlight colour",
+		description = "The colour of the second shade and dyed hair when<br>Highlights is on",
+		position = 6,
+		section = headSection
+	)
+	default Color highlightColour()
+	{
+		return new Color(150, 110, 50);
+	}
+
+	@ConfigItem(
+		keyName = "eyeColour",
+		name = "Dialogue eye colour",
+		description = "The colour of your eyes in dialogue",
+		position = 7,
 		section = headSection
 	)
 	default Color eyeColour()
@@ -131,8 +162,8 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "ears",
 		name = "Ears",
-		description = "Round ears or an elf's pointed ones, with any hairstyle.<br>Headgear that hides your hair covers them, except<br>Crystal and Corrupted helms on body type B.",
-		position = 6,
+		description = "Gives you human or elven ears",
+		position = 8,
 		section = headSection
 	)
 	default Ears ears()
@@ -143,8 +174,8 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "facePaint",
 		name = "Face paint",
-		description = "Paints your face like a Slayer master's, with a<br>chosen hairstyle or your own: Duradel's paint on<br>body type A and Kuradal's on body type B.",
-		position = 7,
+		description = "Paints your face like the Slayer master Duradel's<br>on body type A, and Kuradal's on body type B",
+		position = 9,
 		section = headSection
 	)
 	default boolean facePaint()
@@ -155,8 +186,8 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "facePaintColour",
 		name = "Face paint colour",
-		description = "The colour of the face paint.",
-		position = 8,
+		description = "The colour of the face paint",
+		position = 10,
 		section = headSection
 	)
 	default Color facePaintColour()
@@ -165,9 +196,57 @@ public interface MakeoverApprenticeConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "recolourBands",
+		name = "Recolour bands",
+		description = "Changes the colour of headbands, hair ties and<br>clasps on chosen hairstyles",
+		position = 0,
+		section = accessoriesSection
+	)
+	default boolean recolourBands()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "bandColour",
+		name = "Band colour",
+		description = "The colour of headbands, hair ties and clasps when<br>Recolour bands is on",
+		position = 1,
+		section = accessoriesSection
+	)
+	default Color bandColour()
+	{
+		return new Color(120, 24, 24);
+	}
+
+	@ConfigItem(
+		keyName = "recolourDecorations",
+		name = "Recolour decorations",
+		description = "Changes the colour of feathers, leaves, flowers,<br>beads and gems on chosen hairstyles",
+		position = 2,
+		section = accessoriesSection
+	)
+	default boolean recolourDecorations()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "decorationColour",
+		name = "Decoration colour",
+		description = "The colour of feathers, leaves, flowers, beads and<br>gems when Recolour decorations is on",
+		position = 3,
+		section = accessoriesSection
+	)
+	default Color decorationColour()
+	{
+		return new Color(40, 110, 130);
+	}
+
+	@ConfigItem(
 		keyName = "glasses",
 		name = "Glasses",
-		description = "Adds glasses, with a chosen hairstyle or your own.<br>Masks, other eyewear and headgear without room for<br>them hide them. A right eye patch shows the monocle.",
+		description = "Adds glasses. Some headgear hides them.",
 		position = 0,
 		section = glassesSection
 	)
@@ -179,7 +258,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "glassesColour",
 		name = "Glasses colour",
-		description = "The colour of the glasses' frame.",
+		description = "The colour of the glasses' frame",
 		position = 1,
 		section = glassesSection
 	)
@@ -191,7 +270,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "earring",
 		name = "Earring",
-		description = "Adds an earring, with a chosen hairstyle or your own.<br>Headgear that hides your hair hides it.",
+		description = "Adds an earring. Some headgear hides it.",
 		position = 0,
 		section = earringsSection
 	)
@@ -203,7 +282,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "earringSide",
 		name = "Earring side",
-		description = "Which ear the earring goes on.",
+		description = "Which ear the earring goes on",
 		position = 1,
 		section = earringsSection
 	)
@@ -215,7 +294,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "earringColour",
 		name = "Earring colour",
-		description = "The colour of the earring, which keeps its own<br>light and dark shades.",
+		description = "The colour of the earring",
 		position = 2,
 		section = earringsSection
 	)
@@ -227,7 +306,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "pipe",
 		name = "Pipe",
-		description = "Adds a pipe, with a chosen hairstyle or your own.<br>Headgear without room for it hides it.",
+		description = "Adds a pipe. Some headgear hides it.",
 		position = 0,
 		section = pipeSection
 	)
@@ -239,7 +318,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "pipeColour",
 		name = "Pipe colour",
-		description = "The colour of the pipe.",
+		description = "The colour of the pipe",
 		position = 1,
 		section = pipeSection
 	)
@@ -251,7 +330,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "scarf",
 		name = "Scarf",
-		description = "Wraps a scarf around your neck, with a chosen<br>hairstyle or your own. Headgear that hides your<br>hair hides it.",
+		description = "Adds a scarf. Some headgear hides it.",
 		position = 0,
 		section = scarfSection
 	)
@@ -263,7 +342,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "scarfColour",
 		name = "Scarf colour",
-		description = "The colour of the scarf.",
+		description = "The colour of the scarf",
 		position = 1,
 		section = scarfSection
 	)
@@ -275,7 +354,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "outline",
 		name = "Outline",
-		description = "Draws an outline around your character and the<br>hairstyle you've chosen. Turn off the Player<br>Outline plugin if you use this.",
+		description = "Draws an outline around your character and the<br>chosen hairstyle. Turn off the Player Outline<br>plugin if you use this.",
 		position = 0,
 		section = outlineSection
 	)
@@ -288,7 +367,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "outlineColour",
 		name = "Outline colour",
-		description = "The colour of the outline.",
+		description = "The colour of the outline",
 		position = 1,
 		section = outlineSection
 	)
@@ -302,7 +381,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "outlineWidth",
 		name = "Outline width",
-		description = "How wide the outline is.",
+		description = "How wide the outline is",
 		position = 2,
 		section = outlineSection
 	)
@@ -315,7 +394,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "outlineFeather",
 		name = "Outline feather",
-		description = "How much the outline fades towards its edge,<br>from 0 to 4.",
+		description = "How much the outline fades towards its edge, from<br>0 to 4",
 		position = 3,
 		section = outlineSection
 	)

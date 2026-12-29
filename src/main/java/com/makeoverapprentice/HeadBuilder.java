@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -14,6 +15,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
@@ -191,13 +193,20 @@ class HeadBuilder
 		NpcID.WYRMSCRAIG_NOBLE_2, new int[][]{{2, -168, -15, 2, -169, -15}},
 		// Elves' hair around the face, which is a little too far out for a player's.
 		NpcID.PORT_TASK_MASTER_PRIFDDINAS, new int[][]{{4, -187, -13, 3, -187, -12}, {7, -182, -11, 6, -183, -13}, {7, -176, -10, 6, -176, -10}},
-		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP, new int[][]{{3, -187, -13, 3, -187, -12}, {7, -183, -13, 6, -183, -13}, {8, -180, -9, 7, -180, -9}},
+		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP, new int[][]{{3, -187, -13, 3, -187, -12}, {7, -183, -13, 6, -183, -13}, {8, -180, -9, 7, -180, -9},
+			{6, -175, -10, 6, -176, -10}, {8, -177, -4, 8, -177, -5}, {5, -183, -13, 6, -183, -13}},
 		// The corners of the builder's jaw, after the rest of the face.
 		NpcID.PMOON_BUILDER2_CHATHEAD_SPOOF, new int[][]{{8, -177, -12, 10, -178, -9}},
 		// Apatura's hair goes onto a player's jaw.
 		NpcID.HG_APATURA, new int[][]{{5, -170, -5, 4, -169, -8}}
 	);
-	// The same for the forehead, ears and top of a player's head under her hair, which they'd come out of.
+	// The same in dialogue: the edge of elves' hair at the temples and forehead.
+	private static final Map<Integer, int[][]> CHATHEAD_GAP_POINTS = Map.of(
+		NpcID.PORT_TASK_MASTER_PRIFDDINAS, new int[][]{{29, -51, -42, 27, -49, -40}, {19, -55, -46, 19, -54, -46}},
+		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP, new int[][]{{27, -52, -43, 26, -51, -41}, {15, -55, -47, 15, -53, -47},
+			{28, -40, -45, 27, -40, -43}, {19, -52, -49, 18, -51, -48}}
+	);
+	// As in the world, for the forehead, ears and top of a player's head under Apatura's hair, which they'd come out of.
 	private static final int[][] UNDER_FRINGE = {
 		{0, -189, -11, 0, -187, -9}, {0, -186, -13, 0, -185, -11}, {5, -186, -13, 5, -184, -9}, {6, -183, -13, 6, -183, -9},
 		{2, -184, -14, 2, -184, -12}, {3, -192, 0, 3, -189, 0}, {0, -189, 5, 0, -187, 5}, {8, -186, -1, 6, -184, -1},
@@ -930,6 +939,11 @@ class HeadBuilder
 		{
 			hideFace(parts, hair, from.beardAt, faceColours(look.getHead()), hidden);
 			parts[0] = smallerCrown(parts[0], CHATHEAD_SIZE, CHATHEAD_DOWN, CHATHEAD_BACK);
+		}
+		int[][] gapPoints = CHATHEAD_GAP_POINTS.get(look.getHead().getNpcId());
+		if (gapPoints != null)
+		{
+			parts[hair] = withoutGaps(parts[hair], gapPoints);
 		}
 		if (look.getHead().getNpcId() == MASKED)
 		{
@@ -2049,6 +2063,11 @@ class HeadBuilder
 		{
 			isHair[face] = hair[face] || hairShade[face];
 		}
+		short[][] extras = npc == null ? null : HairExtras.of(look.getHead().getNpcId());
+		boolean[][] extraFaces = extras == null ? new boolean[0][] : new boolean[][]{
+			look.getBands() == -1 ? null : facesOf(data, extras[HairExtras.BANDS]),
+			look.getDecorations() == -1 ? null : facesOf(data, extras[HairExtras.DECORATIONS]),
+			look.getDyed() == -1 ? null : facesOf(data, extras[HairExtras.DYED])};
 		for (int i = 0; i < swaps; i++)
 		{
 			data.recolor(find[i], replace[i]);
@@ -2071,7 +2090,33 @@ class HeadBuilder
 		{
 			data.recolor(STUBBLE, stubble((short) look.getSkin(), (short) (look.getHair() >>> 16)));
 		}
+		int[] chosen = {look.getBands(), look.getDecorations(), look.getDyed()};
+		for (int group = 0; group < extraFaces.length; group++)
+		{
+			if (extraFaces[group] != null)
+			{
+				paintShades(data, extraFaces[group], chosen[group]);
+			}
+		}
 		return skin;
+	}
+
+	/** Like facesIn, but none without colours. */
+	private static boolean[] facesOf(ModelData piece, short[] colours)
+	{
+		return colours.length == 0 ? new boolean[piece.getFaceCount()] : facesIn(piece, colours);
+	}
+
+	/** Gives some faces a chosen colour, keeping the relative lightness of their own, on a model with its own colour list. */
+	private static void paintShades(ModelData data, boolean[] faces, int chosen)
+	{
+		short[] colours = data.getFaceColors();
+		Map<Short, Short> shades = shades(IntStream.range(0, faces.length).filter(face -> faces[face])
+			.mapToObj(face -> colours[face]).distinct().collect(Collectors.toList()), (short) chosen);
+		for (int face = 0; face < faces.length; face++)
+		{
+			colours[face] = faces[face] ? shades.get(colours[face]) : colours[face];
+		}
 	}
 
 	/** The colour of shaved hair, between the skin's and the hair's. */
@@ -2169,19 +2214,27 @@ class HeadBuilder
 	 */
 	private static ModelData inShades(ModelData piece, short[] colours, int chosen)
 	{
-		short pick = (short) chosen;
-		int total = 0;
+		List<Short> own = new ArrayList<>();
 		for (short colour : colours)
 		{
-			total += JagexColor.unpackLuminance(colour);
+			own.add(colour);
 		}
-		int shift = JagexColor.unpackLuminance(pick) - total / Math.max(1, colours.length);
+		shades(own, (short) chosen).forEach(piece::recolor);
+		return piece;
+	}
+
+	/** For each colour, the shade of a chosen one that keeps their relative lightness. */
+	private static Map<Short, Short> shades(List<Short> colours, short chosen)
+	{
+		int total = colours.stream().mapToInt(JagexColor::unpackLuminance).sum();
+		int shift = JagexColor.unpackLuminance(chosen) - total / Math.max(1, colours.size());
+		Map<Short, Short> shades = new LinkedHashMap<>();
 		for (short colour : colours)
 		{
 			int luminance = Math.max(0, Math.min(JagexColor.LUMINANCE_MAX, JagexColor.unpackLuminance(colour) + shift));
-			piece.recolor(colour, JagexColor.packHSL(JagexColor.unpackHue(pick), JagexColor.unpackSaturation(pick), luminance));
+			shades.put(colour, JagexColor.packHSL(JagexColor.unpackHue(chosen), JagexColor.unpackSaturation(chosen), luminance));
 		}
-		return piece;
+		return shades;
 	}
 
 	/**

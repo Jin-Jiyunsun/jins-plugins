@@ -470,7 +470,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			return;
 		}
 		int skin = playerSkin(composition);
-		int hair = hairColours(composition, config.hairColour());
+		int hair = wantedHair(composition);
 		int ownHair = hairColours(composition, HairColour.OWN);
 		boolean elfEars = config.ears() == Ears.ELVEN && headBuilder.hasBareEars(headgear, bodyB);
 		beardWear.show(player, Arrays.asList(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars),
@@ -683,7 +683,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		boolean covered = ownBeard == 0 && PlayerBody.headgear(composition) != 0;
 		Beard beard = covered || composition.getGender() == 1 ? Beard.OWN : config.beardBodyTypeA();
 		// A chosen head always has the player's skin colour if it's known.
-		return new Look(head, playerSkin(composition), hairColours(composition, config.hairColour()),
+		return new Look(head, playerSkin(composition), wantedHair(composition),
 			beard, beard == Beard.OWN ? ownBeard : 0,
 			hat == null ? glasses : headBuilder.glassesWith(hat, composition.getGender() == 1, glasses),
 			gameColour(config.glassesColour()),
@@ -691,7 +691,10 @@ public class MakeoverApprenticePlugin extends Plugin
 			pipe, gameColour(config.pipeColour()),
 			gameColour(config.eyeColour()), elfEars,
 			config.facePaint() ? gameColour(config.facePaintColour()) : -1,
-			config.scarf() ? gameColour(config.scarfColour()) : -1, hat);
+			config.scarf() ? gameColour(config.scarfColour()) : -1,
+			!own && config.recolourBands() ? gameColour(config.bandColour()) : -1,
+			!own && config.recolourDecorations() ? gameColour(config.decorationColour()) : -1,
+			!own && config.highlights() ? gameColour(config.highlightColour()) : -1, hat);
 	}
 
 	/**
@@ -717,7 +720,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		Pipe pipe = open ? headBuilder.pipeOnFace(headgear, bodyB, config.pipe()) : Pipe.NONE;
 		Beard beard = open ? headBuilder.beardWith(headgear, bodyB, config.beardBodyTypeA()) : Beard.OWN;
 		int ownHair = hairColours(composition, HairColour.OWN);
-		int hair = PlayerBody.hidesHair(composition) ? hairColours(composition, config.hairColour()) : ownHair;
+		int hair = PlayerBody.hidesHair(composition) ? wantedHair(composition) : ownHair;
 		if (hair != ownHair && !headBuilder.showsHair(headgear, bodyB, beard, PlayerBody.worn(composition, KitType.JAW)))
 		{
 			hair = ownHair;
@@ -728,7 +731,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			return null;
 		}
 		return new Look(ownHead(composition), playerSkin(composition), hair, beard, 0, glasses,
-			gameColour(config.glassesColour()), Earring.NONE, EarringSide.BOTH, 0, pipe, gameColour(config.pipeColour()), colour, elfEars, -1, -1, null);
+			gameColour(config.glassesColour()), Earring.NONE, EarringSide.BOTH, 0, pipe, gameColour(config.pipeColour()), colour, elfEars, -1, -1, -1, -1, -1, null);
 	}
 
 	private Head chosenHead(PlayerComposition composition)
@@ -1449,6 +1452,13 @@ public class MakeoverApprenticePlugin extends Plugin
 		ModelData part = headBuilder.loadPiece(npcId, piece);
 		Model lit = part == null ? null : part.light();
 		return lit != null && PlayerBody.standingLoaded(client, lit);
+	}
+
+	/** The colours the hair should have, with the highlights in place of the shade if they're on. */
+	private int wantedHair(PlayerComposition composition)
+	{
+		int hair = hairColours(composition, config.hairColour());
+		return hair == -1 || !config.highlights() ? hair : packHair((short) (hair >>> 16), (short) gameColour(config.highlightColour()));
 	}
 
 	/** The hair's main colour and shade packed into one int, or -1 if the player's aren't known. */

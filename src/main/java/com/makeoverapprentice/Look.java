@@ -30,6 +30,10 @@ class Look
 	int facePaint;
 	/** The scarf's colour, or -1 for none. */
 	int scarf;
+	/** The colours of the hair's bands, decorations and dyed parts, or -1 for the NPC's. */
+	int bands;
+	int decorations;
+	int dyed;
 	/** The player's own hat, or null. */
 	@Nullable
 	Hat hat;

@@ -9,13 +9,12 @@ import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
 import net.runelite.api.Player;
-import net.runelite.api.RuneLiteObject;
 import net.runelite.api.WorldView;
 
 /**
- * Puts glasses and a pipe, or a beard, on the player's own face in headgear that hides the hair, as an object of its own
- * that follows the face in their model. Only a beard changes the player while the scene is drawn: it hides their own, hair on
- * the headgear gets its colour, and bare ears on it can become an elf's.
+ * Puts FaceExtras on the player's own face, as an object of its own that follows the face in their model. Only a beard
+ * changes the player while the scene is drawn: it hides their own, hair on the headgear gets its colour, and bare ears on it
+ * can become an elf's.
  */
 class FaceWear
 {
@@ -36,11 +35,11 @@ class FaceWear
 	// The front before it's brought nearer, and the camera position it was last done for.
 	private float[][] front;
 	private double[] facedCamera;
-	// A point that no shown face uses, and whether there are any shown faces.
+	// A point that no shown face uses, one that's used, and whether there are any shown faces.
 	private int spare;
+	private int seen;
 	private boolean shows;
-	private RuneLiteObject object;
-	private WorldView shownIn;
+	private PlayerObject object;
 	// The face colours of the player's model while some are changed, by corner, which faces, and their colours before and now.
 	private int[][] changedIn;
 	private int[] changed;
@@ -67,14 +66,11 @@ class FaceWear
 			hide();
 			made = make(maker.get()) ? wanted : null;
 		}
-		WorldView view = player.getWorldView();
-		Model from = made == null || object == null || view == null || player.getLocalLocation() == null ? null : player.getModel();
-		if (from == null || view != shownIn)
-		{
-			hide();
-		}
+		Model from = made == null || object == null || player.getWorldView() == null || player.getLocalLocation() == null
+			? null : player.getModel();
 		if (from == null)
 		{
+			hide();
 			return;
 		}
 		// Before the copies of headgear take their colours from there.
@@ -82,18 +78,11 @@ class FaceWear
 		if (!follow(from))
 		{
 			hide();
-			return;
 		}
-		if (!shows)
+		else if (shows)
 		{
-			// Only the headgear's hair changes.
-			return;
-		}
-		MakeoverApprenticePlugin.place(object, player);
-		if (!client.isRuneLiteObjectRegistered(object))
-		{
-			client.registerRuneLiteObject(object);
-			shownIn = view;
+			// Else only the headgear's hair changes.
+			object.show(player);
 		}
 	}
 
@@ -107,7 +96,7 @@ class FaceWear
 		{
 			return;
 		}
-		changedIn = HeadBuilder.colours(from);
+		changedIn = Meshes.colours(from);
 		changed = IntStream.concat(IntStream.range(start, start + jaw), Arrays.stream(hair)).toArray();
 		before = new int[changedIn.length][changed.length];
 		now = new int[changedIn.length][changed.length];
@@ -116,7 +105,7 @@ class FaceWear
 			for (int at = 0; at < changed.length; at++)
 			{
 				before[i][at] = changedIn[i][changed[at]];
-				now[i][at] = at >= jaw ? extras.getHairShades()[i][at - jaw] : i == 2 ? PlayerBody.HIDDEN : before[i][at];
+				now[i][at] = at >= jaw ? extras.getHairShades()[i][at - jaw] : i == 2 ? Meshes.HIDDEN : before[i][at];
 				changedIn[i][changed[at]] = now[i][at];
 			}
 		}
@@ -148,39 +137,28 @@ class FaceWear
 			return extras != null;
 		}
 		Model model = extras.getModel();
-		float[][] places = extras.getPlaces();
 		int count = extras.getCorners().length;
-		fit = HeadFit.of(IntStream.range(0, count).toArray(), places[0], places[1], places[2]);
-		if (fit == null)
+		fit = HeadFit.of(IntStream.range(0, count).toArray(), extras.getPlaces());
+		BitSet used = Meshes.usedPoints(model);
+		// Only pinned points can do without the face.
+		if (fit == null && used.stream().anyMatch(point -> Arrays.stream(extras.getPinned()).noneMatch(pinned -> pinned == point)))
 		{
 			return true;
 		}
-		face = new float[places.length][count];
-		rest = Arrays.stream(HeadBuilder.places(model)).map(float[]::clone).toArray(float[][]::new);
-		shades = Arrays.stream(HeadBuilder.colours(model)).map(int[]::clone).toArray(int[][]::new);
-		BitSet used = HeadBuilder.usedPoints(model);
+		rest = Meshes.copy(Meshes.places(model), model.getVerticesCount());
+		shades = Meshes.copy(Meshes.colours(model));
+		face = new float[rest.length][count];
+		front = new float[rest.length][extras.getFront().length];
 		shows = !used.isEmpty();
+		seen = Math.max(0, used.nextSetBit(0));
 		spare = used.previousClearBit(model.getVerticesCount() - 1);
-		front = new float[places.length][extras.getFront().length];
-		object = new RuneLiteObject(client)
-		{
-			@Override
-			public Model getModel()
-			{
-				if (this == object)
-				{
-					faceCamera();
-				}
-				return super.getModel();
-			}
-		};
-		object.setModel(model);
+		object = new PlayerObject(client, model, this::faceCamera);
 		return true;
 	}
 
 	/**
 	 * Brings the front nearer to the camera, so headgear right next to glasses doesn't cut into them, and headgear covers
-	 * a beard. The game only moves the camera after BeforeRender, just before it asks for the object's model.
+	 * a beard.
 	 */
 	private void faceCamera()
 	{
@@ -193,32 +171,21 @@ class FaceWear
 		}
 		facedCamera = camera;
 		Model model = extras.getModel();
-		float[][] places = HeadBuilder.places(model);
-		for (int axis = 0; axis < places.length; axis++)
+		float[][] places = Meshes.places(model);
+		for (int i = 0; i < points.length; i++)
 		{
-			for (int i = 0; i < points.length; i++)
-			{
-				places[axis][points[i]] = front[axis][i];
-			}
+			Meshes.put(places, points[i], front, i);
 		}
 		Viewpoint.bringForward(model, points, camera, extras.getNearer());
-		measure(model);
-	}
-
-	/** Works out the model's size again after it's moved. */
-	private static void measure(Model model)
-	{
-		// Clears the measured bounds.
-		model.translate(0, 0, 0);
-		model.calculateBoundsCylinder();
+		Meshes.measure(model);
 	}
 
 	/** Moves them along with the face. Returns false if it isn't where it should be in the player's model. */
 	private boolean follow(Model from)
 	{
 		int[] corners = extras.getCorners();
-		int[][] fromCorners = HeadBuilder.corners(from);
-		float[][] fromPlaces = HeadBuilder.places(from);
+		int[][] fromCorners = Meshes.corners(from);
+		float[][] fromPlaces = Meshes.places(from);
 		if (from.getFaceCount() < extras.getJawStart())
 		{
 			return false;
@@ -230,23 +197,18 @@ class FaceWear
 			{
 				return false;
 			}
-			for (int axis = 0; axis < face.length; axis++)
-			{
-				face[axis][i] = fromPlaces[axis][point];
-			}
-		}
-		fit.fit(face[0], face[1], face[2]);
-		if (fit.furthestOff(face[0], face[1], face[2]) > MOST_OFF)
-		{
-			return false;
+			Meshes.put(face, i, fromPlaces, point);
 		}
 		Model model = extras.getModel();
-		float[][] places = HeadBuilder.places(model);
-		fit.apply(rest[0], rest[1], rest[2], places[0], places[1], places[2], rest[0].length);
-		if (spare != -1)
+		float[][] places = Meshes.places(model);
+		if (fit != null)
 		{
-			// As far below the feet as the face is above them, as the GPU plugin sorts by the model's size.
-			places[1][spare] = -face[1][0];
+			fit.fit(face);
+			if (fit.furthestOff(face) > MOST_OFF)
+			{
+				return false;
+			}
+			fit.apply(rest, places);
 		}
 		for (int i = 0; i < extras.getPinned().length; i++)
 		{
@@ -255,21 +217,20 @@ class FaceWear
 			{
 				return false;
 			}
-			for (int axis = 0; axis < places.length; axis++)
-			{
-				places[axis][extras.getPinned()[i]] = fromPlaces[axis][point];
-			}
+			Meshes.put(places, extras.getPinned()[i], fromPlaces, point);
+		}
+		if (spare != -1)
+		{
+			// As far below the feet as the face is above them, as the GPU plugin sorts by the model's size.
+			places[1][spare] = -places[1][seen];
 		}
 		copyLook(model, from, corners);
-		for (int axis = 0; axis < places.length; axis++)
+		for (int i = 0; i < extras.getFront().length; i++)
 		{
-			for (int i = 0; i < front[axis].length; i++)
-			{
-				front[axis][i] = places[axis][extras.getFront()[i]];
-			}
+			Meshes.put(front, i, places, extras.getFront()[i]);
 		}
 		facedCamera = null;
-		measure(model);
+		Meshes.measure(model);
 		return true;
 	}
 
@@ -287,51 +248,67 @@ class FaceWear
 	 */
 	private void copyLook(Model model, Model from, int[] corners)
 	{
-		int[][] colours = HeadBuilder.colours(model);
+		int[][] colours = Meshes.colours(model);
 		for (int i = 0; i < colours.length; i++)
 		{
 			for (int at = 0; at < colours[i].length; at++)
 			{
-				// Negative values are marks, such as for hidden faces.
-				int shade = shades[i][at];
-				colours[i][at] = shade < 0 ? shade : MakeoverApprenticePlugin.tinted(shade, from);
+				colours[i][at] = MakeoverApprenticePlugin.tinted(shades[i][at], from);
 			}
 		}
 		byte[] fades = from.getFaceTransparencies();
-		int least = fades == null ? 0 : Arrays.stream(corners)
+		int least = fades == null ? 0 : Arrays.stream(corners.length == 0 ? extras.getPinnedTo() : corners)
 			.map(corner -> fades[Math.floorMod(corner, colours.length * from.getFaceCount()) / colours.length] & 0xFF).min().orElse(0);
 		int fade = MakeoverApprenticePlugin.stack(least, from.getTransparency() & 0xFF);
 		Arrays.fill(model.getFaceTransparencies(), (byte) fade);
-		int[][] fromColours = HeadBuilder.colours(from);
+		int[][] fromColours = Meshes.colours(from);
+		int[] nose = extras.getNose();
+		for (int i = 0; i < nose.length; i++)
+		{
+			int at = nose[i] / nose.length;
+			int corner = nose[i] % nose.length;
+			// Flat faces have one shade, in the first list.
+			int shade = fromColours[fromColours[2][at] == -1 ? 0 : fromColours[2][at] == Meshes.HIDDEN ? 2 : corner][at];
+			colours[i][0] = MakeoverApprenticePlugin.tinted(shade < 0 ? shade : HeadBuilder.noseShade(shade), from);
+			copyFacing(from, Meshes.corners(from)[corner][at], model, Meshes.corners(model)[i][0]);
+		}
 		for (int cover : extras.getCovers())
 		{
 			for (int i = 0; i < colours.length; i++)
 			{
-				int shade = fromColours[i][cover];
-				colours[i][cover] = shade < 0 ? shade : MakeoverApprenticePlugin.tinted(shade, from);
+				colours[i][cover] = MakeoverApprenticePlugin.tinted(fromColours[i][cover], from);
 			}
 			model.getFaceTransparencies()[cover] = (byte) MakeoverApprenticePlugin.stack(
 				fades == null ? 0 : fades[cover] & 0xFF, from.getTransparency() & 0xFF);
 		}
 	}
 
+	private static void copyFacing(Model from, int point, Model to, int other)
+	{
+		int[][] facing = Meshes.facing(from);
+		int[][] others = Meshes.facing(to);
+		for (int axis = 0; axis < facing.length && facing[0] != null && others[0] != null; axis++)
+		{
+			others[axis][other] = facing[axis][point];
+		}
+	}
+
 	/** Places them again, if they're shown. */
 	void place(Player player)
 	{
-		if (shownIn != null)
+		if (object != null)
 		{
-			MakeoverApprenticePlugin.place(object, player);
+			object.place(player);
 		}
 	}
 
 	void hide()
 	{
 		showJaw();
-		if (object != null && client.isRuneLiteObjectRegistered(object))
+		if (object != null)
 		{
-			client.removeRuneLiteObject(object);
+			object.hide();
 		}
-		shownIn = null;
 	}
 
 	/** Hides them and drops the model, which another graphics plugin can't use. */

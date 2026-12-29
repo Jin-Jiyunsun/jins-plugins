@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import javax.annotation.Nullable;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
@@ -35,44 +36,17 @@ final class HeadFaces
 			return face >= hairStart && face < hairEnd || face >= jawStart && face < jawEnd;
 		}
 
-		private int size()
-		{
-			return hairEnd - hairStart + jawEnd - jawStart;
-		}
-
 		/** The vertices at these faces' corners, three per face, in order. */
 		int[] corners(Model model)
 		{
-			int[] a = model.getFaceIndices1();
-			int[] b = model.getFaceIndices2();
-			int[] c = model.getFaceIndices3();
-			int[] corners = new int[3 * size()];
-			int next = 0;
-			for (int face = 0; face < faceCount; face++)
-			{
-				if (contains(face))
-				{
-					corners[next++] = a[face];
-					corners[next++] = b[face];
-					corners[next++] = c[face];
-				}
-			}
-			return corners;
+			int[][] corners = Meshes.corners(model);
+			return IntStream.range(0, faceCount).filter(this::contains).flatMap(face -> Meshes.points(corners, face)).toArray();
 		}
 
 		/** The hue and saturation of these faces. */
 		private int[] colours(int[] lit)
 		{
-			int[] colours = new int[size()];
-			int next = 0;
-			for (int face = 0; face < faceCount; face++)
-			{
-				if (contains(face))
-				{
-					colours[next++] = lit[face] >> 7;
-				}
-			}
-			return colours;
+			return IntStream.range(0, faceCount).filter(this::contains).map(face -> lit[face] >> 7).toArray();
 		}
 	}
 

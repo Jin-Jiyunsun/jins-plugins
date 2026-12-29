@@ -76,7 +76,7 @@ class ModelLog
 		{
 			float least = Float.MAX_VALUE;
 			float most = -Float.MAX_VALUE;
-			for (int[] corner : HeadBuilder.corners(model))
+			for (int[] corner : Meshes.corners(model))
 			{
 				for (int face = 0; face < faces; face++)
 				{

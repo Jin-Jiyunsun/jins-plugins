@@ -343,7 +343,7 @@ final class FacePaint
 	/** Finds the spare points in the lit head, and moves them to where they don't count towards its size. */
 	void gather(Model head)
 	{
-		float[][] places = HeadBuilder.places(head);
+		float[][] places = Meshes.places(head);
 		int[] spare = IntStream.range(0, head.getVerticesCount()).filter(point -> places[1][point] < -APART / 2f).toArray();
 		for (int i = 0; i < points.size(); i++)
 		{
@@ -369,9 +369,9 @@ final class FacePaint
 	 */
 	void putOn(Model head, boolean[] skin, boolean[] hair, short[] unlit, int colour)
 	{
-		int[][] corners = HeadBuilder.corners(head);
-		int[][] colours = HeadBuilder.colours(head);
-		int[][] facing = HeadBuilder.facing(head);
+		int[][] corners = Meshes.corners(head);
+		int[][] colours = Meshes.colours(head);
+		int[][] facing = Meshes.facing(head);
 		byte[] priorities = head.getFaceRenderPriorities();
 		byte[] alpha = head.getFaceTransparencies();
 		for (Point point : points)
@@ -390,7 +390,7 @@ final class FacePaint
 		{
 			Piece piece = pieces.get(i);
 			int face = firstSpare + i;
-			if (colours[2][piece.face] == -2)
+			if (colours[2][piece.face] == Meshes.HIDDEN)
 			{
 				continue;
 			}
@@ -426,7 +426,7 @@ final class FacePaint
 			alpha[face] = alpha[piece.face];
 			unlit[face] = piece.painted ? (short) colour : unlit[piece.face];
 		}
-		pieces.forEach(piece -> colours[2][piece.face] = -2);
+		pieces.forEach(piece -> colours[2][piece.face] = Meshes.HIDDEN);
 	}
 
 	/** One axis of a point's normal, from those of the corners at the same length. */
@@ -446,7 +446,7 @@ final class FacePaint
 	/** Puts the new points where the head's are now. */
 	void follow(Model head)
 	{
-		for (float[] axis : HeadBuilder.places(head))
+		for (float[] axis : Meshes.places(head))
 		{
 			for (Point point : points)
 			{
@@ -476,24 +476,17 @@ final class FacePaint
 
 	private static double[][] corners(ModelData model, int face)
 	{
-		int[] points = {model.getFaceIndices1()[face], model.getFaceIndices2()[face], model.getFaceIndices3()[face]};
-		return Arrays.stream(points).mapToObj(point ->
+		return Meshes.points(Meshes.corners(model), face).mapToObj(point ->
 			new double[]{model.getVerticesX()[point], model.getVerticesY()[point], model.getVerticesZ()[point]}).toArray(double[][]::new);
 	}
 
 	/** Whether a face points forwards enough. */
 	private static boolean isForward(double[][] face)
 	{
-		double x1 = face[1][0] - face[0][0];
-		double y1 = face[1][1] - face[0][1];
-		double z1 = face[1][2] - face[0][2];
-		double x2 = face[2][0] - face[0][0];
-		double y2 = face[2][1] - face[0][1];
-		double z2 = face[2][2] - face[0][2];
-		double x = y1 * z2 - y2 * z1;
-		double y = z1 * x2 - z2 * x1;
-		double z = x1 * y2 - x2 * y1;
-		return -z > FORWARD * Math.sqrt(x * x + y * y + z * z);
+		double[][] sides = IntStream.of(1, 2).mapToObj(corner ->
+			IntStream.range(0, 3).mapToDouble(axis -> face[corner][axis] - face[0][axis]).toArray()).toArray(double[][]::new);
+		double[] way = Viewpoint.cross(sides[0], sides[1]);
+		return -way[2] > FORWARD * Math.sqrt(Viewpoint.dot(way, way));
 	}
 
 	/** Whether the areas around two faces overlap, as seen from the front. */

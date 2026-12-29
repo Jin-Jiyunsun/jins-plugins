@@ -66,13 +66,13 @@ class FaceRoom
 	 */
 	static boolean armsGoOver(ModelData glasses, int from, int to, BitSet front, double nearer, ModelData[] headgear, boolean[][] bare)
 	{
-		float[][] places = {glasses.getVerticesX(), glasses.getVerticesY(), glasses.getVerticesZ()};
+		float[][] places = Meshes.places(glasses);
 		int spots = 0;
 		int onBare = 0;
 		int over = 0;
 		for (int face = from; face < to; face++)
 		{
-			int[] corners = {glasses.getFaceIndices1()[face], glasses.getFaceIndices2()[face], glasses.getFaceIndices3()[face]};
+			int[] corners = Meshes.points(Meshes.corners(glasses), face).toArray();
 			if (Arrays.stream(corners).allMatch(front::get))
 			{
 				continue;
@@ -124,15 +124,16 @@ class FaceRoom
 		double[] found = null;
 		for (int i = 0; i < parts.length; i++)
 		{
-			float[][] places = {parts[i].getVerticesX(), parts[i].getVerticesY(), parts[i].getVerticesZ()};
+			float[][] places = Meshes.places(parts[i]);
+			int[][] corners = Meshes.corners(parts[i]);
 			float[] px = places[across];
 			float[] py = places[1];
 			float[] pz = places[along];
 			for (int face = 0; face < parts[i].getFaceCount(); face++)
 			{
-				int a = parts[i].getFaceIndices1()[face];
-				int b = parts[i].getFaceIndices2()[face];
-				int c = parts[i].getFaceIndices3()[face];
+				int a = corners[0][face];
+				int b = corners[1][face];
+				int c = corners[2][face];
 				// The part of the face across from each corner.
 				double first = (py[b] - y) * (px[c] - x) - (py[c] - y) * (px[b] - x);
 				double second = (py[c] - y) * (px[a] - x) - (py[a] - y) * (px[c] - x);

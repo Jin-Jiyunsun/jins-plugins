@@ -1,0 +1,195 @@
+package com.makeoverapprentice;
+
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.function.Consumer;
+import java.util.stream.IntStream;
+import net.runelite.api.Mesh;
+import net.runelite.api.Model;
+
+/** Reads and changes models, with their points by axis (x, y and z) and their faces by corner. */
+final class Meshes
+{
+	/** The game's mark for a face that isn't drawn, in place of its third colour. */
+	static final int HIDDEN = -2;
+	// Faces at least this see-through don't count for other plugins.
+	private static final int SEE_THROUGH = 254;
+
+	private Meshes()
+	{
+	}
+
+	static float[][] places(Mesh<?> model)
+	{
+		return new float[][]{model.getVerticesX(), model.getVerticesY(), model.getVerticesZ()};
+	}
+
+	/** The points at the faces' corners. */
+	static int[][] corners(Mesh<?> model)
+	{
+		return new int[][]{model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()};
+	}
+
+	static int[][] colours(Model model)
+	{
+		return new int[][]{model.getFaceColors1(), model.getFaceColors2(), model.getFaceColors3()};
+	}
+
+	/** The normal of each point, by axis. */
+	static int[][] facing(Model model)
+	{
+		return new int[][]{model.getVertexNormalsX(), model.getVertexNormalsY(), model.getVertexNormalsZ()};
+	}
+
+	/** The points at the corners of a face. */
+	static IntStream points(int[][] corners, int face)
+	{
+		return IntStream.of(corners[0][face], corners[1][face], corners[2][face]);
+	}
+
+	/** The points at the corners of some faces, each once. */
+	static int[] points(int[][] corners, IntStream faces)
+	{
+		BitSet points = new BitSet();
+		faces.forEach(face ->
+		{
+			for (int[] corner : corners)
+			{
+				points.set(corner[face]);
+			}
+		});
+		return points.stream().toArray();
+	}
+
+	/** The points of a model's shown faces. */
+	static BitSet usedPoints(Model model)
+	{
+		int[] shown = model.getFaceColors3();
+		BitSet used = new BitSet();
+		for (int[] corner : corners(model))
+		{
+			for (int face = 0; face < shown.length; face++)
+			{
+				if (shown[face] != HIDDEN)
+				{
+					used.set(corner[face]);
+				}
+			}
+		}
+		return used;
+	}
+
+	/** Whether other plugins should see a face. */
+	static boolean isSeen(Model model, int face)
+	{
+		byte[] transparencies = model.getFaceTransparencies();
+		return model.getFaceColors3()[face] != HIDDEN && (transparencies == null || (transparencies[face] & 0xFF) < SEE_THROUGH);
+	}
+
+	/** The least of a face's corners along an axis. */
+	static float least(float[] along, int[][] corners, int face)
+	{
+		return Math.min(along[corners[0][face]], Math.min(along[corners[1][face]], along[corners[2][face]]));
+	}
+
+	/** The most of a face's corners along an axis. */
+	static float most(float[] along, int[][] corners, int face)
+	{
+		return Math.max(along[corners[0][face]], Math.max(along[corners[1][face]], along[corners[2][face]]));
+	}
+
+	/** A copy of the first so many of each list, as a model's own can be longer than its points. */
+	static float[][] copy(float[][] lists, int count)
+	{
+		return Arrays.stream(lists).map(list -> Arrays.copyOf(list, count)).toArray(float[][]::new);
+	}
+
+	static int[][] copy(int[][] lists)
+	{
+		return Arrays.stream(lists).map(int[]::clone).toArray(int[][]::new);
+	}
+
+	/** The places of some points. */
+	static float[][] places(float[][] places, int[] points)
+	{
+		float[][] some = new float[places.length][points.length];
+		for (int i = 0; i < points.length; i++)
+		{
+			put(some, i, places, points[i]);
+		}
+		return some;
+	}
+
+	/** Copies the first so many of each list into the same list of another model, from this place on. */
+	static void copy(Object[] from, Object[] to, int at, int count)
+	{
+		for (int i = 0; i < from.length; i++)
+		{
+			System.arraycopy(from[i], 0, to[i], at, count);
+		}
+	}
+
+	/** Moves each point of a model that has its own list of them, by changing its x, y and z. */
+	static void move(Mesh<?> model, Consumer<float[]> change)
+	{
+		float[][] places = places(model);
+		float[] at = new float[places.length];
+		for (int point = 0; point < model.getVerticesCount(); point++)
+		{
+			for (int axis = 0; axis < at.length; axis++)
+			{
+				at[axis] = places[axis][point];
+			}
+			change.accept(at);
+			put(places, point, at);
+		}
+	}
+
+	/** Puts a point where one of another model is. */
+	static void put(float[][] places, int point, float[][] others, int other)
+	{
+		put(places, point, others[0][other], others[1][other], others[2][other]);
+	}
+
+	static void put(float[][] places, int point, float... at)
+	{
+		for (int axis = 0; axis < at.length; axis++)
+		{
+			places[axis][point] = at[axis];
+		}
+	}
+
+	/** The square of the distance between points of two models. */
+	static double away(float[][] places, int point, float[][] others, int other)
+	{
+		double x = places[0][point] - others[0][other];
+		double y = places[1][point] - others[1][other];
+		double z = places[2][point] - others[2][other];
+		return x * x + y * y + z * z;
+	}
+
+	/** The nearest of some points of another model, the first of those as near, or -1 if none is within this distance. */
+	static int nearest(float[][] places, int point, float[][] others, int[] from, double within)
+	{
+		int nearest = -1;
+		double least = within * within;
+		for (int other : from)
+		{
+			double away = away(places, point, others, other);
+			if (away < least || away == least && nearest == -1)
+			{
+				least = away;
+				nearest = other;
+			}
+		}
+		return nearest;
+	}
+
+	/** Works out a model's size again after its points have moved. */
+	static void measure(Model model)
+	{
+		// Clears the measured bounds, which are kept otherwise.
+		model.translate(0, 0, 0);
+		model.calculateBoundsCylinder();
+	}
+}

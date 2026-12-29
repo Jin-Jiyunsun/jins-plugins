@@ -3,6 +3,7 @@ package com.makeoverapprentice;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -11,18 +12,20 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import lombok.AllArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.ItemComposition;
 import net.runelite.api.JagexColor;
 import net.runelite.api.Model;
-import net.runelite.api.Mesh;
 import net.runelite.api.ModelData;
 import net.runelite.api.NPCComposition;
 import net.runelite.api.PlayerComposition;
@@ -162,7 +165,7 @@ class HeadBuilder
 	// The same for chatheads, in their own units, with the earlobes included.
 	private static final int CHATHEAD_EAR_REACH = 42;
 	// How far a chathead's ears can be from the face's points to be joined to them.
-	private static final int EAR_GAP = 15;
+	private static final float EAR_GAP = 14.99f;
 	// How far out the side of the head is, where the ears start.
 	private static final int EAR_ROOT = 8;
 	// How much further out only the tips of elf ears reach.
@@ -311,8 +314,7 @@ class HeadBuilder
 	// Hood of Ruin and Trailblazer hood (t3).
 	private static final float BEARD_REACH = 6;
 	private static final Map<Integer, Float> BEARD_REACHES = Map.of(6695, 20f, 46579, 3f, 40911, 0f);
-	private static final FaceExtras NOTHING = new FaceExtras(null, new int[0], new double[0], new int[0], new float[0][],
-		new int[0], new int[0], 0, 0, new int[0], new int[0], new int[3][0]);
+	private static final FaceExtras NOTHING = FaceExtras.builder().build();
 	// ModelData.scale's value for the size a model already has.
 	private static final int SAME_SIZE = 128;
 
@@ -355,15 +357,16 @@ class HeadBuilder
 			models = withFace(new int[]{PLAYER_FACE[0]}, models);
 		}
 		int beardAt = models == null ? 0 : models.length;
-		models = withFace(models, beardModels(look));
+		boolean bodyB = head.isBodyTypeB();
+		models = withFace(models, beardModels(look.getBeard(), look.getOwnBeard(), bodyB));
 		ModelData[] parts = load(models);
-		ModelData[] plainJaw = load(new int[]{plainJaw(head)});
+		ModelData[] plainJaw = load(new int[]{plainJaw(bodyB)});
 		ModelData[] worn = load(
 			pieceModel(glasses.getNpcId(), glasses.getPiece()),
 			pieceModel(earring.getNpcId(), earring.getPiece()),
 			look.isElfEars() ? pieceModel(ELF, 0) : -1,
 			pieceModel(pipe.getNpcId(), pipe.getPiece()));
-		ModelData[] bald = load(worn == null || worn[2] == null ? new int[0] : head.isBodyTypeB() ? PLAYER_FACE : PLAYER_FACE_A);
+		ModelData[] bald = load(worn == null || worn[2] == null ? new int[0] : bodyB ? PLAYER_FACE : PLAYER_FACE_A);
 		ItemModels hatModels = hatModels(look);
 		ModelData[] hat = load(hatModels == null ? new int[0] : hatModels.getWorld());
 		ModelData[] paintModels = paintModels(look, false);
@@ -391,14 +394,13 @@ class HeadBuilder
 			parts[beardAt] = withoutGaps(parts[beardAt], beardPoints);
 		}
 		boolean[] ownJaw = own ? null : BuiltInJaw.find(parts[0], facesIn(parts[0], BASE_SKIN, SCAR), plainJaw[0]);
-		if (ownJaw != null && models[beardAt] == plainJaw(head))
+		if (ownJaw != null && models[beardAt] == plainJaw(bodyB))
 		{
 			// The player's own jaw is the plain one.
 			ownJaw = null;
 			models = Arrays.copyOf(models, beardAt);
 			parts = Arrays.copyOf(parts, beardAt);
 		}
-		boolean bodyB = head.isBodyTypeB();
 		ModelData fitted = moved(worn[0],
 			bodyB ? glasses.getDownB() : glasses.getDownA(),
 			bodyB ? glasses.getBackB() : glasses.getBackA());
@@ -430,21 +432,20 @@ class HeadBuilder
 		if (nose != null)
 		{
 			nose.translate(0, -NOSE_APART, 0);
-			parts = Stream.concat(Arrays.stream(parts), Stream.of(nose)).toArray(ModelData[]::new);
+			parts = with(parts, nose);
 			hidden = join(hidden, firstTwo(nose));
 		}
 		for (int copy = 1; copy <= NECK_COPIES; copy++)
 		{
 			ModelData spare = plainJaw[0].shallowCopy().cloneVertices().translate(0, -copy * NECK_APART, 0);
-			parts = Stream.concat(Arrays.stream(parts), Stream.of(spare)).toArray(ModelData[]::new);
-			hidden = join(hidden, facesIn(spare));
+			parts = with(parts, spare);
+			hidden = join(hidden, new boolean[spare.getFaceCount()]);
 		}
 		ModelData joined = client.mergeModels(parts);
 		FacePaint paint = findPaint(look, paintModels, joined, hidden, false);
 		if (paint != null)
 		{
-			ModelData[] spares = paint.spares(paintModels[1], hidden.length);
-			joined = client.mergeModels(with(joined, spares));
+			joined = client.mergeModels(with(new ModelData[]{joined}, paint.spares(paintModels[1], hidden.length)));
 			hidden = join(hidden, new boolean[joined.getFaceCount() - hidden.length]);
 		}
 		if (worn[2] != null)
@@ -493,7 +494,7 @@ class HeadBuilder
 		HatInFront inFront = hat.length == 0 || own ? null
 			: HatFit.putOn(model, before == null ? unlit.hatStart : before.getFaceCount(), unlit.hatStart, unlit.hatEnd, false, unlit.skin, unlit.hair, false);
 		HatLayers layers = hat.length == 0 || !own ? null : HatLayers.find(model, unlit.hatStart, unlit.hatEnd,
-			Arrays.stream(hat).mapToInt(ModelData::getFaceCount).sum());
+			faces(hat));
 		if (paint != null)
 		{
 			paint.putOn(model, unlit.skin, unlit.hair, unlit.data.getFaceColors(), look.getFacePaint());
@@ -533,7 +534,14 @@ class HeadBuilder
 	boolean loadHat(Hat hat, boolean bodyB)
 	{
 		ItemModels models = ownChathead.itemModels(hat.getEquipmentId(), bodyB);
-		return models != null && load(models.getWorld()) != null;
+		return worldModels(models) != null;
+	}
+
+	/** Loads the world models of something the player has on, or returns null if they aren't available (yet). */
+	@Nullable
+	private ModelData[] worldModels(@Nullable ItemModels models)
+	{
+		return load(models == null ? null : models.getWorld());
 	}
 
 	/** The models of a look's hat, or null if it has none or they're unknown. */
@@ -565,11 +573,11 @@ class HeadBuilder
 	Glasses glassesWith(Hat hat, boolean bodyB, Glasses glasses)
 	{
 		ItemModels models = glasses == Glasses.NONE ? null : ownChathead.itemModels(hat.getEquipmentId(), bodyB);
-		if (models == null || Arrays.stream(models.getWorld()).anyMatch(NO_GLASSES::contains))
+		if (models == null || models.isAny(NO_GLASSES))
 		{
 			return Glasses.NONE;
 		}
-		return Arrays.stream(models.getWorld()).anyMatch(RIGHT_PATCH::contains) ? Glasses.MONOCLE : glasses;
+		return models.isAny(RIGHT_PATCH) ? Glasses.MONOCLE : glasses;
 	}
 
 	/** Reads the faces of the heads that come with some hats. Returns false if they aren't available (yet). */
@@ -619,9 +627,9 @@ class HeadBuilder
 	private static long placeAndColour(ModelData model, int face)
 	{
 		long number = model.getFaceColors()[face];
-		for (int[] corners : new int[][]{model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()})
+		for (int[] corners : Meshes.corners(model))
 		{
-			for (float[] axis : new float[][]{model.getVerticesX(), model.getVerticesY(), model.getVerticesZ()})
+			for (float[] axis : Meshes.places(model))
 			{
 				// Spreads each value over all bits, so they don't cancel each other out.
 				number = (number ^ Float.floatToIntBits(axis[corners[face]])) * 0x9E3779B97F4A7C15L;
@@ -640,32 +648,13 @@ class HeadBuilder
 	/** Moves points that no shown face uses onto one that's used, so they don't count towards the model's size. */
 	private static void gatherSpare(Model model)
 	{
-		BitSet used = usedPoints(model);
+		BitSet used = Meshes.usedPoints(model);
+		float[][] places = Meshes.places(model);
 		int to = Math.max(0, used.nextSetBit(0));
 		for (int point = used.nextClearBit(0); point < model.getVerticesCount(); point = used.nextClearBit(point + 1))
 		{
-			model.getVerticesX()[point] = model.getVerticesX()[to];
-			model.getVerticesY()[point] = model.getVerticesY()[to];
-			model.getVerticesZ()[point] = model.getVerticesZ()[to];
+			Meshes.put(places, point, places, to);
 		}
-	}
-
-	/** The points of a model's shown faces. */
-	static BitSet usedPoints(Model model)
-	{
-		int[] shown = model.getFaceColors3();
-		BitSet used = new BitSet();
-		for (int[] corner : corners(model))
-		{
-			for (int face = 0; face < shown.length; face++)
-			{
-				if (shown[face] != -2)
-				{
-					used.set(corner[face]);
-				}
-			}
-		}
-		return used;
 	}
 
 	/**
@@ -694,48 +683,21 @@ class HeadBuilder
 		float[] x = model.getVerticesX();
 		float[] y = model.getVerticesY();
 		float[] z = model.getVerticesZ();
-		boolean[] theirs = new boolean[model.getVerticesCount()];
-		boolean[] shown = new boolean[theirs.length];
-		for (int[] corner : new int[][]{model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()})
+		int[][] corners = Meshes.corners(model);
+		for (int point : Meshes.points(corners, IntStream.range(start, model.getFaceCount())))
 		{
-			for (int face = start; face < model.getFaceCount(); face++)
-			{
-				theirs[corner[face]] = true;
-				shown[corner[face]] |= model.getFaceColors3()[face] != -2;
-			}
+			y[point] -= EARRINGS_APART;
 		}
-		for (int point = 0; point < theirs.length; point++)
+		int[] shown = Meshes.points(corners, IntStream.range(start, model.getFaceCount())
+			.filter(face -> model.getFaceColors3()[face] != Meshes.HIDDEN));
+		for (int side : new int[]{-1, 1})
 		{
-			y[point] -= theirs[point] ? EARRINGS_APART : 0;
-		}
-		for (int side = -1; side <= 1; side += 2)
-		{
-			int sign = side;
-			int[] points = IntStream.range(0, shown.length).filter(point -> shown[point] && x[point] * sign > 0).toArray();
-			if (points.length == 0)
-			{
-				continue;
-			}
+			int[] points = Arrays.stream(shown).filter(point -> x[point] * side > 0).toArray();
 			// The middle of its top, which can be several points.
-			float top = Float.MAX_VALUE;
-			for (int point : points)
-			{
-				top = Math.min(top, y[point]);
-			}
-			float topX = 0;
-			float topZ = 0;
-			int count = 0;
-			for (int point : points)
-			{
-				if (y[point] == top)
-				{
-					topX += x[point];
-					topZ += z[point];
-					count++;
-				}
-			}
-			topX /= count;
-			topZ /= count;
+			float top = (float) Arrays.stream(points).mapToDouble(point -> y[point]).min().orElse(0);
+			int[] highest = Arrays.stream(points).filter(point -> y[point] == top).toArray();
+			float topX = average(highest, x);
+			float topZ = average(highest, z);
 			for (int point : points)
 			{
 				x[point] = out * side + (x[point] - topX) * size;
@@ -745,12 +707,18 @@ class HeadBuilder
 		}
 	}
 
+	/** The average of some points along an axis. */
+	private static float average(int[] points, float[] along)
+	{
+		return (float) Arrays.stream(points).mapToDouble(point -> along[point]).average().orElse(0);
+	}
+
 	/** The dialogue models of a head and what it wears. */
-	@RequiredArgsConstructor
+	@AllArgsConstructor
 	private static class ChatheadParts
 	{
-		private final int[] models;
-		private final ModelData[] parts;
+		private int[] models;
+		private ModelData[] parts;
 		// The index of the beard's first model.
 		private final int beardAt;
 		// Glasses, earring, elf ears and pipe, each null if there's none.
@@ -758,6 +726,13 @@ class HeadBuilder
 		private final int[] hatModels;
 		private final ModelData[] hat;
 		private final ModelData[] paint;
+
+		/** Adds models whose points can move with the head's or turn with the jaw. */
+		private void add(int[] more, ModelData... their)
+		{
+			models = withFace(models, more);
+			parts = with(parts, their);
+		}
 	}
 
 	/** Starts loading everything a look's dialogue head is made of. */
@@ -838,32 +813,31 @@ class HeadBuilder
 		{
 			return null;
 		}
-		int[] models = from.models;
 		ModelData[] parts = from.parts;
 		ModelData[] worn = from.worn;
 		ModelData[] hat = from.hat;
 		boolean own = look.getHead() instanceof OwnHead;
 		boolean fromWorld = look.getEarring().getChatPiece() == -1;
+		int hair = PLAYER_CHATHEAD.length;
 		if (look.getHead().getNpcId() == LOOSE_TAIL)
 		{
-			parts[PLAYER_CHATHEAD.length] = withTemples(parts[PLAYER_CHATHEAD.length]);
+			parts[hair] = withTemples(parts[hair]);
 		}
 		// All chathead faces have the same shape, so glasses and pipes need no moving.
-		boolean[] hidden = builtIn(models, parts, true);
+		boolean[] hidden = builtIn(from.models, parts, true);
 		if (onPlayerFace(look.getHead()))
 		{
-			hideFace(parts, PLAYER_CHATHEAD.length, from.beardAt,
+			hideFace(parts, hair, from.beardAt,
 				look.getHead().getNpcId() == LOOSE_TAIL ? AUB_FACE
 					: look.getHead().getNpcId() == NARROW_FACE ? AVA_FACE : ELF_FACE, hidden);
 			parts[0] = smallerCrown(parts[0], CHATHEAD_SIZE, CHATHEAD_DOWN, CHATHEAD_BACK);
 		}
 		if (look.getHead().getNpcId() == NARROW_FACE)
 		{
-			parts[PLAYER_CHATHEAD.length] = widerHair(parts[PLAYER_CHATHEAD.length]);
+			parts[hair] = widerHair(parts[hair]);
 		}
 		if (look.getHead().getNpcId() == LOOSE_TAIL)
 		{
-			int hair = PLAYER_CHATHEAD.length;
 			boolean[] without = Arrays.copyOfRange(hidden, parts[0].getFaceCount(), parts[0].getFaceCount() + parts[hair].getFaceCount());
 			parts[hair] = tailIn(parts[hair], without, CHATHEAD_SIZE);
 		}
@@ -872,12 +846,9 @@ class HeadBuilder
 		if (paint != null)
 		{
 			ModelData[] spares = paint.spares(from.paint[1], hidden.length);
-			joined = client.mergeModels(with(joined, spares));
+			joined = client.mergeModels(with(new ModelData[]{joined}, spares));
 			hidden = join(hidden, new boolean[joined.getFaceCount() - hidden.length]);
-			int modelCount = models.length;
-			models = Arrays.copyOf(models, modelCount + spares.length);
-			Arrays.fill(models, modelCount, models.length, PAINT_SPARES);
-			parts = Stream.concat(Arrays.stream(parts), Arrays.stream(spares)).toArray(ModelData[]::new);
+			from.add(Arrays.stream(spares).mapToInt(spare -> PAINT_SPARES).toArray(), spares);
 		}
 		int earsStart = joined.getFaceCount();
 		if (worn[2] != null)
@@ -885,9 +856,7 @@ class HeadBuilder
 			boolean[] ears = elfEars(worn[2], CHATHEAD_EAR_REACH);
 			joined = joinEars(joined, hidden, worn[2].shallowCopy().cloneVertices(), ears);
 			hidden = join(hidden, ears);
-			// Some of the ears' points turn with the jaw.
-			models = IntStream.concat(Arrays.stream(models), IntStream.of(chatheadModel(ELF_CHATHEAD, 0))).toArray();
-			parts = Stream.concat(Arrays.stream(parts), Stream.of(worn[2])).toArray(ModelData[]::new);
+			from.add(new int[]{chatheadModel(ELF_CHATHEAD, 0)}, worn[2]);
 		}
 		boolean[] irises = irises(joined);
 		if (own && look.getBeard() == Beard.OWN && look.getHair() == ((OwnHead) look.getHead()).getHair()
@@ -901,18 +870,13 @@ class HeadBuilder
 		if (hat.length > 0)
 		{
 			hideHeads(unlit, hat);
-			// Some of a mask's points turn with the jaw.
-			models = IntStream.concat(Arrays.stream(models), Arrays.stream(from.hatModels)).toArray();
-			parts = Stream.concat(Arrays.stream(parts), Arrays.stream(hat)).toArray(ModelData[]::new);
+			from.add(from.hatModels, hat);
 		}
 		if (worn[3] != null)
 		{
-			// The pipe turns with the jaw.
-			models = IntStream.concat(Arrays.stream(models),
-				IntStream.of(chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece()))).toArray();
-			parts = Stream.concat(Arrays.stream(parts), Stream.of(worn[3])).toArray(ModelData[]::new);
+			from.add(new int[]{chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece())}, worn[3]);
 		}
-		Mouth mouth = Mouth.find(labels, models, parts, unlit.data, unlit.hidden);
+		Mouth mouth = Mouth.find(labels, from.models, from.parts, unlit.data, unlit.hidden);
 		// Chatheads use the default light.
 		Model model = hide(unlit.data.light(), unlit.hidden);
 		hang(model, unlit.earringStart, look, false, true);
@@ -937,10 +901,10 @@ class HeadBuilder
 		return new Chathead(model, mouth, paint);
 	}
 
-	/** The model of the plain jaw for a head's body type. */
-	private static int plainJaw(Head head)
+	/** The model of the plain jaw for a body type. */
+	private static int plainJaw(boolean bodyB)
 	{
-		return head.isBodyTypeB() ? PLAIN_JAW_B : PLAIN_JAW_A;
+		return bodyB ? PLAIN_JAW_B : PLAIN_JAW_A;
 	}
 
 	/**
@@ -955,13 +919,8 @@ class HeadBuilder
 		{
 			return equipmentId == 0 ? 0 : Integer.MAX_VALUE;
 		}
-		ItemModels icon = ownChathead.itemModels(equipmentId, bodyB);
-		if (icon == null)
-		{
-			return -1;
-		}
-		ModelData[] beard = load(Arrays.copyOf(icon.getWorld(), Math.min(1, icon.getWorld().length)));
-		return beard == null ? -1 : Arrays.stream(beard).mapToInt(ModelData::getFaceCount).sum();
+		ModelData[] beard = load(ownChathead.worldModels(equipmentId, bodyB));
+		return beard == null ? -1 : faces(beard);
 	}
 
 	/**
@@ -979,8 +938,7 @@ class HeadBuilder
 		int[][] places = {{hair, ranges.getHairStart(), ranges.getHairEnd()}, {jaw, ranges.getJawStart(), ranges.getJawEnd()}};
 		for (int[] place : places)
 		{
-			int[] models = place[0] == 0 ? new int[0] : ownChathead.worldModels(place[0], bodyB);
-			ModelData[] parts = models == null ? null : load(models);
+			ModelData[] parts = load(ownChathead.worldModels(place[0], bodyB));
 			if (parts == null)
 			{
 				return null;
@@ -1001,23 +959,15 @@ class HeadBuilder
 	/** The number of faces of headgear in the world, by equipment id, or 0 if unknown (yet). */
 	int hatFaces(int equipmentId, boolean bodyB)
 	{
-		ItemModels models = equipmentId == 0 ? null : ownChathead.itemModels(equipmentId, bodyB);
-		ModelData[] parts = models == null ? null : load(models.getWorld());
-		return parts == null ? 0 : Arrays.stream(parts).mapToInt(ModelData::getFaceCount).sum();
+		ModelData[] parts = equipmentId == 0 ? null : worldModels(ownChathead.itemModels(equipmentId, bodyB));
+		return parts == null ? 0 : faces(parts);
 	}
 
-	/** The world models of a look's beard and jaw, or null if they aren't available. */
-	@Nullable
-	private int[] beardModels(Look look)
-	{
-		return beardModels(look.getBeard(), look.getOwnBeard(), look.getHead().isBodyTypeB());
-	}
-
-	/** The same, with the player's own by equipment id. */
+	/** The world models of a beard and jaw, the player's own by equipment id, or null if they aren't available. */
 	@Nullable
 	private int[] beardModels(Beard beard, int ownBeard, boolean bodyB)
 	{
-		int[] plain = {bodyB ? PLAIN_JAW_B : PLAIN_JAW_A};
+		int[] plain = {plainJaw(bodyB)};
 		if (beard == Beard.NONE)
 		{
 			return plain;
@@ -1074,7 +1024,7 @@ class HeadBuilder
 			return true;
 		}
 		ModelData[] head = load(pieceModels(look.getHead()));
-		ModelData[] hat = load(hatModels.getWorld());
+		ModelData[] hat = worldModels(hatModels);
 		if (head == null || hat == null)
 		{
 			return false;
@@ -1104,16 +1054,8 @@ class HeadBuilder
 	/** Which faces of a head are its face paint. */
 	private static boolean[] paintFaces(ModelData head, short paint, int bottom)
 	{
-		boolean[] faces = facesIn(head, paint);
-		float[] y = head.getVerticesY();
-		int[] a = head.getFaceIndices1();
-		int[] b = head.getFaceIndices2();
-		int[] c = head.getFaceIndices3();
-		for (int face = 0; face < faces.length; face++)
-		{
-			faces[face] &= Math.max(y[a[face]], Math.max(y[b[face]], y[c[face]])) <= bottom;
-		}
-		return faces;
+		int[][] corners = Meshes.corners(head);
+		return only(facesIn(head, paint), face -> Meshes.most(head.getVerticesY(), corners, face) <= bottom);
 	}
 
 	/** The model of the head that a look's face paint is from. */
@@ -1137,36 +1079,46 @@ class HeadBuilder
 		{
 			return null;
 		}
-		boolean[] shown = new boolean[hidden.length];
-		boolean[] skin = facesIn(head, BASE_SKIN);
-		for (int face = 0; face < skin.length; face++)
-		{
-			shown[face] = !hidden[face];
-			skin[face] &= shown[face];
-		}
+		// Joining turns them round.
+		boolean[] shown = join(new boolean[0], hidden);
+		boolean[] skin = only(facesIn(head, BASE_SKIN), face -> shown[face]);
 		boolean[] paint = paintFaces(models[0], FACE_PAINT.get(painted(look, chathead)), chathead ? CHATHEAD_PAINT_BOTTOM : PAINT_BOTTOM);
 		return FacePaint.find(head, shown, skin, models[0], paint, chathead ? PAINT_DEPTH * CHATHEAD_SIZE : PAINT_DEPTH);
 	}
 
-	private static ModelData[] with(ModelData head, ModelData[] others)
+	private static ModelData[] with(ModelData[] parts, ModelData... others)
 	{
-		return Stream.concat(Stream.of(head), Arrays.stream(others)).toArray(ModelData[]::new);
+		return Stream.concat(Arrays.stream(parts), Arrays.stream(others)).toArray(ModelData[]::new);
+	}
+
+	/** Only those of some faces that pass. */
+	private static boolean[] only(boolean[] faces, IntPredicate wanted)
+	{
+		boolean[] kept = new boolean[faces.length];
+		for (int face = 0; face < faces.length; face++)
+		{
+			kept[face] = faces[face] && wanted.test(face);
+		}
+		return kept;
+	}
+
+	/** A copy of a model with each point moved, by changing its x, y and z. */
+	private static ModelData reshaped(ModelData model, Consumer<float[]> change)
+	{
+		ModelData copy = model.shallowCopy().cloneVertices();
+		Meshes.move(copy, change);
+		return copy;
 	}
 
 	/** Ava's hair from dialogue, enlarged to fit a player's face. */
 	private static ModelData widerHair(ModelData hair)
 	{
-		ModelData copy = hair.shallowCopy().cloneVertices();
-		float[] x = copy.getVerticesX();
-		float[] y = copy.getVerticesY();
-		float[] z = copy.getVerticesZ();
-		for (int point = 0; point < copy.getVerticesCount(); point++)
+		return reshaped(hair, at ->
 		{
-			x[point] *= HAIR_WIDER;
-			y[point] = y[point] * HAIR_LARGER - HAIR_UP;
-			z[point] = z[point] * HAIR_LARGER - HAIR_FORWARD;
-		}
-		return copy;
+			at[0] *= HAIR_WIDER;
+			at[1] = at[1] * HAIR_LARGER - HAIR_UP;
+			at[2] = at[2] * HAIR_LARGER - HAIR_FORWARD;
+		});
 	}
 
 	/** Whether a head's chathead only provides hair, for a player's bald face. */
@@ -1210,19 +1162,17 @@ class HeadBuilder
 		short[] colours = copy.getFaceColors();
 		float[] x = copy.getVerticesX();
 		float[] y = copy.getVerticesY();
-		int[] a = copy.getFaceIndices1();
-		int[] b = copy.getFaceIndices2();
-		int[] c = copy.getFaceIndices3();
+		int[][] corners = Meshes.corners(copy);
 		for (int face = 0; face < copy.getFaceCount(); face++)
 		{
-			if (colours[face] == AUB_BAND && Math.min(y[a[face]], Math.min(y[b[face]], y[c[face]])) < TEMPLE_TOP)
+			if (colours[face] == AUB_BAND && Meshes.least(y, corners, face) < TEMPLE_TOP)
 			{
 				colours[face] = BASE_HAIR;
-				for (int point : new int[]{a[face], b[face], c[face]})
+				Meshes.points(corners, face).forEach(point ->
 				{
 					int out = y[point] < TEMPLE_TOP ? TEMPLE_TOP_OUT : TEMPLE_OUT;
 					x[point] = Math.max(-out, Math.min(out, x[point]));
-				}
+				});
 			}
 		}
 		return copy;
@@ -1239,8 +1189,7 @@ class HeadBuilder
 		ModelData copy = head.shallowCopy().cloneVertices();
 		float[] z = copy.getVerticesZ();
 		int[] shown = IntStream.range(0, copy.getFaceCount()).filter(face -> !hidden[face]).toArray();
-		int[][] corners = Stream.of(copy.getFaceIndices1(), copy.getFaceIndices2(), copy.getFaceIndices3())
-			.map(corner -> Arrays.stream(shown).map(face -> corner[face]).toArray()).toArray(int[][]::new);
+		int[][] corners = Arrays.stream(Meshes.corners(copy)).map(corner -> Arrays.stream(shown).map(face -> corner[face]).toArray()).toArray(int[][]::new);
 		int[] group = HatFit.groups(corners, new boolean[z.length]);
 		int end = corners[0][0];
 		for (int point : Arrays.stream(corners).flatMapToInt(Arrays::stream).toArray())
@@ -1257,24 +1206,13 @@ class HeadBuilder
 	/** A copy of a head with the points that cause its gaps moved. */
 	private static ModelData withoutGaps(ModelData head, int[][] gapPoints)
 	{
-		ModelData copy = head.shallowCopy().cloneVertices();
-		float[] x = copy.getVerticesX();
-		float[] y = copy.getVerticesY();
-		float[] z = copy.getVerticesZ();
-		for (int point = 0; point < x.length; point++)
-		{
-			for (int[] gap : gapPoints)
+		return reshaped(head, at -> Arrays.stream(gapPoints)
+			.filter(gap -> Math.abs(at[0]) == gap[0] && at[1] == gap[1] && at[2] == gap[2]).findFirst().ifPresent(gap ->
 			{
-				if (Math.abs(x[point]) == gap[0] && y[point] == gap[1] && z[point] == gap[2])
-				{
-					x[point] = x[point] < 0 ? -gap[3] : gap[3];
-					y[point] = gap[4];
-					z[point] = gap[5];
-					break;
-				}
-			}
-		}
-		return copy;
+				at[0] = at[0] < 0 ? -gap[3] : gap[3];
+				at[1] = gap[4];
+				at[2] = gap[5];
+			}));
 	}
 
 	/**
@@ -1286,23 +1224,18 @@ class HeadBuilder
 	 */
 	private static ModelData smallerCrown(ModelData face, int size, int down, int back)
 	{
-		ModelData copy = face.shallowCopy().cloneVertices();
-		float[] x = copy.getVerticesX();
-		float[] y = copy.getVerticesY();
-		float[] z = copy.getVerticesZ();
-		for (int point = 0; point < copy.getVerticesCount(); point++)
+		return reshaped(face, at ->
 		{
-			boolean top = y[point] < CROWN_BOTTOM * size + down && z[point] > FOREHEAD * size + back;
-			boolean behindEars = y[point] < EARS_BOTTOM * size + down && z[point] > EARS_FRONT * size + back
-				&& Math.abs(x[point]) < EARS_OUT * size;
+			boolean top = at[1] < CROWN_BOTTOM * size + down && at[2] > FOREHEAD * size + back;
+			boolean behindEars = at[1] < EARS_BOTTOM * size + down && at[2] > EARS_FRONT * size + back
+				&& Math.abs(at[0]) < EARS_OUT * size;
 			if (top || behindEars)
 			{
-				x[point] -= x[point] * CROWN_IN;
-				y[point] -= (y[point] - (CROWN_MIDDLE_Y * size + down)) * CROWN_IN;
-				z[point] -= (z[point] - (CROWN_MIDDLE_Z * size + back)) * CROWN_IN;
+				at[0] -= at[0] * CROWN_IN;
+				at[1] -= (at[1] - (CROWN_MIDDLE_Y * size + down)) * CROWN_IN;
+				at[2] -= (at[2] - (CROWN_MIDDLE_Z * size + back)) * CROWN_IN;
 			}
-		}
-		return copy;
+		});
 	}
 
 	/**
@@ -1491,23 +1424,21 @@ class HeadBuilder
 	private ModelData pressEars(ModelData head, boolean[] hidden, ModelData elf, boolean[] ears, int side, float flat)
 	{
 		gatherOthers(elf, ears);
-		boolean[] skin = facesIn(head, BASE_SKIN);
-		for (int face = 0; face < skin.length; face++)
-		{
-			skin[face] &= !hidden[face];
-		}
+		boolean[] skin = only(facesIn(head, BASE_SKIN), face -> !hidden[face]);
 		float[] x = head.getVerticesX();
 		int[] onSide = Arrays.stream(corners(head, skin)).filter(point -> Math.abs(x[point]) <= side).toArray();
 		ModelData pressed = pressed(head, elf, ears, side, flat);
 		int[] all = corners(pressed, skin);
+		float[][] places = Meshes.places(pressed);
+		float[][] elfPlaces = Meshes.places(elf);
 		for (int way : new int[]{-1, 1})
 		{
 			int[] roots = roots(elf, ears, way, side + EAR_TIPS);
 			// Only if there's no hair in between.
-			if (Arrays.stream(roots).mapToDouble(root -> Arrays.stream(all).mapToDouble(point -> distance(elf, root, pressed, point))
-				.min().orElse(Double.MAX_VALUE)).average().orElse(Double.MAX_VALUE) <= ON_SKIN)
+			if (Arrays.stream(roots).mapToDouble(root -> Arrays.stream(all).mapToDouble(point -> Meshes.away(elfPlaces, root, places, point))
+				.map(Math::sqrt).min().orElse(Double.MAX_VALUE)).average().orElse(Double.MAX_VALUE) <= ON_SKIN)
 			{
-				ontoHead(elf, roots, pressed, onSide);
+				ontoHead(elfPlaces, roots, places, onSide);
 			}
 		}
 		return client.mergeModels(pressed, elf);
@@ -1520,23 +1451,19 @@ class HeadBuilder
 	 * @param roots the points at the root of one ear
 	 * @param others the head's points they can go to
 	 */
-	private static void ontoHead(ModelData elf, int[] roots, ModelData head, int[] others)
+	private static void ontoHead(float[][] elf, int[] roots, float[][] head, int[] others)
 	{
-		double middleY = Arrays.stream(roots).mapToDouble(root -> elf.getVerticesY()[root]).average().orElse(0);
-		double middleZ = Arrays.stream(roots).mapToDouble(root -> elf.getVerticesZ()[root]).average().orElse(0);
+		double middleY = Arrays.stream(roots).mapToDouble(root -> elf[1][root]).average().orElse(0);
+		double middleZ = Arrays.stream(roots).mapToDouble(root -> elf[2][root]).average().orElse(0);
 		for (int root : roots)
 		{
-			double out = Math.hypot(elf.getVerticesY()[root] - middleY, elf.getVerticesZ()[root] - middleZ);
-			Arrays.stream(others).boxed()
-				.filter(other -> distance(elf, root, head, other) < ROOT_GAP
-					&& Math.hypot(head.getVerticesY()[other] - middleY, head.getVerticesZ()[other] - middleZ) >= out)
-				.min(Comparator.comparingDouble(other -> distance(elf, root, head, other)))
-				.ifPresent(other ->
-				{
-					elf.getVerticesX()[root] = head.getVerticesX()[other];
-					elf.getVerticesY()[root] = head.getVerticesY()[other];
-					elf.getVerticesZ()[root] = head.getVerticesZ()[other];
-				});
+			double out = Math.hypot(elf[1][root] - middleY, elf[2][root] - middleZ);
+			int other = Meshes.nearest(elf, root, head, Arrays.stream(others)
+				.filter(point -> Math.hypot(head[1][point] - middleY, head[2][point] - middleZ) >= out).toArray(), ROOT_GAP);
+			if (other != -1)
+			{
+				Meshes.put(elf, root, head, other);
+			}
 		}
 	}
 
@@ -1550,11 +1477,7 @@ class HeadBuilder
 	/** A copy of a head with its own ears pressed flat, see pressEars. */
 	private static ModelData pressed(ModelData head, ModelData elf, boolean[] ears, int side, float to)
 	{
-		float tips = 0;
-		for (int point : corners(elf, ears))
-		{
-			tips = Math.min(tips, elf.getVerticesY()[point]);
-		}
+		double tips = Arrays.stream(corners(elf, ears)).mapToDouble(point -> elf.getVerticesY()[point]).min().orElse(0);
 		ModelData flat = head.cloneVertices();
 		float[] x = flat.getVerticesX();
 		for (int point : corners(flat, facesIn(flat, BASE_SKIN)))
@@ -1579,55 +1502,35 @@ class HeadBuilder
 		gatherOthers(elf, ears);
 		ModelData flat = pressed(head, elf, ears, EAR_ROOT * CHATHEAD_SIZE, EAR_ROOT * CHATHEAD_SIZE);
 		float[] before = head.getVerticesX();
-		float[] x = flat.getVerticesX();
-		float[] y = flat.getVerticesY();
-		float[] z = flat.getVerticesZ();
-		int[] a = flat.getFaceIndices1();
-		int[] b = flat.getFaceIndices2();
-		int[] c = flat.getFaceIndices3();
+		float[][] places = Meshes.places(flat);
+		int[][] corners = Meshes.corners(flat);
 		boolean[] skin = facesIn(flat, BASE_SKIN);
 		for (int face = 0; face < skin.length; face++)
 		{
-			if (before[a[face]] != x[a[face]] || before[b[face]] != x[b[face]] || before[c[face]] != x[c[face]])
+			if (Meshes.points(corners, face).anyMatch(point -> before[point] != places[0][point]))
 			{
-				// Has the sign of x if it faces outwards.
-				float turned = (y[b[face]] - y[a[face]]) * (z[c[face]] - z[a[face]]) - (z[b[face]] - z[a[face]]) * (y[c[face]] - y[a[face]]);
-				hidden[face] |= turned * (x[a[face]] + x[b[face]] + x[c[face]]) <= 0;
+				hidden[face] |= !facesOut(places, corners[0][face], corners[1][face], corners[2][face]);
 			}
-			skin[face] &= !hidden[face];
 		}
-		int[] others = corners(flat, skin);
-		float[] elfX = elf.getVerticesX();
-		float[] elfY = elf.getVerticesY();
-		float[] elfZ = elf.getVerticesZ();
+		int[] others = corners(flat, only(skin, face -> !hidden[face]));
+		float[][] elfPlaces = Meshes.places(elf);
 		for (int point : corners(elf, ears))
 		{
-			if (Math.abs(elfX[point]) >= CHATHEAD_EAR_REACH)
-			{
-				continue;
-			}
-			int nearest = -1;
-			float least = EAR_GAP * EAR_GAP;
-			for (int other : others)
-			{
-				float across = x[other] - elfX[point];
-				float down = y[other] - elfY[point];
-				float back = z[other] - elfZ[point];
-				float gap = across * across + down * down + back * back;
-				if (gap < least)
-				{
-					least = gap;
-					nearest = other;
-				}
-			}
+			int nearest = Math.abs(elfPlaces[0][point]) >= CHATHEAD_EAR_REACH ? -1 : Meshes.nearest(elfPlaces, point, places, others, EAR_GAP);
 			if (nearest != -1)
 			{
-				elfX[point] = x[nearest];
-				elfY[point] = y[nearest];
-				elfZ[point] = z[nearest];
+				Meshes.put(elfPlaces, point, places, nearest);
 			}
 		}
 		return client.mergeModels(flat, elf);
+	}
+
+	/** Whether a face at the side of a head is turned away from its middle. */
+	private static boolean facesOut(float[][] at, int a, int b, int c)
+	{
+		// Has the sign of x if it does.
+		float turned = (at[1][b] - at[1][a]) * (at[2][c] - at[2][a]) - (at[2][b] - at[2][a]) * (at[1][c] - at[1][a]);
+		return turned * (at[0][a] + at[0][b] + at[0][c]) > 0;
 	}
 
 	/**
@@ -1641,18 +1544,19 @@ class HeadBuilder
 	 */
 	private static void followSkin(Model model, Model before, boolean[] skin, int start, int end, int tips, Model bald, boolean[] baldSkin)
 	{
-		int[][] corners = corners(model);
-		int[][] colours = colours(model);
-		int[][] cornersBefore = corners(before);
-		int[][] coloursBefore = colours(before);
-		int[][] facing = facing(model);
-		int[][] facingBefore = facing(before);
-		boolean known = facing[0] != null && facingBefore[0] != null && facing(bald)[0] != null;
+		int[][] corners = Meshes.corners(model);
+		int[][] colours = Meshes.colours(model);
+		int[][] cornersBefore = Meshes.corners(before);
+		int[][] coloursBefore = Meshes.colours(before);
+		int[][] facing = Meshes.facing(model);
+		int[][] facingBefore = Meshes.facing(before);
+		int[][] facingBald = Meshes.facing(bald);
+		boolean known = facing[0] != null && facingBefore[0] != null && facingBald[0] != null;
 		Map<Integer, Integer> shades = new HashMap<>();
 		boolean[] stayed = new boolean[model.getVerticesCount()];
 		for (int face = 0; face < start; face++)
 		{
-			for (int i = 0; i < corners.length && colours[2][face] != -2; i++)
+			for (int i = 0; i < corners.length && colours[2][face] != Meshes.HIDDEN; i++)
 			{
 				int point = corners[i][face];
 				int pointBefore = cornersBefore[i][face];
@@ -1670,8 +1574,8 @@ class HeadBuilder
 				}
 			}
 		}
-		int[][] baldCorners = corners(bald);
-		int[][] baldColours = colours(bald);
+		int[][] baldCorners = Meshes.corners(bald);
+		int[][] baldColours = Meshes.colours(bald);
 		Map<Integer, Integer> baldShades = new HashMap<>();
 		for (int face = 0; face < bald.getFaceCount(); face++)
 		{
@@ -1685,21 +1589,18 @@ class HeadBuilder
 		{
 			Set<Integer> roots = new HashSet<>();
 			Set<Integer> tip = new HashSet<>();
-			for (int face = start; face < end; face++)
+			for (int point : Meshes.points(corners, IntStream.range(start, end).filter(face -> colours[2][face] != Meshes.HIDDEN)))
 			{
-				for (int i = 0; i < corners.length && colours[2][face] != -2; i++)
+				float out = model.getVerticesX()[point] * side;
+				if (out > 0)
 				{
-					float out = model.getVerticesX()[corners[i][face]] * side;
-					if (out > 0)
-					{
-						(out > tips ? tip : roots).add(corners[i][face]);
-					}
+					(out > tips ? tip : roots).add(point);
 				}
 			}
 			// The skin point each root of the ear is on.
 			Map<Integer, Integer> on = nearest(model, roots, model, shades.keySet());
-			boolean onHair = on.entrySet().stream().mapToDouble(pair -> distance(model, pair.getKey(), model, pair.getValue()))
-				.average().orElse(Double.MAX_VALUE) > ON_SKIN;
+			boolean onHair = on.entrySet().stream()
+				.mapToDouble(pair -> Math.sqrt(Meshes.away(Meshes.places(model), pair.getKey(), Meshes.places(model), pair.getValue()))).average().orElse(Double.MAX_VALUE) > ON_SKIN;
 			Map<Integer, Integer> from = onHair ? baldShades : shades;
 			if (onHair)
 			{
@@ -1713,7 +1614,7 @@ class HeadBuilder
 				| (int) on.values().stream().mapToInt(point -> from.get(point) & 127).average().orElse(0);
 			for (int face = start; face < end; face++)
 			{
-				for (int i = 0; i < corners.length && colours[2][face] != -2; i++)
+				for (int i = 0; i < corners.length && colours[2][face] != Meshes.HIDDEN; i++)
 				{
 					int point = corners[i][face];
 					if (tip.contains(point) || on.containsKey(point))
@@ -1725,7 +1626,7 @@ class HeadBuilder
 			for (int axis = 0; axis < facing.length && known; axis++)
 			{
 				int[] facings = facing[axis];
-				int[] skinFacings = onHair ? facing(bald)[axis] : facings;
+				int[] skinFacings = onHair ? facingBald[axis] : facings;
 				int all = on.values().stream().mapToInt(point -> skinFacings[point]).sum();
 				on.forEach((point, other) -> facings[point] = stayed[point] ? facings[point] : skinFacings[other]);
 				tip.forEach(point -> facings[point] = all);
@@ -1736,79 +1637,34 @@ class HeadBuilder
 	/** The nearest of the other points for each of the given ones. The others can be another model's. */
 	private static Map<Integer, Integer> nearest(Model model, Set<Integer> points, Model other, Set<Integer> others)
 	{
+		float[][] places = Meshes.places(model);
+		float[][] otherPlaces = Meshes.places(other);
 		Map<Integer, Integer> nearest = new HashMap<>();
 		for (int point : points)
 		{
-			others.stream().min(Comparator.comparingDouble(candidate -> distance(model, point, other, candidate)))
+			others.stream().min(Comparator.comparingDouble(candidate -> Meshes.away(places, point, otherPlaces, candidate)))
 				.ifPresent(candidate -> nearest.put(point, candidate));
 		}
 		return nearest;
 	}
 
-	private static double distance(Mesh<?> model, int point, Mesh<?> other, int otherPoint)
-	{
-		double x = model.getVerticesX()[point] - other.getVerticesX()[otherPoint];
-		double y = model.getVerticesY()[point] - other.getVerticesY()[otherPoint];
-		double z = model.getVerticesZ()[point] - other.getVerticesZ()[otherPoint];
-		return Math.sqrt(x * x + y * y + z * z);
-	}
-
-	static float[][] places(Model model)
-	{
-		return new float[][]{model.getVerticesX(), model.getVerticesY(), model.getVerticesZ()};
-	}
-
-	static int[][] corners(Model model)
-	{
-		return new int[][]{model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()};
-	}
-
-	static int[][] colours(Model model)
-	{
-		return new int[][]{model.getFaceColors1(), model.getFaceColors2(), model.getFaceColors3()};
-	}
-
-	/** The normal of each point, by axis. */
-	static int[][] facing(Model model)
-	{
-		return new int[][]{model.getVertexNormalsX(), model.getVertexNormalsY(), model.getVertexNormalsZ()};
-	}
-
 	/** The corner points of the given faces. */
 	private static int[] corners(ModelData data, boolean[] faces)
 	{
-		int[] a = data.getFaceIndices1();
-		int[] b = data.getFaceIndices2();
-		int[] c = data.getFaceIndices3();
-		return IntStream.range(0, faces.length).filter(face -> faces[face])
-			.flatMap(face -> IntStream.of(a[face], b[face], c[face])).distinct().toArray();
+		return Meshes.points(Meshes.corners(data), IntStream.range(0, faces.length).filter(face -> faces[face]));
 	}
 
 	/** Which faces of an elf's head are the ears: skin that reaches further out than given. */
 	private static boolean[] elfEars(ModelData elf, int reach)
 	{
-		float[] x = elf.getVerticesX();
-		int[] a = elf.getFaceIndices1();
-		int[] b = elf.getFaceIndices2();
-		int[] c = elf.getFaceIndices3();
-		boolean[] ears = facesIn(elf, BASE_SKIN);
-		for (int face = 0; face < ears.length; face++)
-		{
-			ears[face] &= Math.max(Math.abs(x[a[face]]), Math.max(Math.abs(x[b[face]]), Math.abs(x[c[face]]))) > reach;
-		}
-		return ears;
+		int[][] corners = Meshes.corners(elf);
+		return only(facesIn(elf, BASE_SKIN), face -> Meshes.points(corners, face).anyMatch(point -> Math.abs(elf.getVerticesX()[point]) > reach));
 	}
 
 	/** A copy of an ear piece, moved from body type B's ears to where A's are in the world. */
 	private static ModelData toEarsA(ModelData piece)
 	{
-		ModelData copy = piece.shallowCopy().cloneVertices();
-		float[] x = copy.getVerticesX();
-		for (int point = 0; point < copy.getVerticesCount(); point++)
-		{
-			x[point] += Math.signum(x[point]) * EARS_OUT_A;
-		}
-		return copy.translate(0, EARS_DOWN_A, EARS_BACK_A);
+		return reshaped(piece, at -> at[0] += Math.signum(at[0]) * EARS_OUT_A).translate(0, EARS_DOWN_A, EARS_BACK_A);
 	}
 
 	/** Extends the hidden faces with a piece's: all that aren't kept. */
@@ -1830,7 +1686,7 @@ class HeadBuilder
 		{
 			if (hidden[face])
 			{
-				c3[face] = -2;
+				c3[face] = Meshes.HIDDEN;
 			}
 		}
 		return model;
@@ -1990,13 +1846,14 @@ class HeadBuilder
 		return base & 0xFFFF;
 	}
 
-	/** Which faces of a model piece are in the given colours. */
+	/** Which faces of a model piece are in the given colours, or all if none are. */
 	private static boolean[] facesIn(ModelData piece, short... wanted)
 	{
 		short[] colours = piece.getFaceColors();
 		boolean[] faces = new boolean[piece.getFaceCount()];
 		for (int face = 0; face < faces.length; face++)
 		{
+			faces[face] = wanted.length == 0;
 			for (short colour : wanted)
 			{
 				faces[face] |= colours[face] == colour;
@@ -2011,38 +1868,18 @@ class HeadBuilder
 		float[] x = head.getVerticesX();
 		float[] y = head.getVerticesY();
 		float[] z = head.getVerticesZ();
-		int[] a = head.getFaceIndices1();
-		int[] b = head.getFaceIndices2();
-		int[] c = head.getFaceIndices3();
-		boolean[] faces = facesIn(head, IRISES);
-		for (int face = 0; face < faces.length; face++)
-		{
-			// Some hats have the same colours elsewhere.
-			faces[face] &= inEye(x[a[face]], y[a[face]], z[a[face]]) && inEye(x[b[face]], y[b[face]], z[b[face]])
-				&& inEye(x[c[face]], y[c[face]], z[c[face]]);
-		}
-		return faces;
-	}
-
-	/** Whether a point of a chathead is within one of the eyes. */
-	private static boolean inEye(float x, float y, float z)
-	{
-		return Math.abs(x) > EYE_IN && Math.abs(x) < EYE_OUT && y > EYE_TOP && y < EYE_BOTTOM && z > EYE_FRONT && z < EYE_BACK;
+		int[][] corners = Meshes.corners(head);
+		// Some hats have the same colours elsewhere, not within one of the eyes.
+		return only(facesIn(head, IRISES), face -> Meshes.points(corners, face)
+			.allMatch(point -> Math.abs(x[point]) > EYE_IN && Math.abs(x[point]) < EYE_OUT
+				&& y[point] > EYE_TOP && y[point] < EYE_BOTTOM && z[point] > EYE_FRONT && z[point] < EYE_BACK));
 	}
 
 	/** Only those of the given faces on the right (positive x) or left side of the face. */
 	private static boolean[] onSide(ModelData piece, boolean[] faces, boolean right)
 	{
-		float[] x = piece.getVerticesX();
-		int[] a = piece.getFaceIndices1();
-		int[] b = piece.getFaceIndices2();
-		int[] c = piece.getFaceIndices3();
-		boolean[] kept = faces.clone();
-		for (int face = 0; face < kept.length; face++)
-		{
-			kept[face] &= (x[a[face]] + x[b[face]] + x[c[face]] > 0) == right;
-		}
-		return kept;
+		int[][] corners = Meshes.corners(piece);
+		return only(faces, face -> Meshes.points(corners, face).mapToDouble(point -> piece.getVerticesX()[point]).sum() > 0 == right);
 	}
 
 	/** A copy of the glasses with the frame in the chosen colour. */
@@ -2080,17 +1917,9 @@ class HeadBuilder
 	private static ModelData earringCopy(ModelData source, boolean[] own, Look look, boolean mirror)
 	{
 		Earring earring = look.getEarring();
-		ModelData copy = source.shallowCopy().cloneColors().cloneVertices();
+		ModelData copy = reshaped(source, at -> at[0] *= mirror ? -1 : 1).cloneColors();
 		gatherOthers(copy, own);
-		float[] x = copy.getVerticesX();
 		inShades(copy, earring.getColours(), look.getEarringColour());
-		if (mirror)
-		{
-			for (int i = 0; i < copy.getVerticesCount(); i++)
-			{
-				x[i] = -x[i];
-			}
-		}
 		return earring.isHanging() ? copy.translate(0, EARRINGS_APART, 0) : copy;
 	}
 
@@ -2100,17 +1929,10 @@ class HeadBuilder
 	 */
 	private static void gatherOthers(ModelData piece, boolean[] faces)
 	{
-		int[][] corners = {piece.getFaceIndices1(), piece.getFaceIndices2(), piece.getFaceIndices3()};
-		boolean[] used = new boolean[piece.getVerticesCount()];
-		for (int face = 0; face < faces.length; face++)
-		{
-			for (int[] corner : corners)
-			{
-				used[corner[face]] |= faces[face];
-			}
-		}
-		int[] others = IntStream.range(0, used.length).filter(point -> !used[point]).toArray();
-		for (float[] place : new float[][]{piece.getVerticesX(), piece.getVerticesY(), piece.getVerticesZ()})
+		BitSet used = new BitSet();
+		Arrays.stream(corners(piece, faces)).forEach(used::set);
+		int[] others = IntStream.range(0, piece.getVerticesCount()).filter(point -> !used.get(point)).toArray();
+		for (float[] place : Meshes.places(piece))
 		{
 			// Half a unit off, to stay apart from the head's own points.
 			float middle = others.length == 0 ? 0 : place[others[0]] + 0.5f;
@@ -2155,10 +1977,11 @@ class HeadBuilder
 		ModelData bottom = jaw.shallowCopy().cloneVertices();
 		gatherOthers(bottom, firstTwo(bottom));
 		// The two faces share the second and third of these points.
-		place(bottom, bottom.getFaceIndices1()[0], out, down, back);
-		place(bottom, bottom.getFaceIndices2()[0], 0, open[1][1], open[1][2]);
-		place(bottom, bottom.getFaceIndices3()[0], moustache == 0 ? -out : 0, down, moustache == 0 ? back : moustache);
-		place(bottom, bottom.getFaceIndices3()[1], -out, down, back);
+		float[][] places = Meshes.places(bottom);
+		Meshes.put(places, bottom.getFaceIndices1()[0], open[0]);
+		Meshes.put(places, bottom.getFaceIndices2()[0], open[1]);
+		Meshes.put(places, bottom.getFaceIndices3()[0], moustache == 0 ? -out : 0, down, moustache == 0 ? back : moustache);
+		Meshes.put(places, bottom.getFaceIndices3()[1], open[2]);
 		return bottom;
 	}
 
@@ -2192,12 +2015,12 @@ class HeadBuilder
 	int[] noseCorners(int equipmentId, boolean bodyB)
 	{
 		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
-		ModelData[] parts = models == null ? null : load(models.getWorld());
+		ModelData[] parts = worldModels(models);
 		if (parts == null)
 		{
 			return null;
 		}
-		if (Arrays.stream(models.getWorld()).anyMatch(NOSE_COVERED::contains))
+		if (models.isAny(NOSE_COVERED))
 		{
 			return new int[0];
 		}
@@ -2207,7 +2030,9 @@ class HeadBuilder
 		for (ModelData part : parts)
 		{
 			float[][] open = openNose(part, usual);
-			int[] found = open == null ? new int[0] : Arrays.stream(open).mapToInt(place -> skinCorner(part, place)).filter(corner -> corner != -1).toArray();
+			int[] found = open == null ? new int[0] : Arrays.stream(open)
+				.mapToInt(place -> cornerAt(part, facesIn(part, BASE_SKIN, ZOMBIE_SKIN), place[0], place[1], place[2]))
+				.filter(corner -> corner != -1).toArray();
 			if (found.length == usual.length)
 			{
 				int first = before * found.length;
@@ -2218,35 +2043,16 @@ class HeadBuilder
 		return new int[0];
 	}
 
-	/** Three times a skin face with a corner at this place, plus which corner, or -1. */
-	private static int skinCorner(ModelData part, float[] place)
+	/** Three times one of these faces with a corner at this place, plus which corner, or -1. */
+	private static int cornerAt(ModelData part, boolean[] faces, float x, float y, float z)
 	{
-		int[][] corners = {part.getFaceIndices1(), part.getFaceIndices2(), part.getFaceIndices3()};
-		boolean[] skin = facesIn(part, BASE_SKIN, ZOMBIE_SKIN);
-		for (int i = 0; i < skin.length * corners.length; i++)
+		int[][] corners = Meshes.corners(part);
+		float[][] places = Meshes.places(part);
+		return IntStream.range(0, faces.length * corners.length).filter(i ->
 		{
 			int point = corners[i % corners.length][i / corners.length];
-			if (skin[i / corners.length] && part.getVerticesX()[point] == place[0] && part.getVerticesY()[point] == place[1]
-				&& part.getVerticesZ()[point] == place[2])
-			{
-				return i;
-			}
-		}
-		return -1;
-	}
-
-	/** A model of which only the first face shows, for the underside of a nose, or null while it's loading. */
-	@Nullable
-	Model noseCover()
-	{
-		ModelData piece = load(PLAIN_JAW_A);
-		if (piece == null)
-		{
-			return null;
-		}
-		boolean[] hidden = new boolean[piece.getFaceCount()];
-		Arrays.fill(hidden, 1, hidden.length, true);
-		return hide(piece.cloneVertices().cloneColors().cloneTransparencies(true).light(), hidden);
+			return faces[i / corners.length] && places[0][point] == x && places[1][point] == y && places[2][point] == z;
+		}).findFirst().orElse(-1);
 	}
 
 	/** The glasses for the player's own face in headgear that hides the hair, if they have room there. None while it loads. */
@@ -2274,34 +2080,28 @@ class HeadBuilder
 			return known;
 		}
 		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
-		ModelData[] headgear = models == null ? null : load(models.getWorld());
-		ModelData jaw = load(bodyB ? PLAIN_JAW_B : PLAIN_JAW_A);
+		ModelData[] headgear = worldModels(models);
+		ModelData jaw = load(plainJaw(bodyB));
 		if (headgear == null || jaw == null)
 		{
 			return null;
 		}
-		FaceRoom room;
-		if (Arrays.stream(models.getWorld()).anyMatch(NOTHING_ON::contains))
+		FaceRoom room = new FaceRoom(false, false);
+		if (!models.isAny(NOTHING_ON))
 		{
-			room = new FaceRoom(false, false);
-		}
-		else
-		{
-			ModelData[] face = with(moved(jaw, -models.getWorldDown(), 0), headgear);
+			ModelData[] face = with(new ModelData[]{moved(jaw, -models.getWorldDown(), 0)}, headgear);
 			boolean[][] bare = Arrays.stream(face).map(part -> facesIn(part, BASE_SKIN, ZOMBIE_SKIN, BLACK)).toArray(boolean[][]::new);
 			room = FaceRoom.find(face, bare, models.getWorldDown(), bodyB);
-			if (Arrays.stream(models.getWorld()).anyMatch(RIGHT_PATCH::contains))
-			{
-				// The monocle goes on the other eye.
-				room = new FaceRoom(true, room.isPipe());
-			}
+			// The monocle goes on the other eye than a patch.
+			room = new FaceRoom(room.isGlasses() || models.isAny(RIGHT_PATCH), room.isPipe());
 		}
 		rooms.put(key, room);
 		return room;
 	}
 
 	/**
-	 * Glasses and a pipe for the player's own face in headgear that hides the hair, those that have room there.
+	 * What's always added to the player's own face in headgear that hides the hair: the underside of an open nose, and
+	 * glasses and a pipe that have room there.
 	 *
 	 * @return null while models load
 	 */
@@ -2309,92 +2109,91 @@ class HeadBuilder
 	FaceExtras faceExtras(int equipmentId, boolean bodyB, Glasses glasses, int glassesColour, Pipe pipe, int pipeColour)
 	{
 		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
-		ModelData[] headgear = models == null ? null : load(models.getWorld());
-		ModelData jaw = load(bodyB ? PLAIN_JAW_B : PLAIN_JAW_A);
+		ModelData[] headgear = worldModels(models);
+		ModelData jaw = load(plainJaw(bodyB));
+		int[] nose = noseCorners(equipmentId, bodyB);
 		Glasses fitting = glassesOnFace(equipmentId, bodyB, glasses);
 		Pipe fittingPipe = pipeOnFace(equipmentId, bodyB, pipe);
 		ModelData[] worn = load(pieceModel(fitting.getNpcId(), fitting.getPiece()), pieceModel(fittingPipe.getNpcId(), fittingPipe.getPiece()));
-		if (headgear == null || jaw == null || worn == null)
+		if (headgear == null || jaw == null || nose == null || worn == null)
 		{
 			return null;
 		}
+		if (nose.length == 0 && worn[0] == null && worn[1] == null)
+		{
+			return NOTHING;
+		}
 		int down = models.getWorldDown();
-		// Its faces are hidden, for points that aren't used.
-		ModelData joined = jaw;
-		int glassesEnd = 0;
+		// Its first face goes under the nose, away from the rest while they're joined. The others are hidden, for points
+		// that aren't used.
+		boolean[] hidden = new boolean[jaw.getFaceCount()];
+		Arrays.fill(hidden, nose.length == 0 ? 0 : 1, hidden.length, true);
+		ModelData[] parts = {jaw.cloneVertices().translate(0, -NOSE_APART, 0)};
+		int glassesStart = hidden.length;
+		int glassesEnd = glassesStart + (worn[0] == null ? 0 : worn[0].getFaceCount());
 		if (worn[0] != null)
 		{
-			glassesEnd = jaw.getFaceCount() + worn[0].getFaceCount();
-			joined = client.mergeModels(joined, moved(inColour(worn[0], fitting, glassesColour),
+			parts = with(parts, moved(inColour(worn[0], fitting, glassesColour),
 				(bodyB ? fitting.getDownB() : fitting.getDownA()) - down, bodyB ? fitting.getBackB() : fitting.getBackA()));
 		}
 		if (worn[1] != null)
 		{
-			joined = client.mergeModels(joined, moved(inShades(worn[1].shallowCopy().cloneColors(), pipe.getColours(), pipeColour),
+			parts = with(parts, moved(inShades(worn[1].shallowCopy().cloneColors(), pipe.getColours(), pipeColour),
 				(bodyB ? pipe.getDownB() : pipe.getDownA()) - down, bodyB ? pipe.getBackB() : pipe.getBackA()));
 		}
-		if (joined == jaw)
-		{
-			return NOTHING;
-		}
-		ModelData data = joined.cloneTransparencies(true);
-		boolean[] hidden = new boolean[data.getFaceCount()];
-		Arrays.fill(hidden, 0, jaw.getFaceCount(), true);
-		int[] front = glassesFront(data, jaw.getFaceCount(), glassesEnd);
+		ModelData data = client.mergeModels(parts).cloneTransparencies(true);
+		hidden = Arrays.copyOf(hidden, data.getFaceCount());
+		int[] front = glassesFront(data, glassesStart, glassesEnd);
 		// The monocle has a cord, which can hang over headgear.
 		if (fitting != Glasses.MONOCLE)
 		{
-			hideArms(data, jaw.getFaceCount(), glassesEnd, front, headgear, hidden);
+			hideArms(data, glassesStart, glassesEnd, front, headgear, hidden);
 		}
 		shrinkFaces(data, hidden);
 		Model model = hide(data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), hidden);
+		int[] under = nose.length == 0 ? nose : Meshes.points(Meshes.corners(model), 0).toArray();
+		for (int point : under)
+		{
+			model.getVerticesY()[point] += NOSE_APART;
+		}
 		gatherSpare(model);
-		FaceCorners face = new FaceCorners();
-		face.addHeadgear(headgear, FACE_BOTTOM - down);
 		double[] nearer = new double[front.length];
 		Arrays.fill(nearer, FaceWear.GLASSES_NEARER);
-		return new FaceExtras(model, front, nearer, face.corners(), face.places(),
-			new int[0], new int[0], 0, 0, new int[0], new int[0], new int[3][0]);
+		FaceCorners face = new FaceCorners();
+		// The nose needs only its own corners.
+		if (worn[0] != null || worn[1] != null)
+		{
+			face.add(headgear, 0, FACE_BOTTOM - down, 0, BASE_SKIN, ZOMBIE_SKIN);
+		}
+		return FaceExtras.builder().model(model).front(front).nearer(nearer).corners(face.corners()).places(face.places())
+			.pinned(under).pinnedTo(nose).nose(nose).build();
 	}
 
 	/** The beard for the player's own face in headgear that hides the hair, or their own if another doesn't fit in it. */
 	Beard beardWith(int equipmentId, boolean bodyB, Beard beard)
 	{
 		ItemModels models = bodyB || beard == Beard.OWN ? null : ownChathead.itemModels(equipmentId, false);
-		return models == null || Arrays.stream(models.getWorld()).anyMatch(NO_BEARD::contains) ? Beard.OWN : beard;
+		return models == null || models.isAny(NO_BEARD) ? Beard.OWN : beard;
 	}
 
 	/** Whether headgear that hides the hair leaves the ears bare, so they can be an elf's. */
 	boolean hasBareEars(int equipmentId, boolean bodyB)
 	{
 		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
-		return models != null && Arrays.stream(models.getWorld()).anyMatch(BARE_EARS::contains);
+		return models != null && models.isAny(BARE_EARS);
 	}
 
 	/** Whether any hair or beard shows with headgear that hides the player's own hair. */
 	boolean showsHair(int equipmentId, boolean bodyB, Beard beard, int ownBeard)
 	{
-		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
-		ModelData[] headgear = models == null ? null : load(models.getWorld());
+		ModelData[] headgear = worldModels(ownChathead.itemModels(equipmentId, bodyB));
 		ModelData[] own = load(ownChathead.worldModels(ownBeard, bodyB));
 		return headgear != null && own != null && (hasHair(headgear) || beard != Beard.OWN || hasHair(own));
 	}
 
 	private static boolean hasHair(ModelData[] parts)
 	{
-		return Arrays.stream(parts).anyMatch(HeadBuilder::hasHair);
-	}
-
-	private static boolean hasHair(ModelData part)
-	{
-		for (short colour : part.getFaceColors())
-		{
-			if (colour == BASE_HAIR || colour == BASE_HAIR_SHADE)
-			{
-				return true;
-			}
-		}
-		return false;
+		return Arrays.stream(parts).anyMatch(part -> corners(part, facesIn(part, BASE_HAIR, BASE_HAIR_SHADE)).length > 0);
 	}
 
 	/**
@@ -2410,7 +2209,7 @@ class HeadBuilder
 	FaceExtras beardOnFace(int equipmentId, boolean bodyB, Beard beard, int ownBeard, int skin, int hair, int ownHair, boolean elfEars)
 	{
 		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
-		ModelData[] headgear = models == null ? null : load(models.getWorld());
+		ModelData[] headgear = worldModels(models);
 		int[] ownModels = ownChathead.worldModels(ownBeard, bodyB);
 		// Without a jaw of their own, the headgear hides it.
 		int[] beardModels = ownBeard == 0 ? ownModels : beardModels(beard, ownBeard, bodyB);
@@ -2431,8 +2230,8 @@ class HeadBuilder
 		int down = models.getWorldDown();
 		int start = faces(headgear);
 		// The headgear is there for the light where they meet, and to cover the beard as in the game.
-		ModelData data = client.mergeModels(Stream.concat(Arrays.stream(headgear), Arrays.stream(parts)
-			.map(part -> moved(part, -down, 0))).toArray(ModelData[]::new)).cloneColors().cloneTransparencies(true);
+		ModelData data = client.mergeModels(with(headgear, Arrays.stream(parts).map(part -> moved(part, -down, 0))
+			.toArray(ModelData[]::new))).cloneColors().cloneTransparencies(true);
 		data.recolor(BASE_SKIN, (short) skin).recolor(BASE_HAIR, (short) (hair >>> 16)).recolor(BASE_HAIR_SHADE, (short) hair);
 		boolean[] hidden = new boolean[data.getFaceCount()];
 		Model lit = data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z);
@@ -2450,19 +2249,19 @@ class HeadBuilder
 		float[] nearer = BeardCover.find(lit, bare, BEARD_PRIORITY, reach);
 		int[] covers = IntStream.range(0, start).filter(i -> nearer[i] > 0).toArray();
 		BitSet earTips = elfEars ? stretchEars(lit) : new BitSet();
-		int[][] corners = corners(lit);
-		int[] ears = IntStream.range(0, start).filter(i -> Arrays.stream(corners).anyMatch(corner -> earTips.get(corner[i]))).toArray();
+		int[][] corners = Meshes.corners(lit);
+		int[] ears = IntStream.range(0, start).filter(i -> Meshes.points(corners, i).anyMatch(earTips::get)).toArray();
 		int[] hairFaces = IntStream.concat(IntStream.range(0, hair == ownHair ? 0 : start).filter(i -> isHair[i]), Arrays.stream(ears)).toArray();
-		int[][] hairShades = Arrays.stream(colours(lit)).map(shades -> Arrays.stream(hairFaces).map(i -> shades[i]).toArray()).toArray(int[][]::new);
-		Arrays.fill(hairShades[2], hairFaces.length - ears.length, hairFaces.length, PlayerBody.HIDDEN);
+		int[][] hairShades = Arrays.stream(Meshes.colours(lit)).map(shades -> Arrays.stream(hairFaces).map(i -> shades[i]).toArray()).toArray(int[][]::new);
+		Arrays.fill(hairShades[2], hairFaces.length - ears.length, hairFaces.length, Meshes.HIDDEN);
 		Arrays.fill(hidden, 0, start, true);
 		int[] copied = IntStream.concat(Arrays.stream(covers), Arrays.stream(ears)).toArray();
 		Arrays.stream(copied).forEach(i -> hidden[i] = false);
 		Model model = hide(lit, hidden);
 		gatherSpare(model);
 		FaceCorners face = new FaceCorners();
-		face.addHeadgear(headgear, FACE_BOTTOM - down);
-		face.addJaw(own, -jawStart, FACE_BOTTOM, down);
+		face.add(headgear, 0, FACE_BOTTOM - down, 0, BASE_SKIN, ZOMBIE_SKIN);
+		face.add(own, -jawStart, FACE_BOTTOM, down);
 		// Which corner of the player's model each point stays on, and how much nearer it goes.
 		Map<Integer, Integer> pinned = new TreeMap<>();
 		Map<Integer, Float> front = new TreeMap<>();
@@ -2477,33 +2276,41 @@ class HeadBuilder
 			}
 		}
 		pinned.keySet().removeIf(earTips::get);
-		usedPoints(model).stream().filter(point -> !pinned.containsKey(point)).forEach(point ->
+		int first = -jawStart * corners.length;
+		for (ModelData part : own)
 		{
-			int corner = cornerAt(own, -jawStart, model, point, down);
-			if (corner != 0)
+			boolean[] all = facesIn(part);
+			for (int point : Meshes.usedPoints(model).stream().filter(point -> !pinned.containsKey(point)).toArray())
 			{
-				pinned.put(point, corner);
+				int corner = cornerAt(part, all, model.getVerticesX()[point], model.getVerticesY()[point] + down, model.getVerticesZ()[point]);
+				if (corner != -1)
+				{
+					pinned.put(point, first + corner);
+				}
 			}
-		});
-		return new FaceExtras(model, front.keySet().stream().mapToInt(Integer::intValue).toArray(),
-			front.values().stream().mapToDouble(Float::doubleValue).toArray(), face.corners(), face.places(),
-			pinned.keySet().stream().mapToInt(Integer::intValue).toArray(),
-			pinned.values().stream().mapToInt(Integer::intValue).toArray(), jawStart, faces(own), covers, hairFaces, hairShades);
+			first += part.getFaceCount() * corners.length;
+		}
+		return FaceExtras.builder().model(model).front(ints(front.keySet())).nearer(front.values().stream().mapToDouble(Float::doubleValue).toArray())
+			.corners(face.corners()).places(face.places()).pinned(ints(pinned.keySet())).pinnedTo(ints(pinned.values()))
+			.jawStart(jawStart).jawFaces(faces(own)).covers(covers).hair(hairFaces).hairShades(hairShades).build();
+	}
+
+	private static int[] ints(Collection<Integer> numbers)
+	{
+		return numbers.stream().mapToInt(Integer::intValue).toArray();
 	}
 
 	/** Moves the middle of a helm's bare ears out to where the tips of an elf's are. Returns those points. */
 	private static BitSet stretchEars(Model model)
 	{
 		BitSet tips = new BitSet();
-		float[][] places = places(model);
+		float[][] places = Meshes.places(model);
 		for (int point = 0; point < model.getVerticesCount(); point++)
 		{
 			if (Math.abs(places[0][point]) == BARE_EAR[0] && places[1][point] == BARE_EAR[1] && places[2][point] == BARE_EAR[2])
 			{
 				tips.set(point);
-				places[0][point] = Math.signum(places[0][point]) * BARE_EAR_TIP[0];
-				places[1][point] = BARE_EAR_TIP[1];
-				places[2][point] = BARE_EAR_TIP[2];
+				Meshes.put(places, point, Math.signum(places[0][point]) * BARE_EAR_TIP[0], BARE_EAR_TIP[1], BARE_EAR_TIP[2]);
 			}
 		}
 		return tips;
@@ -2514,38 +2321,11 @@ class HeadBuilder
 		return Arrays.stream(parts).mapToInt(ModelData::getFaceCount).sum();
 	}
 
-	/**
-	 * The corner of the player's own jaw where a beard's point is, or 0 if there's none.
-	 *
-	 * @param first where the jaw's faces start, counted from the end of the player's model
-	 * @param down how much lower the jaw is than the beard's model
-	 */
-	private static int cornerAt(ModelData[] jaw, int first, Model beard, int point, int down)
-	{
-		int before = first;
-		for (ModelData part : jaw)
-		{
-			int[][] corners = {part.getFaceIndices1(), part.getFaceIndices2(), part.getFaceIndices3()};
-			for (int i = 0; i < part.getFaceCount() * corners.length; i++)
-			{
-				int other = corners[i % corners.length][i / corners.length];
-				if (part.getVerticesX()[other] == beard.getVerticesX()[point] && part.getVerticesY()[other] == beard.getVerticesY()[point] + down
-					&& part.getVerticesZ()[other] == beard.getVerticesZ()[point])
-				{
-					return before * corners.length + i;
-				}
-			}
-			before += part.getFaceCount();
-		}
-		return 0;
-	}
-
 	/** The points of the front of glasses, without the arms behind it. */
 	private static int[] glassesFront(ModelData data, int start, int end)
 	{
-		int[][] corners = {data.getFaceIndices1(), data.getFaceIndices2(), data.getFaceIndices3()};
 		float[] z = data.getVerticesZ();
-		int[] points = IntStream.range(start, end).flatMap(face -> Arrays.stream(corners).mapToInt(corner -> corner[face])).distinct().toArray();
+		int[] points = Meshes.points(Meshes.corners(data), IntStream.range(start, end));
 		double back = Arrays.stream(points).mapToDouble(point -> z[point]).min().orElse(0) + GLASSES_FRONT;
 		return Arrays.stream(points).filter(point -> z[point] < back).toArray();
 	}
@@ -2561,10 +2341,10 @@ class HeadBuilder
 		{
 			return;
 		}
+		int[][] corners = Meshes.corners(data);
 		for (int face = start; face < end; face++)
 		{
-			hidden[face] = !points.get(data.getFaceIndices1()[face]) || !points.get(data.getFaceIndices2()[face])
-				|| !points.get(data.getFaceIndices3()[face]);
+			hidden[face] = !Meshes.points(corners, face).allMatch(points::get);
 		}
 	}
 
@@ -2574,47 +2354,37 @@ class HeadBuilder
 		private final List<Integer> corners = new ArrayList<>();
 		private final List<float[]> places = new ArrayList<>();
 
-		/** Adds the skin at the front of headgear, above this height. Its faces come first in the player's model. */
-		void addHeadgear(ModelData[] headgear, float bottom)
-		{
-			int before = 0;
-			for (ModelData part : headgear)
-			{
-				add(part, facesIn(part, BASE_SKIN, ZOMBIE_SKIN), before, bottom, 0);
-				before += part.getFaceCount();
-			}
-		}
-
-		/** Adds the player's own jaw, whose faces start here, as far down as that is from the headgear's models. */
-		void addJaw(ModelData[] jaw, int first, float bottom, int down)
+		/**
+		 * Adds those at the front of some parts, above a height.
+		 *
+		 * @param first where their faces start in the player's model, negative if counted from the end
+		 * @param down how much further down they are than the headgear's models
+		 * @param colours the colours of the faces that count, or none for all
+		 */
+		void add(ModelData[] parts, int first, float bottom, int down, short... colours)
 		{
 			int before = first;
-			for (ModelData part : jaw)
+			for (ModelData part : parts)
 			{
-				boolean[] all = new boolean[part.getFaceCount()];
-				Arrays.fill(all, true);
-				add(part, all, before, bottom, down);
-				before += part.getFaceCount();
-			}
-		}
-
-		private void add(ModelData part, boolean[] wanted, int before, float bottom, int down)
-		{
-			int[][] points = {part.getFaceIndices1(), part.getFaceIndices2(), part.getFaceIndices3()};
-			for (int i = 0; i < wanted.length * points.length; i++)
-			{
-				int point = points[i % points.length][i / points.length];
-				if (wanted[i / points.length] && part.getVerticesZ()[point] < 0 && part.getVerticesY()[point] < bottom)
+				int[][] points = Meshes.corners(part);
+				float[][] at = Meshes.places(part);
+				boolean[] wanted = facesIn(part, colours);
+				for (int i = 0; i < wanted.length * points.length; i++)
 				{
-					corners.add(before * points.length + i);
-					places.add(new float[]{part.getVerticesX()[point], part.getVerticesY()[point] - down, part.getVerticesZ()[point]});
+					int point = points[i % points.length][i / points.length];
+					if (wanted[i / points.length] && at[2][point] < 0 && at[1][point] < bottom)
+					{
+						corners.add(before * points.length + i);
+						places.add(new float[]{at[0][point], at[1][point] - down, at[2][point]});
+					}
 				}
+				before += part.getFaceCount();
 			}
 		}
 
 		int[] corners()
 		{
-			return corners.stream().mapToInt(Integer::intValue).toArray();
+			return ints(corners);
 		}
 
 		float[][] places()
@@ -2622,19 +2392,10 @@ class HeadBuilder
 			float[][] byAxis = new float[3][places.size()];
 			for (int i = 0; i < places.size(); i++)
 			{
-				for (int axis = 0; axis < byAxis.length; axis++)
-				{
-					byAxis[axis][i] = places.get(i)[axis];
-				}
+				Meshes.put(byAxis, i, places.get(i));
 			}
 			return byAxis;
 		}
-	}
-
-	/** How wide the back of a nose is. */
-	int noseWidth(boolean bodyB)
-	{
-		return 2 * (bodyB ? NOSE_B : NOSE_A)[0];
 	}
 
 	/** The shade of a nose's underside next to this shade. */
@@ -2649,46 +2410,27 @@ class HeadBuilder
 	 */
 	private static boolean hasFace(ModelData head, int out, int down, int tipDown, int back)
 	{
-		float[] x = head.getVerticesX();
-		float[] y = head.getVerticesY();
-		float[] z = head.getVerticesZ();
-		int[] a = head.getFaceIndices1();
-		int[] b = head.getFaceIndices2();
-		int[] c = head.getFaceIndices3();
-		for (int face = 0; face < head.getFaceCount(); face++)
-		{
-			boolean all = true;
-			boolean low = false;
-			for (int point : new int[]{a[face], b[face], c[face]})
-			{
-				all &= Math.abs(x[point]) <= out && z[point] <= back && (y[point] == down || y[point] == tipDown);
-				low |= y[point] == down;
-			}
-			if (all && low)
-			{
-				return true;
-			}
-		}
-		return false;
+		float[][] at = Meshes.places(head);
+		int[][] corners = Meshes.corners(head);
+		return IntStream.range(0, head.getFaceCount()).anyMatch(face -> Meshes.points(corners, face).anyMatch(point -> at[1][point] == down)
+			&& Meshes.points(corners, face).allMatch(point -> Math.abs(at[0][point]) <= out && at[2][point] <= back
+				&& (at[1][point] == down || at[1][point] == tipDown)));
 	}
 
 	/** Moves the nose's underside into place, two faces from this one on, in darker shades of the nose around it. */
 	private static void closeNose(Model model, int start, boolean[] skin)
 	{
-		int[][] corners = corners(model);
-		int[][] colours = colours(model);
-		int[][] facing = facing(model);
-		float[] x = model.getVerticesX();
-		float[] y = model.getVerticesY();
-		float[] z = model.getVerticesZ();
+		int[][] corners = Meshes.corners(model);
+		int[][] colours = Meshes.colours(model);
+		int[][] facing = Meshes.facing(model);
+		float[][] places = Meshes.places(model);
 		// Its points, with the matching head point and shade of each.
-		int[] points = IntStream.range(start, start + 2).flatMap(face -> Arrays.stream(corners).mapToInt(corner -> corner[face]))
-			.distinct().toArray();
+		int[] points = Meshes.points(corners, IntStream.range(start, start + 2));
 		int[] others = new int[points.length];
 		int[] shades = new int[points.length];
 		for (int point : points)
 		{
-			y[point] += NOSE_APART;
+			places[1][point] += NOSE_APART;
 		}
 		for (int face = 0; face < start; face++)
 		{
@@ -2697,7 +2439,7 @@ class HeadBuilder
 				int point = corners[i][face];
 				for (int k = 0; k < points.length; k++)
 				{
-					if (x[points[k]] == x[point] && y[points[k]] == y[point] && z[points[k]] == z[point])
+					if (Meshes.away(places, points[k], places, point) == 0)
 					{
 						others[k] = point;
 						shades[k] = colours[i][face];
@@ -2732,23 +2474,9 @@ class HeadBuilder
 	/** How far back the front one of a piece's points at this place is, or 0 for none. */
 	private static float front(ModelData piece, int x, int y)
 	{
-		float front = 0;
-		for (int point = 0; point < piece.getVerticesCount(); point++)
-		{
-			if (piece.getVerticesX()[point] == x && piece.getVerticesY()[point] == y)
-			{
-				front = Math.min(front, piece.getVerticesZ()[point]);
-			}
-		}
-		return front;
-	}
-
-	/** Moves a point of a piece that has its own list of points. */
-	private static void place(ModelData piece, int point, float x, float y, float z)
-	{
-		piece.getVerticesX()[point] = x;
-		piece.getVerticesY()[point] = y;
-		piece.getVerticesZ()[point] = z;
+		float[][] places = Meshes.places(piece);
+		return (float) IntStream.range(0, piece.getVerticesCount()).filter(point -> places[0][point] == x && places[1][point] == y)
+			.mapToDouble(point -> Math.min(0, places[2][point])).min().orElse(0);
 	}
 
 	/** Which faces of a head's pieces are built-in earrings and the like, which it's worn without. */
@@ -2763,7 +2491,8 @@ class HeadBuilder
 		boolean[] all = new boolean[0];
 		for (int i = 0; i < parts.length; i++)
 		{
-			boolean[] faces = facesIn(parts[i], builtIn.getOrDefault(models[i], new short[0]));
+			short[] colours = builtIn.get(models[i]);
+			boolean[] faces = colours == null ? new boolean[parts[i].getFaceCount()] : facesIn(parts[i], colours);
 			int start = all.length;
 			all = Arrays.copyOf(all, start + faces.length);
 			System.arraycopy(faces, 0, all, start, faces.length);
@@ -2774,32 +2503,16 @@ class HeadBuilder
 	/** Shrinks the marked faces to a point that no shown face uses, so they don't affect the shading of the others. */
 	private static void shrinkFaces(ModelData data, boolean[] hidden)
 	{
-		int[] a = data.getFaceIndices1();
-		int[] b = data.getFaceIndices2();
-		int[] c = data.getFaceIndices3();
-		boolean[] used = new boolean[data.getVerticesCount()];
-		for (int face = 0; face < hidden.length; face++)
-		{
-			if (!hidden[face])
-			{
-				used[a[face]] = true;
-				used[b[face]] = true;
-				used[c[face]] = true;
-			}
-		}
-		int spare = 0;
-		while (spare < used.length && used[spare])
-		{
-			spare++;
-		}
+		int[][] corners = Meshes.corners(data);
+		BitSet used = new BitSet();
+		IntStream.range(0, hidden.length).filter(face -> !hidden[face]).flatMap(face -> Meshes.points(corners, face)).forEach(used::set);
+		int spare = used.nextClearBit(0);
 		for (int face = 0; face < hidden.length; face++)
 		{
 			if (hidden[face])
 			{
-				int point = spare < used.length ? spare : a[face];
-				a[face] = point;
-				b[face] = point;
-				c[face] = point;
+				int point = spare < data.getVerticesCount() ? spare : corners[0][face];
+				corners[0][face] = corners[1][face] = corners[2][face] = point;
 			}
 		}
 	}

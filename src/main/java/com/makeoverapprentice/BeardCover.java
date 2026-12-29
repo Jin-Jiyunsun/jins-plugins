@@ -20,8 +20,8 @@ final class BeardCover
 	private BeardCover(Model model, float most)
 	{
 		this.most = most;
-		places = HeadBuilder.places(model);
-		corners = HeadBuilder.corners(model);
+		places = Meshes.places(model);
+		corners = Meshes.corners(model);
 	}
 
 	/**
@@ -88,13 +88,8 @@ final class BeardCover
 	{
 		for (float[] along : places)
 		{
-			float a = along[corners[0][face]];
-			float b = along[corners[1][face]];
-			float c = along[corners[2][face]];
-			float d = along[corners[0][other]];
-			float e = along[corners[1][other]];
-			float f = along[corners[2][other]];
-			if (Math.min(a, Math.min(b, c)) - Math.max(d, Math.max(e, f)) > most || Math.min(d, Math.min(e, f)) - Math.max(a, Math.max(b, c)) > most)
+			if (Meshes.least(along, corners, face) - Meshes.most(along, corners, other) > most
+				|| Meshes.least(along, corners, other) - Meshes.most(along, corners, face) > most)
 			{
 				return true;
 			}

@@ -23,7 +23,7 @@ class InsideHead
 	private static final int EDGE_SEEN = 6;
 	// The penalty per unit away from the middle of the head.
 	private static final double AWAY = 0.2;
-	private static final int MIDDLE_HEIGHT = 181;
+	private static final double[] HEAD_MIDDLE = {0, -181, 0};
 	// Faces closer than this in front of a point don't cover it.
 	private static final double NEAR = 0.3;
 	// The least size of the triangle, as the square of twice its area.
@@ -47,34 +47,27 @@ class InsideHead
 
 	private final int[] faces;
 	private final int[][] corners;
-	private final float[] x;
-	private final float[] y;
-	private final float[] z;
+	private final float[][] rest;
 	// The points as seen from a side: right, up and near.
 	private final float[] seenAt;
 	// The corners of the faces that face that side: a, b and c in turn.
 	private final float[] flat;
 
 	/** Takes the worn head's visible faces and its rest positions. */
-	InsideHead(Model head, IntPredicate shows, float[] x, float[] y, float[] z)
+	InsideHead(Model head, IntPredicate shows, float[][] rest)
 	{
-		corners = HeadBuilder.corners(head);
+		corners = Meshes.corners(head);
 		faces = IntStream.range(0, head.getFaceCount()).filter(shows).toArray();
 		flat = new float[faces.length * 9];
-		seenAt = new float[x.length * 3];
-		this.x = x;
-		this.y = y;
-		this.z = z;
+		seenAt = new float[rest[0].length * 3];
+		this.rest = rest;
 	}
 
 	/** The three points whose triangle is seen the least, or null if all can be seen. */
-	int[] find(int[] points, float[] pointX, float[] pointY, float[] pointZ)
+	int[] find(int[] points, float[][] own)
 	{
-		double[][] places = new double[points.length][];
-		for (int i = 0; i < points.length; i++)
-		{
-			places[i] = new double[]{pointX[points[i]], pointY[points[i]], pointZ[points[i]]};
-		}
+		double[][] places = Arrays.stream(points).mapToObj(point -> new double[]{own[0][point], own[1][point], own[2][point]})
+			.toArray(double[][]::new);
 		int most = MOST_SEEN;
 		int[] seen = seen(places, most);
 		if (Arrays.stream(seen).filter(from -> from <= MOST_SEEN).count() < ENOUGH)
@@ -105,8 +98,7 @@ class InsideHead
 						continue;
 					}
 					double[] middle = middle(places[a], places[b], places[c]);
-					score += AWAY * Math.sqrt(middle[0] * middle[0] + (middle[1] + MIDDLE_HEIGHT) * (middle[1] + MIDDLE_HEIGHT)
-						+ middle[2] * middle[2]);
+					score += AWAY * apart(middle, HEAD_MIDDLE);
 					int at = TRIES;
 					for (; at > 0 && score < scores[at - 1]; at--)
 					{
@@ -162,7 +154,7 @@ class InsideHead
 			int count = flatten(side);
 			for (int i = 0; i < places.length; i++)
 			{
-				if (seen[i] <= most && !isCovered(along(places[i], side[1]), along(places[i], side[2]), along(places[i], side[0]), count))
+				if (seen[i] <= most && !isCovered(Viewpoint.dot(places[i], side[1]), Viewpoint.dot(places[i], side[2]), Viewpoint.dot(places[i], side[0]), count))
 				{
 					seen[i]++;
 				}
@@ -177,6 +169,9 @@ class InsideHead
 		double[] near = side[0];
 		double[] right = side[1];
 		double[] up = side[2];
+		float[] x = rest[0];
+		float[] y = rest[1];
+		float[] z = rest[2];
 		for (int i = 0; i < x.length; i++)
 		{
 			seenAt[i * 3] = (float) (x[i] * right[0] + y[i] * right[1] + z[i] * right[2]);
@@ -228,11 +223,6 @@ class InsideHead
 			}
 		}
 		return false;
-	}
-
-	private static double along(double[] place, double[] way)
-	{
-		return place[0] * way[0] + place[1] * way[1] + place[2] * way[2];
 	}
 
 	/** The middle between places. */

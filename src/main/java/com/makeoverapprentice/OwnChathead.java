@@ -17,11 +17,11 @@ final class OwnChathead
 	// Where the settings of hairstyles and beards are, and those of items.
 	private static final int KITS = 3;
 	private static final int ITEMS = 10;
+	private static final ItemModels NONE = new ItemModels(new int[0], new int[0], 0);
 
 	private final Client client;
 	// What's been read so far, with null for unreadable files.
-	private final Map<Integer, int[]> known = new Recent<>(20);
-	private final Map<Integer, ItemModels> knownItems = new Recent<>(100);
+	private final Map<Integer, ItemModels> known = new Recent<>(120);
 
 	OwnChathead(Client client)
 	{
@@ -36,43 +36,8 @@ final class OwnChathead
 	@Nullable
 	int[] models(int equipmentId, boolean bodyB)
 	{
-		if (equipmentId < PlayerComposition.KIT_OFFSET)
-		{
-			return new int[0];
-		}
-		if (equipmentId >= PlayerComposition.ITEM_OFFSET)
-		{
-			ItemModels item = itemModels(equipmentId, bodyB);
-			return item == null ? null : item.getChathead();
-		}
-		return kitModels(equipmentId, false);
-	}
-
-	/** The models of a worn item, by equipment id, or null if unknown. */
-	@Nullable
-	ItemModels itemModels(int equipmentId, boolean bodyB)
-	{
-		int key = equipmentId * 2 + (bodyB ? 1 : 0);
-		if (knownItems.containsKey(key))
-		{
-			return knownItems.get(key);
-		}
-		byte[] file = client.getIndexConfig().loadData(ITEMS, equipmentId - PlayerComposition.ITEM_OFFSET);
-		if (file == null)
-		{
-			return null;
-		}
-		ItemModels models = null;
-		try
-		{
-			models = itemModels(ByteBuffer.wrap(file), bodyB);
-		}
-		catch (BufferUnderflowException e)
-		{
-			// The file has another layout.
-		}
-		knownItems.put(key, models);
-		return models;
+		ItemModels models = equipmentId < PlayerComposition.KIT_OFFSET ? NONE : itemModels(equipmentId, bodyB);
+		return models == null ? null : models.getChathead();
 	}
 
 	/**
@@ -82,31 +47,31 @@ final class OwnChathead
 	@Nullable
 	int[] worldModels(int equipmentId, boolean bodyB)
 	{
-		if (equipmentId >= PlayerComposition.ITEM_OFFSET)
-		{
-			ItemModels item = itemModels(equipmentId, bodyB);
-			return item == null ? null : IntStream.of(item.getWorld()).limit(1).toArray();
-		}
-		return equipmentId < PlayerComposition.KIT_OFFSET ? new int[0] : kitModels(equipmentId, true);
+		ItemModels models = equipmentId < PlayerComposition.KIT_OFFSET ? NONE : itemModels(equipmentId, bodyB);
+		return models == null ? null
+			: IntStream.of(models.getWorld()).limit(equipmentId < PlayerComposition.ITEM_OFFSET ? Integer.MAX_VALUE : 1).toArray();
 	}
 
+	/** The models of a worn item, a hairstyle or a beard, by equipment id, or null if unknown. */
 	@Nullable
-	private int[] kitModels(int equipmentId, boolean world)
+	ItemModels itemModels(int equipmentId, boolean bodyB)
 	{
-		int key = equipmentId * 2 + (world ? 1 : 0);
+		int key = equipmentId * 2 + (bodyB ? 1 : 0);
 		if (known.containsKey(key))
 		{
 			return known.get(key);
 		}
-		byte[] file = client.getIndexConfig().loadData(KITS, equipmentId - PlayerComposition.KIT_OFFSET);
+		boolean kit = equipmentId < PlayerComposition.ITEM_OFFSET;
+		byte[] file = client.getIndexConfig().loadData(kit ? KITS : ITEMS,
+			equipmentId - (kit ? PlayerComposition.KIT_OFFSET : PlayerComposition.ITEM_OFFSET));
 		if (file == null)
 		{
 			return null;
 		}
-		int[] models = null;
+		ItemModels models = null;
 		try
 		{
-			models = kitModels(ByteBuffer.wrap(file), world);
+			models = kit ? kitModels(ByteBuffer.wrap(file)) : itemModels(ByteBuffer.wrap(file), bodyB);
 		}
 		catch (BufferUnderflowException e)
 		{
@@ -116,20 +81,17 @@ final class OwnChathead
 		return models;
 	}
 
-	/**
-	 * @param world whether to give the world models rather than the dialogue ones
-	 */
 	@Nullable
-	private static int[] kitModels(ByteBuffer file, boolean world)
+	private static ItemModels kitModels(ByteBuffer file)
 	{
-		int[] models = new int[10];
-		int[] worldModels = new int[0];
+		int[] chathead = new int[10];
+		int[] world = new int[0];
 		while (true)
 		{
 			int property = file.get() & 0xFF;
 			if (property == 0)
 			{
-				return world ? worldModels : IntStream.of(models).filter(model -> model > 0).toArray();
+				return new ItemModels(present(chathead), world, 0);
 			}
 			else if (property == 1)
 			{
@@ -137,19 +99,15 @@ final class OwnChathead
 			}
 			else if (property == 2 || property == 5)
 			{
-				worldModels = new int[file.get() & 0xFF];
-				for (int i = 0; i < worldModels.length; i++)
+				world = new int[file.get() & 0xFF];
+				for (int i = 0; i < world.length; i++)
 				{
-					worldModels[i] = property == 2 ? file.getShort() & 0xFFFF : file.getInt();
+					world[i] = property == 2 ? file.getShort() & 0xFFFF : file.getInt();
 				}
 			}
-			else if (property >= 60 && property < 70)
+			else if (property >= 60 && property < 80)
 			{
-				models[property - 60] = file.getShort() & 0xFFFF;
-			}
-			else if (property >= 70 && property < 80)
-			{
-				models[property - 70] = file.getInt();
+				chathead[property % 10] = property < 70 ? file.getShort() & 0xFFFF : file.getInt();
 			}
 			else if (property != 3)
 			{
@@ -170,8 +128,7 @@ final class OwnChathead
 			int property = file.get() & 0xFF;
 			if (property == 0)
 			{
-				return new ItemModels(IntStream.of(chathead).filter(model -> model > 0).toArray(),
-					IntStream.of(world).filter(model -> model > 0).toArray(), worldDown);
+				return new ItemModels(present(chathead), present(world), worldDown);
 			}
 			else if (property >= 45 && property <= 50)
 			{
@@ -199,6 +156,11 @@ final class OwnChathead
 				return null;
 			}
 		}
+	}
+
+	private static int[] present(int[] models)
+	{
+		return IntStream.of(models).filter(model -> model > 0).toArray();
 	}
 
 	/** Skips an item's property. Returns false for an unknown one. */

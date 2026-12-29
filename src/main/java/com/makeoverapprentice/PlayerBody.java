@@ -37,8 +37,6 @@ final class PlayerBody
 	private static final int MOST_KNOWN = 4;
 	// The lowest that hair reaches in the standing pose, with room to spare.
 	private static final int LOWEST_HAIR = -130;
-	// The game's mark for a face that isn't drawn, in place of its third colour.
-	static final int HIDDEN = -2;
 
 	/** One of the game's models of the player, and their own head in it. */
 	@Getter
@@ -47,10 +45,8 @@ final class PlayerBody
 	{
 		private final HeadFaces.Ranges ranges;
 		private final HeadFit fit;
-		/** The standing positions of the head's points, by point of the model. */
-		private final float[] restX;
-		private final float[] restY;
-		private final float[] restZ;
+		/** The standing positions of the head's points, by axis and point of the model. */
+		private final float[][] rest;
 		/** The standing positions of the upper body's face corners, by axis. */
 		private final float[][] body;
 		// Those faces and their colours then.
@@ -66,9 +62,8 @@ final class PlayerBody
 		// The original corners of turned faces, and the model's corner lists.
 		private final Map<Integer, int[]> turned = new HashMap<>();
 		private int[][] corners;
-		// The original second and third corners while faces are flat, and whether any are now.
+		// The original corners while hidden faces are flat, else null.
 		private int[][] round;
-		private boolean flat;
 		// The original values of changed light, by place and list, and the model's lists: three of corner shades, then
 		// three of point normals.
 		private final Map<Integer, Integer> relit = new HashMap<>();
@@ -78,12 +73,12 @@ final class PlayerBody
 		void hide(int face)
 		{
 			hiding.set(face);
-			if (colours[face] != HIDDEN)
+			if (colours[face] != Meshes.HIDDEN)
 			{
 				shown[face] = colours[face];
-				colours[face] = HIDDEN;
+				colours[face] = Meshes.HIDDEN;
 			}
-			hidden = shown[face] == HIDDEN ? hidden : face;
+			hidden = shown[face] == Meshes.HIDDEN ? hidden : face;
 		}
 
 		/**
@@ -93,7 +88,7 @@ final class PlayerBody
 		int bodyPoint(Model model, int corner)
 		{
 			int entry = corner / bodyColours.length;
-			int[][] now = HeadBuilder.colours(model);
+			int[][] now = Meshes.colours(model);
 			int best = -1;
 			int least = bodyFaces.length;
 			int farthest = Math.max(ranges.getFaceCount(), bodyFaces[entry]);
@@ -112,7 +107,7 @@ final class PlayerBody
 					best = bodyFaces[entry] + moved;
 				}
 			}
-			return best == -1 ? -1 : HeadBuilder.corners(model)[corner % bodyColours.length][best];
+			return best == -1 ? -1 : Meshes.corners(model)[corner % bodyColours.length][best];
 		}
 
 		/** Whether one of the upper body's faces has its colours this many places further on in the model. */
@@ -139,13 +134,13 @@ final class PlayerBody
 			restore();
 			hiding.clear();
 			shown = shown == null ? new int[colours.length] : shown;
-			Arrays.fill(shown, HIDDEN);
+			Arrays.fill(shown, Meshes.HIDDEN);
 		}
 
 		/** Whether the head is still hidden, as other plugins can undo it. */
 		boolean isHidden()
 		{
-			return hidden != -1 && colours[hidden] == HIDDEN;
+			return hidden != -1 && colours[hidden] == Meshes.HIDDEN;
 		}
 
 		/** Gives a face other corners. Needs this frame's corner lists, see follow. */
@@ -169,38 +164,25 @@ final class PlayerBody
 		/** Takes this frame's corner lists, which all of the model's copies share. */
 		void follow(Model model)
 		{
-			corners = HeadBuilder.corners(model);
+			corners = Meshes.corners(model);
 		}
 
-		/** Makes the faces that are hidden while worn so flat that other plugins skip them, until unflatten. */
+		/** Makes hidden faces so flat that other plugins skip them, until unflatten. */
 		void flatten()
 		{
-			if (flat || corners == null || shown == null)
+			if (round == null && corners != null)
 			{
-				return;
-			}
-			int count = colours.length;
-			round = round == null ? new int[2][count] : round;
-			System.arraycopy(corners[1], 0, round[0], 0, count);
-			System.arraycopy(corners[2], 0, round[1], 0, count);
-			flat = true;
-			for (int face = 0; face < count; face++)
-			{
-				if (shown[face] != HIDDEN)
-				{
-					corners[1][face] = corners[0][face];
-					corners[2][face] = corners[0][face];
-				}
+				round = Meshes.copy(corners);
+				hiding.stream().forEach(face -> corners[2][face] = corners[1][face] = corners[0][face]);
 			}
 		}
 
 		void unflatten()
 		{
-			if (flat)
+			if (round != null)
 			{
-				System.arraycopy(round[0], 0, corners[1], 0, colours.length);
-				System.arraycopy(round[1], 0, corners[2], 0, colours.length);
-				flat = false;
+				Meshes.copy(round, corners, 0, colours.length);
+				round = null;
 			}
 		}
 
@@ -213,8 +195,8 @@ final class PlayerBody
 			{
 				return;
 			}
-			int[][] shades = HeadBuilder.colours(model);
-			int[][] facing = HeadBuilder.facing(model);
+			int[][] shades = Meshes.colours(model);
+			int[][] facing = Meshes.facing(model);
 			lights = new int[][]{shades[0], shades[1], shades[2], facing[0], facing[1], facing[2]};
 			for (int[] corner : corners)
 			{
@@ -238,7 +220,7 @@ final class PlayerBody
 		/** The third colour of a face before it was hidden. */
 		int original(int face)
 		{
-			return colours[face] == HIDDEN && shown != null ? shown[face] : colours[face];
+			return colours[face] == Meshes.HIDDEN && shown != null ? shown[face] : colours[face];
 		}
 
 		/** Undoes all hiding, turning and lighting done here. */
@@ -259,7 +241,7 @@ final class PlayerBody
 			// Also if nothing is hidden, as another plugin can have put back a list from when the head was.
 			for (int face = 0; shown != null && face < colours.length; face++)
 			{
-				colours[face] = colours[face] == HIDDEN ? shown[face] : colours[face];
+				colours[face] = colours[face] == Meshes.HIDDEN ? shown[face] : colours[face];
 			}
 			hidden = -1;
 		}
@@ -344,8 +326,7 @@ final class PlayerBody
 			animation = playing;
 			failedTick = -1;
 		}
-		model = player.getModel();
-		found = model == null ? null : known.get(model.getFaceColors3());
+		found = ask(player);
 		if (model != null && found == null && failedTick != client.getTickCount())
 		{
 			found = find(player, composition);
@@ -375,8 +356,7 @@ final class PlayerBody
 		if (same && found != null)
 		{
 			// Asked for before anything is taken off, so the game stores it under the current look.
-			model = player.getModel();
-			Found seen = model == null ? null : known.get(model.getFaceColors3());
+			Found seen = ask(player);
 			if (model == null || seen != null)
 			{
 				takeOff(composition);
@@ -390,7 +370,7 @@ final class PlayerBody
 		takeOff(composition);
 		boolean differs = shows(realLook[KitType.HEAD.getIndex()])
 			|| realLook[KitType.HAIR.getIndex()] != changedLook[KitType.HAIR.getIndex()];
-		int left = bareHash(composition);
+		int left = bareKey(composition).hashCode();
 		boolean anew = left != bare || found == null || unknown && differs;
 		if (left != bare)
 		{
@@ -398,8 +378,7 @@ final class PlayerBody
 		}
 		bare = left;
 		tell(composition, anew);
-		model = player.getModel();
-		found = model == null ? null : known.get(model.getFaceColors3());
+		found = ask(player);
 		if (model != null && found == null && differs && !anew && !right.contains(print(model)))
 		{
 			// Another plugin may have asked for this model while the headgear was on.
@@ -412,6 +391,14 @@ final class PlayerBody
 			found = find(player, composition);
 		}
 		return found;
+	}
+
+	/** Asks for this frame's model. Returns what's known about it, or null. */
+	@Nullable
+	private Found ask(Player player)
+	{
+		model = player.getModel();
+		return model == null ? null : known.get(model.getFaceColors3());
 	}
 
 	/** Tells the game that the look has changed. */
@@ -494,7 +481,7 @@ final class PlayerBody
 			failedTick = client.getTickCount();
 			return null;
 		}
-		List<Integer> key = standingKey(composition);
+		List<Integer> key = bareKey(composition);
 		Standing places = standing.get(key);
 		if (places == null || places.head[0].length != corners.length)
 		{
@@ -516,18 +503,13 @@ final class PlayerBody
 		}
 
 		// The head's corners are in the same order in both models.
-		int vertices = model.getVerticesCount();
-		float[] restX = new float[vertices];
-		float[] restY = new float[vertices];
-		float[] restZ = new float[vertices];
+		float[][] rest = new float[3][model.getVerticesCount()];
 		for (int i = 0; i < corners.length; i++)
 		{
-			restX[corners[i]] = places.head[0][i];
-			restY[corners[i]] = places.head[1][i];
-			restZ[corners[i]] = places.head[2][i];
+			Meshes.put(rest, corners[i], places.head, i);
 		}
 		// Without the neck, which bends with the body.
-		HeadFit fit = HeadFit.of(Arrays.stream(corners).distinct().filter(point -> restY[point] < NECK_TOP).toArray(), restX, restY, restZ);
+		HeadFit fit = HeadFit.of(Arrays.stream(corners).distinct().filter(point -> rest[1][point] < NECK_TOP).toArray(), rest);
 		if (fit == null)
 		{
 			failedTick = client.getTickCount();
@@ -538,7 +520,7 @@ final class PlayerBody
 			showHead();
 			known.clear();
 		}
-		Found found = new Found(ranges, fit, restX, restY, restZ, places.body, places.faces, places.colours, model.getFaceColors3());
+		Found found = new Found(ranges, fit, rest, places.body, places.faces, places.colours, model.getFaceColors3());
 		known.put(found.colours, found);
 		return found;
 	}
@@ -605,9 +587,9 @@ final class PlayerBody
 			}
 			int[] head = ranges.corners(model);
 			int[] faces = bodyFaces(ranges, headBuilder.hatFaces(headgear(composition), composition.getGender() == 1));
-			int[][] corners = HeadBuilder.corners(model);
-			int[] body = Arrays.stream(faces).flatMap(face -> Arrays.stream(corners).mapToInt(corner -> corner[face])).toArray();
-			return new Standing(places(head), places(body), faces, Arrays.stream(HeadBuilder.colours(model))
+			int[][] corners = Meshes.corners(model);
+			int[] body = Arrays.stream(faces).flatMap(face -> Meshes.points(corners, face)).toArray();
+			return new Standing(places(head), places(body), faces, Arrays.stream(Meshes.colours(model))
 				.map(list -> Arrays.stream(faces).map(face -> list[face]).toArray()).toArray(int[][]::new));
 		}
 		finally
@@ -664,18 +646,6 @@ final class PlayerBody
 		return hash;
 	}
 
-	/** The same without headgear, for any equipment list. */
-	private static int bareHash(PlayerComposition composition)
-	{
-		int hash = composition.getGender() * 31 + Arrays.hashCode(composition.getColors());
-		for (KitType slot : KitType.values())
-		{
-			hash = slot == KitType.HEAD ? hash : (hash * 31 + composition.getEquipmentIds()[slot.getIndex()]) * 31
-				+ hash(composition.getColorTextureOverride(slot));
-		}
-		return hash;
-	}
-
 	/** A hash of a slot's replaced colours. */
 	static int hash(@Nullable ColorTextureOverride override)
 	{
@@ -686,30 +656,21 @@ final class PlayerBody
 	private int[] bodyFaces(HeadFaces.Ranges ranges, int hat)
 	{
 		int[] shown = model.getFaceColors3();
-		int[][] corners = HeadBuilder.corners(model);
+		int[][] corners = Meshes.corners(model);
 		float[] y = model.getVerticesY();
 		// Only smooth faces share their light.
 		return IntStream.range(hat, model.getFaceCount()).filter(face -> shown[face] >= 0 && !ranges.contains(face)
-			&& Math.min(y[corners[0][face]], Math.min(y[corners[1][face]], y[corners[2][face]])) < LOWEST_HAIR).toArray();
+			&& Meshes.least(y, corners, face) < LOWEST_HAIR).toArray();
 	}
 
 	/** The positions of points of the model, by axis. */
 	private float[][] places(int[] points)
 	{
-		float[][] axes = {model.getVerticesX(), model.getVerticesY(), model.getVerticesZ()};
-		float[][] places = new float[axes.length][points.length];
-		for (int axis = 0; axis < axes.length; axis++)
-		{
-			for (int i = 0; i < points.length; i++)
-			{
-				places[axis][i] = axes[axis][points[i]];
-			}
-		}
-		return places;
+		return Meshes.places(Meshes.places(model), points);
 	}
 
-	/** A key for what the standing pose of the head depends on. */
-	private static List<Integer> standingKey(PlayerComposition composition)
+	/** A key for everything but the headgear, which the standing pose of the head depends on. */
+	private static List<Integer> bareKey(PlayerComposition composition)
 	{
 		List<Integer> key = new ArrayList<>();
 		key.add(composition.getGender());

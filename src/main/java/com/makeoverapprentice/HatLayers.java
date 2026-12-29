@@ -53,8 +53,7 @@ class HatLayers
 				y[point] -= y[point] > APART ? APART : HatFit.APART;
 			}
 		}
-		// Clears the measured bounds.
-		model.translate(0, 0, 0);
+		Meshes.measure(model);
 		int[] shown = model.getFaceColors3();
 		byte[] orders = model.getFaceRenderPriorities();
 		int[][] layers = new int[BY_DISTANCE][];
@@ -67,14 +66,14 @@ class HatLayers
 			int[] own = IntStream.range(start + i * faces, start + (i + 1) * faces)
 				.filter(face -> orders == null || orders[face] == order).toArray();
 			IntStream.range(start + i * faces, start + (i + 1) * faces)
-				.filter(face -> orders != null && orders[face] != order).forEach(face -> shown[face] = -2);
+				.filter(face -> orders != null && orders[face] != order).forEach(face -> shown[face] = Meshes.HIDDEN);
 			if (order != HeadBuilder.HEAD_PRIORITY && order < BY_DISTANCE)
 			{
-				layers[order] = points(model, IntStream.of(own).filter(face -> shown[face] != -2));
+				layers[order] = Meshes.points(Meshes.corners(model), IntStream.of(own).filter(face -> shown[face] != Meshes.HIDDEN));
 				IntStream.of(own).forEach(face -> layered[face] = true);
 			}
 		}
-		int[] rest = points(model, IntStream.range(0, model.getFaceCount()).filter(face -> shown[face] != -2 && !layered[face]));
+		int[] rest = Meshes.points(Meshes.corners(model), IntStream.range(0, model.getFaceCount()).filter(face -> shown[face] != Meshes.HIDDEN && !layered[face]));
 		return new HatLayers(
 			IntStream.range(HeadBuilder.HEAD_PRIORITY + 1, BY_DISTANCE).filter(order -> layers[order] != null)
 				.mapToObj(order -> layers[order]).toArray(int[][]::new),
@@ -83,18 +82,10 @@ class HatLayers
 			rest);
 	}
 
-	private static int[] points(Model model, IntStream faces)
-	{
-		int[] a = model.getFaceIndices1();
-		int[] b = model.getFaceIndices2();
-		int[] c = model.getFaceIndices3();
-		return faces.flatMap(face -> IntStream.of(a[face], b[face], c[face])).distinct().toArray();
-	}
-
 	/** Moves the layers into place for this camera position. */
 	void place(Model head, double[] camera)
 	{
-		float[][] places = {head.getVerticesX(), head.getVerticesY(), head.getVerticesZ()};
+		float[][] places = Meshes.places(head);
 		double[] ahead = new double[places.length];
 		for (int axis = 0; axis < places.length; axis++)
 		{

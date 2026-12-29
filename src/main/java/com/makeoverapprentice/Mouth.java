@@ -104,11 +104,10 @@ final class Mouth
 			// Merging reorders and joins points, but keeps the faces' order.
 			for (int face = 0; own != null && own.length == part.getVerticesCount() && face < part.getFaceCount(); face++)
 			{
-				if (!hidden[start + face])
+				for (int corner = 0; corner < 3 && !hidden[start + face]; corner++)
 				{
-					label(labels, head.getFaceIndices1()[start + face], own[part.getFaceIndices1()[face]]);
-					label(labels, head.getFaceIndices2()[start + face], own[part.getFaceIndices2()[face]]);
-					label(labels, head.getFaceIndices3()[start + face], own[part.getFaceIndices3()[face]]);
+					int point = Meshes.corners(head)[corner][start + face];
+					labels[point] = labels[point] == -1 ? own[Meshes.corners(part)[corner][face]] : labels[point];
 				}
 			}
 			start += part.getFaceCount();
@@ -116,15 +115,6 @@ final class Mouth
 		int[] jaw = IntStream.range(0, labels.length).filter(point -> JAW.contains(labels[point])).toArray();
 		int[] hinge = IntStream.range(0, labels.length).filter(point -> labels[point] == HINGE).toArray();
 		return jaw.length == 0 ? null : new Mouth(jaw, hinge);
-	}
-
-	/** Labels a point, unless it already has a label. */
-	private static void label(int[] labels, int point, int label)
-	{
-		if (labels[point] == -1)
-		{
-			labels[point] = label;
-		}
 	}
 
 	/**

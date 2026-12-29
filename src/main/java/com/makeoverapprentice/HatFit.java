@@ -1,6 +1,7 @@
 package com.makeoverapprentice;
 
 import java.util.Arrays;
+import java.util.stream.IntStream;
 import net.runelite.api.Mesh;
 import net.runelite.api.Model;
 import net.runelite.api.ModelData;
@@ -205,26 +206,14 @@ final class HatFit
 	 */
 	static boolean covers(ModelData head, boolean[] band, ModelData[] hat, int down)
 	{
-		int[][] corners = {head.getFaceIndices1(), head.getFaceIndices2(), head.getFaceIndices3()};
-		int[] faces = new int[band.length];
-		int count = 0;
-		for (int face = 0; face < band.length; face++)
-		{
-			if (band[face])
-			{
-				faces[count++] = face;
-			}
-		}
 		double[][] places = places(head, 0, false);
 		int covered = 0;
-		int[] points = points(corners, faces, count, head.getVerticesCount());
+		int[] points = Meshes.points(Meshes.corners(head), IntStream.range(0, band.length).filter(face -> band[face]));
 		Faces[] parts = new Faces[hat.length];
 		for (int i = 0; i < hat.length; i++)
 		{
-			int[] all = new int[hat[i].getFaceCount()];
-			Arrays.setAll(all, face -> face);
-			parts[i] = new Faces(places(hat[i], down, false),
-				new int[][]{hat[i].getFaceIndices1(), hat[i].getFaceIndices2(), hat[i].getFaceIndices3()}, all, all.length);
+			int[] all = IntStream.range(0, hat[i].getFaceCount()).toArray();
+			parts[i] = new Faces(places(hat[i], down, false), Meshes.corners(hat[i]), all, all.length);
 		}
 		for (int point : points)
 		{
@@ -293,7 +282,7 @@ final class HatFit
 		}
 		double[][] places = places(model, 0, chathead);
 
-		int[][] all = {model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3()};
+		int[][] all = Meshes.corners(model);
 		int[] shown = model.getFaceColors3();
 		byte[] priorities = model.getFaceRenderPriorities();
 		byte headPriority = chathead ? HeadBuilder.CHATHEAD_PRIORITY : HeadBuilder.HEAD_PRIORITY;
@@ -302,7 +291,7 @@ final class HatFit
 		int overs = 0;
 		for (int face = start; face < end; face++)
 		{
-			if (shown[face] != -2 && (priorities == null || priorities[face] >= headPriority))
+			if (shown[face] != Meshes.HIDDEN && (priorities == null || priorities[face] >= headPriority))
 			{
 				over[overs++] = face;
 			}
@@ -313,10 +302,10 @@ final class HatFit
 		boolean[] trimmings = new boolean[ears];
 		for (int face = 0; face < ears; face++)
 		{
-			trimmings[face] = shown[face] != -2 && !skin[face] && !hair[face];
+			trimmings[face] = shown[face] != Meshes.HIDDEN && !skin[face] && !hair[face];
 			for (int[] corner : corners)
 			{
-				fit.face[corner[face]] |= shown[face] != -2 && skin[face];
+				fit.face[corner[face]] |= shown[face] != Meshes.HIDDEN && skin[face];
 			}
 		}
 		fit.tuckIn(trimmings, endsStay);
@@ -341,7 +330,7 @@ final class HatFit
 		int earFaces = 0;
 		for (int face = ears; face < start; face++)
 		{
-			if (shown[face] != -2)
+			if (shown[face] != Meshes.HIDDEN)
 			{
 				ear[earFaces++] = face;
 			}

@@ -430,7 +430,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		Player player = client.getLocalPlayer();
 		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
 		if (composition == null || gone || !client.isGpu() || !PlayerBody.hidesHair(composition) || PlayerBody.isInvisible(composition)
-			|| composition.getTransformedNpcId() != -1)
+			|| PlayerBody.isLeftAlone(composition) || composition.getTransformedNpcId() != -1)
 		{
 			hideOnFace();
 			return;
@@ -438,7 +438,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		int headgear = PlayerBody.headgear(composition);
 		boolean bodyB = composition.getGender() == 1;
 		boolean open = PlayerBody.worn(composition, KitType.JAW) != 0;
-		if (open)
+		if (open || headBuilder.isOnlyForGlasses(headgear, bodyB))
 		{
 			Glasses glasses = config.glasses();
 			int glassesColour = gameColour(config.glassesColour());
@@ -638,7 +638,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		Earring earring = config.earring();
 		Pipe pipe = config.pipe();
 		boolean own = head.isNone();
-		if (PlayerBody.hidesHair(composition) || PlayerBody.isInvisible(composition))
+		if (PlayerBody.hidesHair(composition) || PlayerBody.isLeftAlone(composition) || PlayerBody.isInvisible(composition))
 		{
 			// Headgear that hides the hair, and players without a body, stay as the game shows them.
 			return null;
@@ -686,14 +686,16 @@ public class MakeoverApprenticePlugin extends Plugin
 		Player player = client.getLocalPlayer();
 		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
 		int colour = gameColour(config.eyeColour());
-		if (composition == null || !chosenHead(composition).isNone() && !PlayerBody.hidesHair(composition))
+		if (composition == null || !chosenHead(composition).isNone() && !PlayerBody.hidesHair(composition)
+			|| PlayerBody.isLeftAlone(composition))
 		{
 			return null;
 		}
 		boolean open = PlayerBody.hidesHair(composition) && PlayerBody.worn(composition, KitType.JAW) != 0;
 		int headgear = PlayerBody.headgear(composition);
 		boolean bodyB = composition.getGender() == 1;
-		Glasses glasses = open ? headBuilder.glassesOnFace(headgear, bodyB, config.glasses()) : Glasses.NONE;
+		Glasses glasses = open || PlayerBody.hidesHair(composition) && headBuilder.isOnlyForGlasses(headgear, bodyB)
+			? headBuilder.glassesOnFace(headgear, bodyB, config.glasses()) : Glasses.NONE;
 		Pipe pipe = open ? headBuilder.pipeOnFace(headgear, bodyB, config.pipe()) : Pipe.NONE;
 		Beard beard = open ? headBuilder.beardWith(headgear, bodyB, config.beardBodyTypeA()) : Beard.OWN;
 		int ownHair = hairColours(composition, HairColour.OWN);

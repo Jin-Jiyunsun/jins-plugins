@@ -21,6 +21,7 @@ import net.runelite.api.Model;
 import net.runelite.api.Player;
 import net.runelite.api.PlayerComposition;
 import net.runelite.api.gameval.AnimationID;
+import net.runelite.api.gameval.ItemID;
 import net.runelite.api.kit.KitType;
 
 /**
@@ -29,6 +30,9 @@ import net.runelite.api.kit.KitType;
  */
 final class PlayerBody
 {
+	// The Demonic hoods.
+	private static final Set<Integer> LEFT_ALONE = Set.of(ItemID.LEAGUE_6_RELIC_HUNTER_HOOD_T1,
+		ItemID.LEAGUE_6_RELIC_HUNTER_HOOD_T2, ItemID.LEAGUE_6_RELIC_HUNTER_HOOD_T3);
 	// In the standing pose, points of the head below this height (y points down) can belong to the neck.
 	private static final int NECK_TOP = -174;
 	// Stand-in hairstyles (kit ids) per body type, for an empty hair slot.
@@ -606,6 +610,12 @@ final class PlayerBody
 	static boolean hidesHair(PlayerComposition composition)
 	{
 		return headgear(composition) != 0 && worn(composition, KitType.HAIR) == 0;
+	}
+
+	/** Whether the player's headgear always stays as the game shows it. */
+	static boolean isLeftAlone(PlayerComposition composition)
+	{
+		return LEFT_ALONE.contains(headgear(composition) - PlayerComposition.ITEM_OFFSET);
 	}
 
 	/** Whether the player is sent without hair, top and legs. */

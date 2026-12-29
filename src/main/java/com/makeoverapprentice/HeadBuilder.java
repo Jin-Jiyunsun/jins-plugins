@@ -69,8 +69,8 @@ class HeadBuilder
 		// Blacksmith's helm, Guild hunter headwear and Raging echoes hat (t3).
 		31790, 31862, 50872, 51074, 55801, 55773,
 		// Headgear that hides the hair and part of the face: hoods of the houses of Great Kourend, Statius's full helm,
-		// 25th anniversary helmet, V's helm, demonic hoods, Rock-shell helm, and Morrigan's coif and Witch hat (type B).
-		31751, 31826, 35943, 47962, 60071, 60075, 54126, 60306, 60256, 60302, 60257, 60303, 8747, 8753, 35956, 47981, 46644
+		// 25th anniversary helmet, V's helm, Rock-shell helm, and Morrigan's coif and Witch hat (type B).
+		31751, 31826, 35943, 47962, 60071, 60075, 54126, 60306, 8747, 8753, 35956, 47981, 46644
 	);
 	// Headgear that neither glasses nor a pipe go on: camel masks, as their snout is in the skin's colour, Koriff's cowl
 	// (type A), part of which moves differently from the face, and Void helms.
@@ -80,6 +80,10 @@ class HeadBuilder
 	// Headgear that hides the hair but not the jaw and keeps the player's own beard (type A): Koriff's cowl, as above, and
 	// Saika's hood and veil, which are see-through.
 	private static final Set<Integer> NO_BEARD = Set.of(44942, 44938, 44941);
+	// Graceful hoods' world models. Their mask covers the jaw, so only glasses go on.
+	private static final Set<Integer> ONLY_GLASSES = Set.of(
+		28875, 28882, 31004, 31011, 39758, 39780, 40909, 40931, 46603, 46609, 55191, 55053, 63038, 63044
+	);
 	private static final Set<Integer> RIGHT_PATCH = Set.of(236, 410);
 	// The bounds of the eyes on chatheads (y points down).
 	private static final int EYE_IN = 6;
@@ -244,6 +248,9 @@ class HeadBuilder
 	private static final float FACE_BOTTOM = -174;
 	// How far back the front of glasses goes, before the arms.
 	private static final int GLASSES_FRONT = 3;
+	private static final int CHATHEAD_GLASSES_FRONT = 12;
+	// How much further down glasses go over masks on body type B.
+	private static final int MASK_DOWN_B = 1;
 	// How far apart the copies in room are.
 	private static final int COPIES_APART = 1000;
 	// All world models of player jaws and beards, by body type.
@@ -867,6 +874,13 @@ class HeadBuilder
 		Unlit unlit = join(look, joined, hidden, hat.length == 0 ? null : hat(look, hat, 0),
 			worn[3], worn[0], fromWorld ? enlarged(worn[1]) : worn[1]);
 		paint(unlit.data, irises, look.getEyeColour());
+		if (own && worn[0] != null && look.getGlasses() != Glasses.MONOCLE
+			&& isOnlyForGlasses(((OwnHead) look.getHead()).getWorn()[0], look.getHead().isBodyTypeB()))
+		{
+			int glassesStart = unlit.earringStart - worn[0].getFaceCount();
+			hideArms(unlit.data, glassesStart, unlit.earringStart,
+				glassesFront(unlit.data, glassesStart, unlit.earringStart, CHATHEAD_GLASSES_FRONT), unlit.hidden);
+		}
 		if (hat.length > 0)
 		{
 			hideHeads(unlit, hat);
@@ -2020,7 +2034,7 @@ class HeadBuilder
 		{
 			return null;
 		}
-		if (models.isAny(NOSE_COVERED))
+		if (models.isAny(NOSE_COVERED) || models.isAny(ONLY_GLASSES))
 		{
 			return new int[0];
 		}
@@ -2086,8 +2100,9 @@ class HeadBuilder
 		{
 			return null;
 		}
-		FaceRoom room = new FaceRoom(false, false);
-		if (!models.isAny(NOTHING_ON))
+		boolean onlyGlasses = models.isAny(ONLY_GLASSES);
+		FaceRoom room = new FaceRoom(onlyGlasses, false);
+		if (!onlyGlasses && !models.isAny(NOTHING_ON))
 		{
 			ModelData[] face = with(new ModelData[]{moved(jaw, -models.getWorldDown(), 0)}, headgear);
 			boolean[][] bare = Arrays.stream(face).map(part -> facesIn(part, BASE_SKIN, ZOMBIE_SKIN, BLACK)).toArray(boolean[][]::new);
@@ -2129,12 +2144,13 @@ class HeadBuilder
 		boolean[] hidden = new boolean[jaw.getFaceCount()];
 		Arrays.fill(hidden, nose.length == 0 ? 0 : 1, hidden.length, true);
 		ModelData[] parts = {jaw.cloneVertices().translate(0, -NOSE_APART, 0)};
+		boolean masked = models.isAny(ONLY_GLASSES);
 		int glassesStart = hidden.length;
 		int glassesEnd = glassesStart + (worn[0] == null ? 0 : worn[0].getFaceCount());
 		if (worn[0] != null)
 		{
 			parts = with(parts, moved(inColour(worn[0], fitting, glassesColour),
-				(bodyB ? fitting.getDownB() : fitting.getDownA()) - down, bodyB ? fitting.getBackB() : fitting.getBackA()));
+				(bodyB ? fitting.getDownB() + (masked ? MASK_DOWN_B : 0) : fitting.getDownA()) - down, bodyB ? fitting.getBackB() : fitting.getBackA()));
 		}
 		if (worn[1] != null)
 		{
@@ -2143,11 +2159,11 @@ class HeadBuilder
 		}
 		ModelData data = client.mergeModels(parts).cloneTransparencies(true);
 		hidden = Arrays.copyOf(hidden, data.getFaceCount());
-		int[] front = glassesFront(data, glassesStart, glassesEnd);
+		int[] front = glassesFront(data, glassesStart, glassesEnd, GLASSES_FRONT);
 		// The monocle has a cord, which can hang over headgear.
-		if (fitting != Glasses.MONOCLE)
+		if (fitting != Glasses.MONOCLE && (masked || armsGoOver(data, glassesStart, glassesEnd, front, headgear)))
 		{
-			hideArms(data, glassesStart, glassesEnd, front, headgear, hidden);
+			hideArms(data, glassesStart, glassesEnd, front, hidden);
 		}
 		shrinkFaces(data, hidden);
 		Model model = hide(data.light(AMBIENT, CONTRAST, LIGHT_X, LIGHT_Y, LIGHT_Z), hidden);
@@ -2174,6 +2190,13 @@ class HeadBuilder
 	{
 		ItemModels models = bodyB || beard == Beard.OWN ? null : ownChathead.itemModels(equipmentId, false);
 		return models == null || models.isAny(NO_BEARD) ? Beard.OWN : beard;
+	}
+
+	/** Whether glasses go on headgear that covers the jaw. */
+	boolean isOnlyForGlasses(int equipmentId, boolean bodyB)
+	{
+		ItemModels models = ownChathead.itemModels(equipmentId, bodyB);
+		return models != null && models.isAny(ONLY_GLASSES);
 	}
 
 	/** Whether headgear that hides the hair leaves the ears bare, so they can be an elf's. */
@@ -2322,25 +2345,29 @@ class HeadBuilder
 	}
 
 	/** The points of the front of glasses, without the arms behind it. */
-	private static int[] glassesFront(ModelData data, int start, int end)
+	private static int[] glassesFront(ModelData data, int start, int end, int deep)
 	{
 		float[] z = data.getVerticesZ();
 		int[] points = Meshes.points(Meshes.corners(data), IntStream.range(start, end));
-		double back = Arrays.stream(points).mapToDouble(point -> z[point]).min().orElse(0) + GLASSES_FRONT;
+		double back = Arrays.stream(points).mapToDouble(point -> z[point]).min().orElse(0) + deep;
 		return Arrays.stream(points).filter(point -> z[point] < back).toArray();
 	}
 
-	/** Hides the arms of glasses if they'd go over the outside of headgear. */
-	private static void hideArms(ModelData data, int start, int end, int[] front, ModelData[] headgear, boolean[] hidden)
+	/** Whether the arms of glasses would go over the outside of headgear. */
+	private static boolean armsGoOver(ModelData data, int start, int end, int[] front, ModelData[] headgear)
 	{
 		BitSet points = new BitSet();
 		Arrays.stream(front).forEach(points::set);
 		boolean[][] bare = Arrays.stream(headgear)
 			.map(part -> facesIn(part, BASE_SKIN, ZOMBIE_SKIN, BLACK, BASE_HAIR, BASE_HAIR_SHADE)).toArray(boolean[][]::new);
-		if (!FaceRoom.armsGoOver(data, start, end, points, FaceWear.GLASSES_NEARER, headgear, bare))
-		{
-			return;
-		}
+		return FaceRoom.armsGoOver(data, start, end, points, FaceWear.GLASSES_NEARER, headgear, bare);
+	}
+
+	/** Hides the arms of glasses, all that isn't between points of their front. */
+	private static void hideArms(ModelData data, int start, int end, int[] front, boolean[] hidden)
+	{
+		BitSet points = new BitSet();
+		Arrays.stream(front).forEach(points::set);
 		int[][] corners = Meshes.corners(data);
 		for (int face = start; face < end; face++)
 		{

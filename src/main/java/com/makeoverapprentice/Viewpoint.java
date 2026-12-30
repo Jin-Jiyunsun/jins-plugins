@@ -39,8 +39,13 @@ final class Viewpoint
 		{
 			// Works out the camera's position in a boat's own world from how points there are projected.
 			int step = Perspective.LOCAL_TILE_SIZE;
-			float[] here = boat.project(x, z, y);
-			float[][] steps = {boat.project(x + step, z, y), boat.project(x, z + step, y), boat.project(x, z, y + step)};
+			// Each needs an array of its own, as the client returns the same one every time otherwise.
+			float[] here = boat.project(x, z, y, new float[3]);
+			float[][] steps = {
+				boat.project(x + step, z, y, new float[3]),
+				boat.project(x, z + step, y, new float[3]),
+				boat.project(x, z, y + step, new float[3])
+			};
 			for (int axis = 0; axis < 3; axis++)
 			{
 				way[axis] = 0;

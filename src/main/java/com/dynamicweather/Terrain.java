@@ -298,6 +298,11 @@ class Terrain
 		return sceneX >= 0 && sceneY >= 0 && sceneX < sizeX && sceneY < sizeY && roofed[sceneX][sceneY];
 	}
 
+	Leaves leaves()
+	{
+		return roofs.leaves;
+	}
+
 	// Whether the roof models are all read, or some roofs may still be guesses.
 	boolean hasRoofs()
 	{

@@ -11,6 +11,7 @@ import java.util.function.Function;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
+import net.runelite.api.GameObject;
 import net.runelite.api.GameState;
 import net.runelite.api.Perspective;
 import net.runelite.api.Player;
@@ -21,6 +22,8 @@ import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.BeforeRender;
+import net.runelite.api.events.GameObjectDespawned;
+import net.runelite.api.events.GameObjectSpawned;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.WallObjectDespawned;
@@ -168,6 +171,7 @@ public class DynamicWeatherPlugin extends Plugin
 			stopWeather();
 			skyTint.reset();
 			rain.discard();
+			rain.forgetEaves();
 			snow.discard();
 			ash.discard();
 			embers.discard();
@@ -481,6 +485,26 @@ public class DynamicWeatherPlugin extends Plugin
 	}
 
 	@Subscribe
+	public void onGameObjectSpawned(GameObjectSpawned event)
+	{
+		treeChanged(event.getGameObject(), event.getTile(), false);
+	}
+
+	@Subscribe
+	public void onGameObjectDespawned(GameObjectDespawned event)
+	{
+		treeChanged(event.getGameObject(), event.getTile(), true);
+	}
+
+	private void treeChanged(GameObject object, Tile tile, boolean gone)
+	{
+		if (roofs != null && client.getGameState() == GameState.LOGGED_IN && object.getWorldView().isTopLevel())
+		{
+			roofs.change(object, tile.getPlane(), gone);
+		}
+	}
+
+	@Subscribe
 	public void onWallObjectDespawned(WallObjectDespawned event)
 	{
 		Tile tile = event.getTile();
@@ -566,6 +590,7 @@ public class DynamicWeatherPlugin extends Plugin
 		View view = new View(client, wv, climate(wv), ground, centre, shownPoint(centre), nearCamera, viewMargin, dt, lastView);
 		lastView = view;
 		gusts.advance(dt, System.currentTimeMillis());
+		rain.useEaves(roofs.eaves(), view);
 		rain.begin(view);
 		snow.begin(view);
 		ash.begin(view);
@@ -577,6 +602,7 @@ public class DynamicWeatherPlugin extends Plugin
 			WeatherSettings weather = sky.now();
 			rain.splashes = weather.splashes;
 			rain.update(view, sky.rain, Math.round(weather.rain.drops), weather.rain.speed, weather.rain.angle, weather.rain.gust, gusts);
+			rain.drip(view, sky.place, sky.rain, weather.rain.drops);
 			snow.sway = weather.sway;
 			snow.update(view, sky.snow, Math.round(weather.snow.drops), weather.snow.speed, weather.snow.angle, weather.snow.gust, gusts);
 			ash.sway = weather.ashSway;
@@ -584,6 +610,7 @@ public class DynamicWeatherPlugin extends Plugin
 			ashThere = Math.max(ashThere, weather.ash.drops / WeatherType.LIGHT_ASH.settings.ash.drops);
 			sand.update(view, sky.sand, Math.round(weather.sand), weather.sandSpeed, weather.sandGust, gusts);
 		}
+		rain.moveDrips(view);
 		rain.end();
 		snow.end();
 		ash.end();
@@ -611,6 +638,7 @@ public class DynamicWeatherPlugin extends Plugin
 			Sand.shift(sky.sand, east, north);
 		}
 		rain.shift(east, north);
+		rain.shiftEaves(east / Perspective.LOCAL_TILE_SIZE, north / Perspective.LOCAL_TILE_SIZE, wv.getSizeX(), wv.getSizeY());
 		snow.shift(east, north);
 		ash.shift(east, north);
 		embers.shift(east, north);

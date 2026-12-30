@@ -26,6 +26,8 @@ class Drop
 	int stopHeight;
 	// Ends on a roof model or a higher floor, not a guessed roof.
 	boolean onRoof;
+	// The same for the leaves of a tree.
+	boolean onLeaves;
 	// The tile that roof belongs to, packed as in Roofs.
 	int roofTile;
 	// Which way the wall it ends on faces, or none.

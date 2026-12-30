@@ -65,7 +65,7 @@ class Snow extends Falling
 
 	Snow(Client client, int startHeight)
 	{
-		super(client, startHeight);
+		super(client, startHeight, 0);
 		colour = COLOUR;
 		radius = RADIUS;
 		hdBrightness = HD_BRIGHTNESS;

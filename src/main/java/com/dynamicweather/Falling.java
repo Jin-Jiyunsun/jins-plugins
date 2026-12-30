@@ -2,6 +2,7 @@ package com.dynamicweather;
 
 import java.awt.Color;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -14,8 +15,8 @@ import net.runelite.api.coords.LocalPoint;
 // Rain and snow differ in how they look, move and land.
 abstract class Falling
 {
-	// Where the wind blows to, counted from east to north: just south of east, the way 117 HD's plants lean on average.
-	static final float WIND_DEGREES = -5;
+	// Where the wind blows to, counted from east to north: south of east.
+	static final float WIND_DEGREES = -25;
 	// How many tiles from the player rain lands.
 	static final float RADIUS = 72;
 	// Counts in the weather types are for an area this many tiles from the player; wider areas get more, as dense.
@@ -24,7 +25,7 @@ abstract class Falling
 	static final float FADE_START = 0;
 	// How steeply it thins out: 1 is an even ease, higher drops off sooner and leaves a long thin tail.
 	static final float FADE_POWER = 3;
-	// Splashes, ripples and resting flakes are only left within this many tiles of the player.
+	// Splashes and resting flakes are only left within this many tiles of the player.
 	static final float LANDED_TILES = 20;
 	// They thin out from this share of that distance, so there's no hard edge.
 	static final float LANDED_FADE_START = 0.5f;
@@ -63,10 +64,13 @@ abstract class Falling
 	// How far in under a roof drops are followed to find a wall.
 	private static final int DEEPEST_PORCH = 230;
 	private static final float WALL_STEP = 110;
+	private static final float LEAF_STEP = 36;
 	// Adding more drops than this in one frame spreads them through the air instead of starting them at the top.
 	private static final int BURST = 50;
 
 	private final DayNight models;
+	// The same in other shades, in even steps, for what's landed.
+	private final DayNight[] shades;
 	private final List<Landed> landed = new ArrayList<>();
 	// In tiles per second, for the drops being drawn.
 	float speed;
@@ -78,12 +82,20 @@ abstract class Falling
 	private Gusts.Front wind;
 	private float gustSpeed;
 	private float fallSpeed;
+	// How many spots each drop picks from, taking the one furthest from where others were just sent. With 1 it's fully random.
+	int tries = 1;
+	// The percentage of drops that land on leaves in their way.
+	float leafHits;
+	// Made once it's needed.
+	private Spread spread;
 	// Used to follow a drop's way down.
 	private final Drop probe = new Drop();
 
-	Falling(Client client, int startHeight)
+	Falling(Client client, int startHeight, int shadeCount)
 	{
 		models = new DayNight(client);
+		shades = new DayNight[shadeCount];
+		Arrays.setAll(shades, i -> new DayNight(client));
 		this.startHeight = startHeight;
 	}
 
@@ -97,6 +109,9 @@ abstract class Falling
 		private int last;
 		// The player's tile when they were last kept near it.
 		private LocalPoint centre;
+		// How many drops off roofs are due, and when the next one goes.
+		float due;
+		float next = 1;
 
 		boolean isEmpty()
 		{
@@ -139,23 +154,60 @@ abstract class Falling
 	// Readies the models in its colours, replacing any in others.
 	void build()
 	{
+		build(models, 1, 1);
+		for (int i = 0; i < shades.length; i++)
+		{
+			float light = i / (shades.length - 1f);
+			build(shades[i], shade(light, false), shade(light, true));
+		}
+	}
+
+	private void build(DayNight models, float shade, float nightShade)
+	{
 		short[] same = HdColour.even(colour);
+		// 117 HD can't draw a tint this light.
+		boolean plain = shade > 1;
+		boolean nightPlain = nightShade > 1;
 		models.build(
-			!lit ? same : dimmed ? HdColour.corners(colour, hdBrightness, hdTint, hdWarmth) : HdColour.corners(colour, hdSunBrightness, hdSunTint, hdWarmth),
-			!lit ? same : HdColour.corners(colour, hdNightBrightness, hdNightTint, hdWarmth));
+			!lit ? same : dimmed ? HdColour.corners(colour, hdBrightness * shade, plain ? 0 : hdTint, hdWarmth) : HdColour.corners(colour, hdSunBrightness * shade, plain ? 0 : hdSunTint, hdWarmth),
+			!lit ? same : HdColour.corners(colour, hdNightBrightness * nightShade, nightPlain ? 0 : hdNightTint, hdWarmth));
+	}
+
+	// How bright a shade is next to the drops' own, from 0 for the first to 1 for the last.
+	float shade(float light, boolean night)
+	{
+		return 1;
+	}
+
+	// Which shade something landed is drawn in, on the same scale, or under 0 for the drops' own.
+	float lightness(Landed l, View view, float distance)
+	{
+		return -1;
 	}
 
 	// Starts a frame, with what's on the ground.
 	void begin(View view)
 	{
 		models.begin(view);
+		for (DayNight shade : shades)
+		{
+			shade.begin(view);
+		}
 		drawn = 0;
+		if (spread != null)
+		{
+			spread.advance(view.dt);
+		}
 		updateLanded(view);
 	}
 
 	void end()
 	{
 		models.end();
+		for (DayNight shade : shades)
+		{
+			shade.end();
+		}
 	}
 
 	// Moves and draws one sky's drops. The target is how many there should be, speed is in tiles per second,
@@ -194,7 +246,7 @@ abstract class Falling
 					l.night = drop.night;
 					l.leanEast = drop.leanEast;
 					l.leanNorth = drop.leanNorth;
-					if (!drop.onWater && drop.wall == Walls.NONE)
+					if (!drop.onWater && !drop.onLeaves && drop.wall == Walls.NONE)
 					{
 						view.terrain.tilt(l, drop.landEast, drop.landNorth, drop.onRoof);
 					}
@@ -244,7 +296,7 @@ abstract class Falling
 	// Whether a drop that has come down leaves something behind.
 	private boolean leavesMark(Drop drop, View view)
 	{
-		if (drop.absent || !shows(drop, drop.landEast, drop.landNorth, view) || !nearPlayer(view, drop))
+		if (drop.absent || !shows(drop, drop.landEast, drop.landNorth, view) || !nearPlayer(view, drop, landedTiles(drop)))
 		{
 			return false;
 		}
@@ -288,6 +340,10 @@ abstract class Falling
 	{
 		drawn = 0;
 		models.clear();
+		for (DayNight shade : shades)
+		{
+			shade.clear();
+		}
 	}
 
 	// Moves what's landed by the given local units, as the scene's corner moved the other way.
@@ -322,6 +378,10 @@ abstract class Falling
 	{
 		clear();
 		models.discard();
+		for (DayNight shade : shades)
+		{
+			shade.discard();
+		}
 	}
 
 	private void updateLanded(View view)
@@ -339,18 +399,42 @@ abstract class Falling
 			float distance = view.distance(l.east, l.down, l.north, reach * (1 + Math.abs(l.slopeEast) + Math.abs(l.slopeNorth)));
 			if (distance >= 0 && !view.isRoofHidden(l.roofTile))
 			{
-				draw(l, view.scale / distance, models.of(l.night));
+				float light = shades.length == 0 || !lit ? -1 : lightness(l, view, distance);
+				draw(l, view.scale / distance, (light < 0 ? models : shades[Math.round(light * (shades.length - 1))]).of(l.night));
 			}
 		}
 	}
 
-	// Whether a drop lands close enough to the player to leave a splash or resting flake: always near them, then
-	// less and less often out to the edge.
-	private static boolean nearPlayer(View view, Drop drop)
+	// Adds something landed which didn't come from the sky.
+	void leave(Landed l, Drop drop, View view)
+	{
+		l.night = night;
+		if (!drop.onWater)
+		{
+			view.terrain.tilt(l, drop.landEast, drop.landNorth, drop.onRoof);
+		}
+		landed.add(l);
+	}
+
+	// The triangles for drops starting now.
+	Batches models()
+	{
+		return models.of(night);
+	}
+
+	// How many tiles from the player a drop can leave something.
+	float landedTiles(Drop drop)
+	{
+		return landedTiles;
+	}
+
+	// Whether a drop lands close enough to the player to leave something: always near them, then less and less often out
+	// to this many tiles.
+	static boolean nearPlayer(View view, Drop drop, float tiles)
 	{
 		float dx = drop.landEast - view.centre.getX();
 		float dy = drop.landNorth - view.centre.getY();
-		float reach = landedTiles * Perspective.LOCAL_TILE_SIZE;
+		float reach = tiles * Perspective.LOCAL_TILE_SIZE;
 		float out = (float) Math.sqrt(dx * dx + dy * dy) / reach;
 		if (out >= 1)
 		{
@@ -415,6 +499,7 @@ abstract class Falling
 				view.centre.getX() + Math.floorMod(dx + reach, 2 * reach) - reach,
 				view.centre.getY() + Math.floorMod(dy + reach, 2 * reach) - reach);
 			findWall(drop, view);
+			findLeaves(drop, view);
 		}
 	}
 
@@ -423,6 +508,7 @@ abstract class Falling
 		drop.landEast = x;
 		drop.landNorth = y;
 		drop.wall = Walls.NONE;
+		drop.onLeaves = false;
 		drop.ground = view.terrain.height(x, y);
 		int surface = view.terrain.surfaceHeight(x, y, drop.ground);
 		drop.onRoof = surface > 0;
@@ -443,6 +529,50 @@ abstract class Falling
 		drop.night = night;
 		dress(drop);
 		findWall(drop, view);
+		findLeaves(drop, view);
+	}
+
+	// Follows a drop down to where it ends, and ends it on the first leaves in its way instead.
+	private void findLeaves(Drop drop, View view)
+	{
+		float reach = landedTiles * 1.5f * Perspective.LOCAL_TILE_SIZE;
+		if (Math.abs(drop.landEast - view.centre.getX()) > reach || Math.abs(drop.landNorth - view.centre.getY()) > reach
+			|| ThreadLocalRandom.current().nextFloat() * 100 >= leafHits)
+		{
+			return;
+		}
+		Leaves leaves = view.terrain.leaves();
+		int top = leaves.topNear(drop.landEast, drop.landNorth);
+		float height = Math.min(drop.height, drop.ground - top);
+		if (top == Roofs.NONE || height <= drop.stopHeight)
+		{
+			return;
+		}
+		probe.landEast = drop.landEast;
+		probe.landNorth = drop.landNorth;
+		probe.ground = drop.ground;
+		probe.stopHeight = drop.stopHeight;
+		probe.driftEast = drop.driftEast;
+		probe.driftNorth = drop.driftNorth;
+		probe.pace = drop.pace;
+		float step = LEAF_STEP / Math.max(1, lean / drop.pace);
+		while (height > drop.stopHeight)
+		{
+			float lower = Math.max(drop.stopHeight, height - step);
+			probe.height = (height + lower) / 2;
+			follow(drop);
+			int down = leaves.hit(probe.east, probe.north, drop.ground - height, drop.ground - lower);
+			if (down != Roofs.NONE)
+			{
+				int tree = leaves.treeAt(probe.east, probe.north);
+				end(drop, Math.round(probe.east), Math.round(probe.north), Math.min(down, drop.ground - 1));
+				drop.onRoof = true;
+				drop.onLeaves = true;
+				drop.roofTile = tree;
+				return;
+			}
+			height = lower;
+		}
 	}
 
 	// Follows a drop down the way the wind will take it, near walls, and ends it at the first roof or wall it meets.
@@ -460,6 +590,7 @@ abstract class Falling
 		probe.landEast = drop.landEast;
 		probe.landNorth = drop.landNorth;
 		probe.ground = drop.ground;
+		probe.stopHeight = 0;
 		probe.driftEast = drop.driftEast;
 		probe.driftNorth = drop.driftNorth;
 		probe.pace = drop.pace;
@@ -616,11 +747,33 @@ abstract class Falling
 		float reach = radius * Perspective.LOCAL_TILE_SIZE;
 		drop.within = fade.forDrop() * reach * reach;
 		double out = Math.sqrt(drop.within * r.nextDouble());
-		double way = r.nextDouble(2 * Math.PI);
-		// Picked from the whole area around the player, so a sky over part of it is as dense as one over all of it.
-		setSpot(drop, view, layer,
-			view.centre.getX() + (int) Math.round(out * Math.cos(way)),
-			view.centre.getY() + (int) Math.round(out * Math.sin(way)));
+		if (tries > 1 && spread == null)
+		{
+			spread = new Spread();
+		}
+		int x = 0;
+		int y = 0;
+		long most = -1;
+		// All as far from the player, so the fade stays the same. Picked from the whole area around them, so a sky over part
+		// of it is as dense as one over all of it.
+		for (int i = 0; i < Math.max(1, tries); i++)
+		{
+			double way = r.nextDouble(2 * Math.PI);
+			int tryX = view.centre.getX() + (int) Math.round(out * Math.cos(way));
+			int tryY = view.centre.getY() + (int) Math.round(out * Math.sin(way));
+			long room = tries > 1 ? spread.room(tryX, tryY) : 0;
+			if (room > most)
+			{
+				most = room;
+				x = tryX;
+				y = tryY;
+			}
+		}
+		if (tries > 1)
+		{
+			spread.add(x, y);
+		}
+		setSpot(drop, view, layer, x, y);
 	}
 
 	// For the debug plugin.
@@ -631,11 +784,21 @@ abstract class Falling
 
 	int objects()
 	{
-		return models.objects();
+		int objects = models.objects();
+		for (DayNight shade : shades)
+		{
+			objects += shade.objects();
+		}
+		return objects;
 	}
 
 	int faces()
 	{
-		return models.faces();
+		int faces = models.faces();
+		for (DayNight shade : shades)
+		{
+			faces += shade.faces();
+		}
+		return faces;
 	}
 }

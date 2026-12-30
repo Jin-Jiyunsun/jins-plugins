@@ -9,7 +9,7 @@ import net.runelite.api.Renderable;
 import net.runelite.api.Tile;
 import net.runelite.api.WorldView;
 
-// The top of the loaded scene's roof models, read a few columns of tiles a frame so a scene load never waits on it.
+// The top of the loaded scene's roof models, and the leaves of its trees, read a few columns of tiles a frame so a scene load never waits on it.
 // Places are in local coordinates; heights count downwards, as the game's do.
 @Slf4j
 class Roofs
@@ -20,7 +20,7 @@ class Roofs
 	private static final int LAST_ROOF_TYPE = 21;
 	// Heights are sampled on a grid this many units apart, 4 a tile each way.
 	private static final int STEP_BITS = 5;
-	private static final int STEP = 1 << STEP_BITS;
+	static final int STEP = 1 << STEP_BITS;
 	private static final int STEPS = Perspective.LOCAL_TILE_SIZE / STEP;
 	// Roofs rise no more than this between two of those points; anything more is a step up to another roof.
 	private static final int STEEPEST = 90;
@@ -32,6 +32,9 @@ class Roofs
 	private final short[][][] top;
 	// The tile each of those roofs belongs to, packed, as eaves reach past it.
 	private final int[][] owner;
+	private final Eaves eaves;
+	final Leaves leaves;
+	private boolean eavesRead;
 	// How far reading has got: the floor and column next read.
 	private int floor;
 	private int column;
@@ -46,6 +49,8 @@ class Roofs
 		tiles = wv.getScene() == null ? null : wv.getScene().getTiles();
 		top = new short[sizeX][sizeY][];
 		owner = new int[sizeX][sizeY];
+		eaves = new Eaves(wv.getBaseX(), wv.getBaseY());
+		leaves = new Leaves(sizeX, sizeY);
 		if (tiles == null)
 		{
 			floor = Integer.MAX_VALUE;
@@ -63,11 +68,26 @@ class Roofs
 		return tiles == null || floor >= tiles.length;
 	}
 
+	// The roofs' lower edges, or null until they're found.
+	Eaves eaves()
+	{
+		return eavesRead ? eaves : null;
+	}
+
 	// Reads columns of tiles until the time given, in nanoseconds, is used up or every roof is read.
 	void read(long budget)
 	{
 		if (isRead())
 		{
+			long start = System.nanoTime();
+			while (!eavesRead && System.nanoTime() - start < budget)
+			{
+				eavesRead = eaves.check(this);
+				if (eavesRead)
+				{
+					log.debug("Eaves found: {} spots", eaves.count);
+				}
+			}
 			return;
 		}
 		long start = System.nanoTime();
@@ -85,7 +105,7 @@ class Roofs
 		frames++;
 		if (isRead())
 		{
-			log.debug("Roofs read: {} objects in {} ms over {} frames", objects, spent / 100_000 / 10.0, frames);
+			log.debug("Roofs read: {} objects and {} trees in {} ms over {} frames", objects, leaves.trees, spent / 100_000 / 10.0, frames);
 		}
 	}
 
@@ -106,12 +126,41 @@ class Roofs
 				}
 				int type = object.getConfig() & 0x3f;
 				// Objects covering several tiles are listed on each; they're read once, from their first.
-				if (type >= FIRST_ROOF_TYPE && type <= LAST_ROOF_TYPE
-					&& object.getSceneMinLocation().getX() == x && object.getSceneMinLocation().getY() == y)
+				boolean first = object.getSceneMinLocation().getX() == x && object.getSceneMinLocation().getY() == y;
+				if (first && type >= FIRST_ROOF_TYPE && type <= LAST_ROOF_TYPE)
 				{
 					readRoof(object, pack(floor, x, y));
 				}
+				else if (first && isTreeType(type))
+				{
+					leaves.add(object, pack(floor, x, y), eaves);
+				}
 			}
+		}
+	}
+
+	private static boolean isTreeType(int type)
+	{
+		return type == 10 || type == 11;
+	}
+
+	// Keeps up with trees being felled and growing back. Ones not read yet are read as they are by then.
+	void change(GameObject object, int plane, boolean gone)
+	{
+		int x = object.getSceneMinLocation().getX();
+		int y = object.getSceneMinLocation().getY();
+		if (!isTreeType(object.getConfig() & 0x3f) || !isRead() && (plane > floor || plane == floor && x >= column))
+		{
+			return;
+		}
+		if (gone)
+		{
+			leaves.remove(pack(plane, x, y));
+			eaves.removeLeaves(pack(plane, x, y));
+		}
+		else
+		{
+			leaves.add(object, pack(plane, x, y), eaves);
 		}
 	}
 
@@ -161,6 +210,7 @@ class Roofs
 		{
 			return;
 		}
+		eaves.addFace(x1, y1, d1, x2, y2, d2, x3, y3, d3, tile);
 		int minX = Math.max(0, (int) Math.ceil(Math.min(x1, Math.min(x2, x3)) / STEP));
 		int maxX = Math.min(sizeX * STEPS - 1, (int) Math.floor(Math.max(x1, Math.max(x2, x3)) / STEP));
 		int minY = Math.max(0, (int) Math.ceil(Math.min(y1, Math.min(y2, y3)) / STEP));
@@ -197,7 +247,7 @@ class Roofs
 		}
 	}
 
-	private short point(int gx, int gy)
+	short point(int gx, int gy)
 	{
 		if (gx < 0 || gy < 0 || gx >= sizeX * STEPS || gy >= sizeY * STEPS)
 		{

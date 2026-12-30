@@ -50,11 +50,15 @@ public class ShapesTest
 	{
 		for (float[][] frames : RainShapes.wallSplashes())
 		{
-			for (int i = 0; i < frames[0].length; i += 4)
+			for (int i = 0; i < frames[0].length; i += 5)
 			{
 				float last = 0;
 				for (float[] droplets : frames)
 				{
+					if (droplets[i + 4] == 0)
+					{
+						continue;
+					}
 					assertTrue("Falls", droplets[i + 2] > last);
 					assertTrue("In front of the wall", droplets[i + 1] > 0);
 					last = droplets[i + 2];
@@ -72,7 +76,7 @@ public class ShapesTest
 		{
 			for (float[] droplets : frames)
 			{
-				for (int i = 0; i < droplets.length; i += 4)
+				for (int i = 0; i < droplets.length; i += 5)
 				{
 					double top = droplets[i + 1] - droplets[i + 3];
 					double reach = Math.hypot(Math.hypot(droplets[i], droplets[i + 2]), top) + Rain.DROPLET_WIDTH / 2;

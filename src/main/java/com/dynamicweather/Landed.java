@@ -26,6 +26,8 @@ class Landed
 	boolean night;
 	// In seconds.
 	float age;
+	// How long it lasts next to the others.
+	float lasting = 1;
 
 	Landed(float east, float down, float north, int shape, float size, float sin, float cos)
 	{

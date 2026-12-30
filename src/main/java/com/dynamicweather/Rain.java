@@ -1,9 +1,13 @@
 package com.dynamicweather;
 
 import java.awt.Color;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import javax.inject.Inject;
 import net.runelite.api.Client;
+import net.runelite.api.Perspective;
+import net.runelite.api.coords.LocalPoint;
 
 // Straight streaks, some making a splash where they land, or a ripple on water.
 class Rain extends Falling
@@ -19,13 +23,69 @@ class Rain extends Falling
 	static final int FACES = 1;
 	static final float LENGTH_VARIATION = 15;
 	static final float SPEED_VARIATION = 10;
-	static final float SPLASH_MILLIS = 200;
+	static final float SPLASH_MILLIS = 260;
+	// How much splashes differ in size and time, in percent either way.
+	private static final float SPLASH_VARIATION = 25;
+	// Drops falling off the edges of roofs: the percentage of spots with one every EAVE_SECONDS in a Storm, their size, how fast they speed up in units a second each second, how large their splash is in percent and how many
+	// tiles from the player they're seen.
+	static final float EAVE_SHARE = 25;
+	static final float EAVE_SECONDS = 2;
+	static final float EAVE_WIDTH = 1;
+	static final float EAVE_LENGTH = 6;
+	static final float EAVE_GRAVITY = 2500;
+	static final float EAVE_SPLASH = 70;
+	static final float EAVE_TILES = 30;
+	// The percentage of spots for the leaves of trees.
+	static final float LEAF_SHARE = 12;
+	// How far drops from leaves are moved from there towards the middle of the tree, in percent.
+	static final float LEAF_INSET = 35;
+	// The percentage of raindrops which land on leaves in their way.
+	static final float LEAF_HITS = 100;
+	// How much they stretch, in units for every 1000 units a second they fall, and the longest they get.
+	static final float EAVE_STRETCH = 30;
+	static final float EAVE_LONGEST = 24;
+	// How long one swells before it falls, give or take half, and how much they differ in how fast they speed up, in percent.
+	private static final float EAVE_HANG = 0.25f;
+	private static final float EAVE_VARIATION = 15;
+	private static final int DRIP_TRIES = 6;
+	private static final float EAVE_LEAST_FALL = 40;
 	static final float DROPLET_WIDTH = 2.4f;
+	// Splashes on walls: how long they last and their size in percent, both give or take SPLASH_VARIATION.
+	static final float WALL_MILLIS = 260;
+	static final float WALL_SIZE = 100;
+	// How far the wind carries their droplets.
+	private static final float WALL_BLOWN = 10;
 	// How long droplets are, next to their shape's own lengths.
 	static final float DROPLET_LENGTH = 0.8f;
 	static final float RIPPLE_SIZE = 20;
-	static final float RIPPLE_MILLIS = 450;
-	static final float RIPPLE_WIDTH = 6;
+	// The smallest and largest they get at random, in percent of that.
+	static final float RIPPLE_SMALLEST = 90;
+	static final float RIPPLE_LARGEST = 150;
+	static final float RIPPLE_MILLIS = 330;
+	// How much longer or shorter each one lasts at random, in percent.
+	static final float RIPPLE_MILLIS_VARIATION = 30;
+	// How many frames a ripple plays in, to look like the game's own animations, or 0 for smooth.
+	static final int RIPPLE_FRAMES = 9;
+	// How much ripples slow down as they spread: 1 is an even speed, higher starts faster and slows more.
+	static final float RIPPLE_EASE = 2;
+	static final float RIPPLE_WIDTH = 5;
+	// How their rings thin out: 1 is evenly, higher thins sooner and leaves them fine for longer.
+	static final float RIPPLE_THINNING = 1.5f;
+	// How thick they stay while spreading, in percent of how they started, and the last part of their time, in percent, in
+	// which that shrinks to nothing.
+	static final float RIPPLE_KEEP = 20;
+	static final float RIPPLE_END = 20;
+	// How many spots each drop picks from, to leave fewer gaps.
+	static final int TRIES = 8;
+	// How many tiles from the player ripples are made. Open water shows any edge, so they go on until the rain has thinned out.
+	static final float RIPPLE_TILES = 60;
+	// How bright ripples are with 117 HD next to the rain, seen from above.
+	static final float RIPPLE_BRIGHTNESS = 0.7f;
+	static final float RIPPLE_NIGHT_BRIGHTNESS = 1;
+	// The same at low angles, where its water reflects the sky: brighter by day, darker at night.
+	static final float RIPPLE_GLOW = 1.6f;
+	static final float RIPPLE_NIGHT_GLOW = 0.5f;
+	private static final int RIPPLE_SHADES = 6;
 	// With 117 HD, in dimmed and in full sun and at night: the colour's brightness, as a share, and its tint, as in HdColour.
 	static final float HD_BRIGHTNESS = 0.78f;
 	static final int HD_TINT = 1;
@@ -40,9 +100,7 @@ class Rain extends Falling
 	// Ripples reaching fewer screen pixels from their middle than this have fewer sides, and fewer again under half.
 	static final float RIPPLE_PIXELS = 6.5f;
 	// A ring thinner than this can't be seen, so it isn't drawn.
-	private static final float LEAST_WIDTH = 0.5f;
-	// How far ripples can differ from their usual size, as a share of it.
-	private static final float RIPPLE_VARIATION = 0.25f;
+	private static final float LEAST_WIDTH = 0.1f;
 
 	// The frames of each splash shape.
 	private final float[][][] splashShapes = RainShapes.splashes();
@@ -63,12 +121,50 @@ class Rain extends Falling
 	float splashSize = 100;
 	float splashMillis = SPLASH_MILLIS;
 	float dropletWidth = DROPLET_WIDTH;
+	float wallMillis = WALL_MILLIS;
+	float wallSize = WALL_SIZE;
+	// Where drops fall off roofs and leaves, the ones falling, and where they last did.
+	private Eaves eaves;
+	private final List<Drip> drips = new ArrayList<>();
+	private final Spread dripSpread = new Spread();
+	// The spots near the player and all their shares together, and what they were found for.
+	private int[] nearSpots = new int[0];
+	private int near;
+	private float nearShares;
+	private Eaves nearOf;
+	private int nearCount;
+	private LocalPoint nearCentre;
+	private float nearAge;
+	float eaveShare = EAVE_SHARE;
+	float leafShare = LEAF_SHARE;
+	float leafInset = LEAF_INSET;
+	float eaveSeconds = EAVE_SECONDS;
+	float eaveWidth = EAVE_WIDTH;
+	float eaveLength = EAVE_LENGTH;
+	float eaveGravity = EAVE_GRAVITY;
+	float eaveStretch = EAVE_STRETCH;
+	float eaveLongest = EAVE_LONGEST;
+	float eaveSplash = EAVE_SPLASH;
+	float eaveTiles = EAVE_TILES;
 	float dropletLength = DROPLET_LENGTH;
 	// How far ripples spread, how long they last and how thick they start.
 	float rippleSize = RIPPLE_SIZE;
+	float rippleSmallest = RIPPLE_SMALLEST;
+	float rippleLargest = RIPPLE_LARGEST;
 	float rippleMillis = RIPPLE_MILLIS;
+	int rippleFrames = RIPPLE_FRAMES;
+	float rippleMillisVariation = RIPPLE_MILLIS_VARIATION;
 	float rippleWidth = RIPPLE_WIDTH;
+	float rippleThinning = RIPPLE_THINNING;
+	float rippleKeep = RIPPLE_KEEP;
+	float rippleEnd = RIPPLE_END;
+	float rippleEase = RIPPLE_EASE;
 	float ripplePixels = RIPPLE_PIXELS;
+	float rippleBrightness = RIPPLE_BRIGHTNESS;
+	float rippleNightBrightness = RIPPLE_NIGHT_BRIGHTNESS;
+	float rippleGlow = RIPPLE_GLOW;
+	float rippleNightGlow = RIPPLE_NIGHT_GLOW;
+	float rippleTiles = RIPPLE_TILES;
 	// The rings being drawn, with 14, 10 and 6 sides.
 	private final float[] nearRing = new float[14 * 12];
 	private final float[] farRing = new float[10 * 12];
@@ -77,8 +173,10 @@ class Rain extends Falling
 	@Inject
 	Rain(Client client)
 	{
-		super(client, START_HEIGHT);
+		super(client, START_HEIGHT, RIPPLE_SHADES);
 		colour = COLOUR;
+		tries = TRIES;
+		leafHits = LEAF_HITS;
 		hdBrightness = HD_BRIGHTNESS;
 		hdNightBrightness = HD_NIGHT_BRIGHTNESS;
 		hdTint = HD_TINT;
@@ -92,6 +190,215 @@ class Rain extends Falling
 	{
 		drop.size = vary(lengthVariation);
 		drop.pace = vary(speedVariation);
+	}
+
+	// Goes by the edges found, or keeps the last ones until there are any.
+	void useEaves(Eaves found, View view)
+	{
+		if (found != null)
+		{
+			eaves = found;
+		}
+		dripSpread.advance(view.dt);
+		nearAge += view.dt;
+		if (eaves != null && (eaves != nearOf || eaves.count != nearCount || !view.centre.equals(nearCentre) || nearAge > 0.5f))
+		{
+			findNear(view.centre);
+		}
+	}
+
+	// Lists the spots near enough to the player to drip, and how often they do, less with distance.
+	private void findNear(LocalPoint centre)
+	{
+		nearOf = eaves;
+		nearCount = eaves.count;
+		nearCentre = centre;
+		nearAge = 0;
+		nearShares = 0;
+		near = 0;
+		if (nearSpots.length < eaves.count)
+		{
+			nearSpots = new int[eaves.east.length];
+		}
+		for (int i = 0; i < eaves.count; i++)
+		{
+			float share = shareOf(i, centre);
+			if (share > 0)
+			{
+				nearSpots[near++] = i;
+				nearShares += share;
+			}
+		}
+	}
+
+	private float shareOf(int spot, LocalPoint centre)
+	{
+		float reach = eaveTiles * Perspective.LOCAL_TILE_SIZE;
+		float dx = eaves.east[spot] - centre.getX();
+		float dy = eaves.north[spot] - centre.getY();
+		return Math.max(0, 1 - (dx * dx + dy * dy) / (reach * reach)) * (eaves.leafy[spot] ? leafShare : eaveShare) / 100;
+	}
+
+	void shiftEaves(int tilesEast, int tilesNorth, int sizeX, int sizeY)
+	{
+		if (eaves != null)
+		{
+			eaves.shift(tilesEast, tilesNorth, sizeX, sizeY);
+			nearOf = null;
+		}
+		for (Drip drip : drips)
+		{
+			drip.east += tilesEast * Perspective.LOCAL_TILE_SIZE;
+			drip.north += tilesNorth * Perspective.LOCAL_TILE_SIZE;
+			drip.tile = 0;
+		}
+	}
+
+	void forgetEaves()
+	{
+		eaves = null;
+		nearOf = null;
+		drips.clear();
+	}
+
+	// A drop hanging from or falling off a roof or leaves.
+	private static class Drip
+	{
+		private float east;
+		private float north;
+		private float down;
+		private float fall;
+		private int ground;
+		// The tile of the roof or tree, packed as in Roofs, or 0 once the scene has changed.
+		private int tile;
+		private float age;
+		private float hang;
+		private float pace;
+	}
+
+	// Lets drops fall from the edges of roofs and from leaves in one sky's rain. They let go one after another at a steady
+	// pace: with every spot dripping at random, many would at once.
+	void drip(View view, Place place, Layer layer, float drops)
+	{
+		float strength = Math.min(1, drops / WeatherType.STORM.settings.rain.drops);
+		if (eaves == null || near == 0 || strength <= 0)
+		{
+			return;
+		}
+		float rate = strength * nearShares / Math.max(0.1f, eaveSeconds);
+		layer.due += rate * view.dt;
+		ThreadLocalRandom r = ThreadLocalRandom.current();
+		while (layer.due >= layer.next)
+		{
+			layer.due -= layer.next;
+			layer.next = 0.5f + r.nextFloat();
+			startDrip(view, place, Math.min(view.dt, layer.due / rate));
+		}
+	}
+
+	private void startDrip(View view, Place place, float age)
+	{
+		ThreadLocalRandom r = ThreadLocalRandom.current();
+		float most = Math.max(leafShare, eaveShare) / 100;
+		int spot = -1;
+		long room = -1;
+		int found = 0;
+		// Picks a few by how often they drip, and takes the one furthest from the latest others.
+		for (int i = 0; i < 100 && found < DRIP_TRIES; i++)
+		{
+			int other = nearSpots[r.nextInt(near)];
+			if (r.nextFloat() * most >= shareOf(other, view.centre))
+			{
+				continue;
+			}
+			found++;
+			long otherRoom = dripSpread.room((int) eaves.east[other], (int) eaves.north[other]);
+			if (otherRoom > room)
+			{
+				room = otherRoom;
+				spot = other;
+			}
+		}
+		if (spot < 0)
+		{
+			return;
+		}
+		dripSpread.add((int) eaves.east[spot], (int) eaves.north[spot]);
+		Drip drip = new Drip();
+		drip.east = eaves.east[spot] + eaves.inEast[spot] * leafInset / 100;
+		drip.north = eaves.north[spot] + eaves.inNorth[spot] * leafInset / 100;
+		drip.down = eaves.down[spot];
+		drip.tile = eaves.roofTile[spot];
+		int x = Math.round(drip.east);
+		int y = Math.round(drip.north);
+		drip.ground = view.terrain.height(x, y);
+		drip.fall = drip.ground - view.terrain.surfaceHeight(x, y, drip.ground) - drip.down;
+		// Something else is over it, or right below it.
+		if (drip.fall < EAVE_LEAST_FALL || r.nextFloat() >= view.climate.shareAt(place, drip.east, drip.north))
+		{
+			return;
+		}
+		drip.age = age;
+		drip.hang = EAVE_HANG * (0.5f + r.nextFloat());
+		drip.pace = vary(EAVE_VARIATION);
+		drips.add(drip);
+	}
+
+	void moveDrips(View view)
+	{
+		drips.removeIf(drip -> !moveDrip(drip, view));
+	}
+
+	// Moves and draws one, and returns whether it's still falling.
+	private boolean moveDrip(Drip drip, View view)
+	{
+		drip.age += view.dt;
+		float falling = Math.max(0, drip.age - drip.hang);
+		float speed = Math.max(1, eaveGravity * drip.pace) * falling;
+		float fallen = speed * falling / 2;
+		boolean hidden = drip.tile != 0 && view.isRoofHidden(drip.tile);
+		if (fallen >= drip.fall)
+		{
+			if (!hidden)
+			{
+				landOffEave(view, Math.round(drip.east), Math.round(drip.north), drip.ground, Math.round(drip.down + drip.fall));
+			}
+			return false;
+		}
+		float distance = hidden ? -1 : view.distance(drip.east, drip.down + fallen, drip.north, eaveLongest);
+		if (distance >= 0)
+		{
+			// It swells at the edge, then stretches as it speeds up.
+			float size = Math.min(1, drip.age / drip.hang);
+			float length = Math.min(eaveLongest, eaveLength * size + speed * eaveStretch / 1000);
+			models().addLine(drip.east, drip.down + fallen, drip.north,
+				drip.east, drip.down + fallen - Math.min(length, fallen + eaveLength * size), drip.north,
+				Math.min(eaveWidth * size, widestPixels * distance / view.scale), true);
+		}
+		return true;
+	}
+
+	private void landOffEave(View view, int x, int y, int ground, int stop)
+	{
+		boolean onRoof = stop < ground;
+		Drop drop = new Drop();
+		drop.landEast = x;
+		drop.landNorth = y;
+		drop.ground = ground;
+		drop.stopHeight = ground - stop;
+		drop.onRoof = onRoof;
+		drop.onWater = !onRoof && view.isWaterAt(x, y);
+		if (!nearPlayer(view, drop, landedTiles))
+		{
+			return;
+		}
+		ThreadLocalRandom r = ThreadLocalRandom.current();
+		double turn = r.nextDouble(2 * Math.PI);
+		boolean ripple = drop.onWater && hasRoom(drop, view, rippleSize);
+		Landed l = new Landed(x, stop, y, ripple ? RIPPLE : r.nextInt(splashShapes.length), ripple ? 1 : splashSize * eaveSplash / 10000,
+			(float) Math.sin(turn), (float) Math.cos(turn));
+		l.roofTile = onRoof ? view.terrain.roofTile(x, y) : 0;
+		leave(l, drop, view);
 	}
 
 	// A random factor within this many percent of 1.
@@ -120,6 +427,12 @@ class Rain extends Falling
 	}
 
 	@Override
+	float landedTiles(Drop drop)
+	{
+		return drop.onWater ? rippleTiles : super.landedTiles(drop);
+	}
+
+	@Override
 	Landed land(Drop drop, View view)
 	{
 		ThreadLocalRandom r = ThreadLocalRandom.current();
@@ -130,21 +443,33 @@ class Rain extends Falling
 		if (drop.wall != Walls.NONE)
 		{
 			double turn = r.nextDouble(2 * Math.PI);
-			return new Landed(drop.landEast, drop.ground - drop.stopHeight, drop.landNorth,
-				splashShape >= 0 ? splashShape : r.nextInt(splashShapes.length), splashSize / 100, (float) Math.sin(turn), (float) Math.cos(turn));
+			Landed splash = new Landed(drop.landEast, drop.ground - drop.stopHeight, drop.landNorth,
+				r.nextInt(wallSplashes.length), splashSize / 100 * wallSize / 100 * vary(SPLASH_VARIATION), (float) Math.sin(turn), (float) Math.cos(turn));
+			splash.lasting = vary(SPLASH_VARIATION);
+			return splash;
 		}
-		float size = 1 + (r.nextFloat() * 2 - 1) * RIPPLE_VARIATION;
+		float size = (rippleSmallest + r.nextFloat() * (rippleLargest - rippleSmallest)) / 100;
 		if (drop.onWater && hasRoom(drop, view, rippleSize * size))
 		{
 			double turn = r.nextDouble(2 * Math.PI);
-			return new Landed(drop.landEast, drop.ground, drop.landNorth, RIPPLE, size,
+			Landed ripple = new Landed(drop.landEast, drop.ground, drop.landNorth, RIPPLE, size,
 				(float) Math.sin(turn), (float) Math.cos(turn));
+			// Larger ones last longer too.
+			ripple.lasting = size * vary(rippleMillisVariation);
+			return ripple;
 		}
-		int shape = splashShape >= 0 ? splashShape : r.nextInt(splashShapes.length);
+		if (drop.onWater && !nearPlayer(view, drop, landedTiles))
+		{
+			return null;
+		}
+		int kind = splashShape >= 0 ? splashShape : r.nextInt(RainShapes.SPLASH_KINDS);
 		// Slanted rain splashes onwards, give or take 15 degrees; otherwise any way round will do.
-		boolean downwind = shape == RainShapes.SIDEWAYS && (drop.driftEast != 0 || drop.driftNorth != 0);
+		boolean downwind = kind == RainShapes.SIDEWAYS && (drop.driftEast != 0 || drop.driftNorth != 0);
 		double turn = Math.toRadians(downwind ? r.nextDouble(-15, 15) - windDegrees : r.nextDouble(360));
-		return new Landed(drop.landEast, drop.ground - drop.stopHeight, drop.landNorth, shape, splashSize / 100, (float) Math.sin(turn), (float) Math.cos(turn));
+		Landed splash = new Landed(drop.landEast, drop.ground - drop.stopHeight, drop.landNorth,
+			kind + RainShapes.SPLASH_KINDS * r.nextInt(RainShapes.SPLASH_VERSIONS), splashSize / 100 * vary(SPLASH_VARIATION), (float) Math.sin(turn), (float) Math.cos(turn));
+		splash.lasting = vary(SPLASH_VARIATION);
+		return splash;
 	}
 
 	// Whether a ripple stays on the water all round. By the shore there's a splash instead.
@@ -162,13 +487,30 @@ class Rain extends Falling
 	@Override
 	float lifetime(Landed l)
 	{
-		return (l.shape == RIPPLE ? rippleMillis : splashMillis) / 1000;
+		float millis = l.shape == RIPPLE ? rippleMillis : l.wall == Walls.NONE ? splashMillis : wallMillis;
+		return millis * l.lasting / 1000;
+	}
+
+	@Override
+	float shade(float light, boolean night)
+	{
+		float above = night ? rippleNightBrightness : rippleBrightness;
+		return above + ((night ? rippleNightGlow : rippleGlow) - above) * light;
+	}
+
+	// As much as 117 HD's water reflects at the angle a ripple is seen from.
+	@Override
+	float lightness(Landed l, View view, float distance)
+	{
+		return l.shape == RIPPLE ? Math.min(1, 1.2f * (1 - Math.max(0, l.down - view.cameraDown) / distance)) : -1;
 	}
 
 	@Override
 	float landedReach()
 	{
-		return Math.max(RainShapes.WALL_REACH * splashSize / 100, rippleSize * (1 + RIPPLE_VARIATION));
+		float onWall = (RainShapes.WALL_REACH + 2 * WALL_BLOWN) * wallSize / 100;
+		float splash = Math.max(RainShapes.SPLASH_REACH, onWall) * splashSize / 100 * (1 + SPLASH_VARIATION / 100);
+		return Math.max(splash, rippleSize * Math.max(rippleSmallest, rippleLargest) / 100);
 	}
 
 	@Override
@@ -179,50 +521,75 @@ class Rain extends Falling
 			drawRipple(l, pixels, batches);
 			return;
 		}
-		int frame = Math.min((int) (l.age / lifetime(l) * RainShapes.SPLASH_FRAMES), RainShapes.SPLASH_FRAMES - 1);
 		if (l.wall != Walls.NONE)
 		{
-			drawOffWall(l, wallSplashes[l.shape][frame], batches);
+			drawOffWall(l, batches);
 			return;
 		}
+		int frame = Math.min((int) (l.age / lifetime(l) * RainShapes.SPLASH_FRAMES), RainShapes.SPLASH_FRAMES - 1);
 		float[] droplets = splashShapes[l.shape][frame];
-		for (int i = 0; i < droplets.length; i += 4)
+		for (int i = 0; i < droplets.length; i += 5)
 		{
+			if (droplets[i + 4] == 0)
+			{
+				continue;
+			}
 			float outEast = (droplets[i + 2] * l.sin + droplets[i] * l.cos) * l.size;
 			float outNorth = (droplets[i + 2] * l.cos - droplets[i] * l.sin) * l.size;
 			float east = l.east + outEast;
 			// Thrown up from the slope it's on.
 			float down = l.down + droplets[i + 1] * l.size + l.drop(outEast, outNorth);
 			float north = l.north + outNorth;
-			batches.addLine(east, down, north, east, down - droplets[i + 3] * dropletLength * l.size, north, dropletWidth * l.size, true);
+			batches.addLine(east, down, north, east, down - droplets[i + 3] * dropletLength * l.size, north, dropletWidth * droplets[i + 4] * l.size, true);
 		}
 	}
 
-	// Droplets thrown out from a wall and falling, either way round. They all keep the slant of the drop that hit.
-	private void drawOffWall(Landed l, float[] droplets, Batches batches)
+	// Droplets thrown out from a wall and falling, keeping the slant of the drop that hit.
+	private void drawOffWall(Landed l, Batches batches)
 	{
-		float outEast = Walls.outEast(l.wall) * l.size;
-		float outNorth = Walls.outNorth(l.wall) * l.size;
-		float alongEast = l.sin < 0 ? outNorth : -outNorth;
-		float alongNorth = l.sin < 0 ? -outEast : outEast;
+		int outEast = Walls.outEast(l.wall);
+		int outNorth = Walls.outNorth(l.wall);
+		float done = Math.min(0.999f, l.age / lifetime(l));
+		// Either way round, and carried along by the wind.
+		int side = l.sin < 0 ? -1 : 1;
+		float blown = (l.leanNorth * outEast - l.leanEast * outNorth) * WALL_BLOWN * done;
+		float[] droplets = wallSplashes[l.shape][(int) (done * RainShapes.WALL_FRAMES)];
 		float slant = dropletLength * l.size / (float) Math.sqrt(1 + l.leanEast * l.leanEast + l.leanNorth * l.leanNorth);
-		for (int i = 0; i < droplets.length; i += 4)
+		for (int i = 0; i < droplets.length; i += 5)
 		{
-			float east = l.east + alongEast * droplets[i] + outEast * droplets[i + 1];
+			if (droplets[i + 4] == 0)
+			{
+				continue;
+			}
+			float along = (droplets[i] * side + blown) * l.size;
+			float out = droplets[i + 1] * l.size;
+			float east = l.east - outNorth * along + outEast * out;
 			float down = l.down + droplets[i + 2] * l.size;
-			float north = l.north + alongNorth * droplets[i] + outNorth * droplets[i + 1];
+			float north = l.north + outEast * along + outNorth * out;
 			float length = droplets[i + 3] * slant;
 			batches.addLine(east, down, north,
-				east - l.leanEast * length, down - length, north - l.leanNorth * length, dropletWidth * l.size, true);
+				east - l.leanEast * length, down - length, north - l.leanNorth * length, dropletWidth * droplets[i + 4] * l.size, true);
 		}
 	}
 
 	// A flat ring which spreads quickly at first, thinning away to nothing.
 	private void drawRipple(Landed l, float pixels, Batches batches)
 	{
-		float left = 1 - l.age / lifetime(l);
-		float reach = rippleSize * l.size * (1 - 0.8f * left * left);
-		float width = Math.min(reach, rippleWidth * left);
+		float done = l.age / lifetime(l);
+		if (rippleFrames > 0)
+		{
+			// Each frame shows how it looks halfway through it.
+			done = ((int) (done * rippleFrames) + 0.5f) / rippleFrames;
+		}
+		float left = 1 - done;
+		float reach = rippleSize * l.size * (1 - 0.8f * (float) Math.pow(left, rippleEase));
+		float keep = rippleKeep / 100;
+		float thickness = keep + (1 - keep) * (float) Math.pow(left, rippleThinning);
+		if (left * 100 < rippleEnd)
+		{
+			thickness *= left * 100 / rippleEnd;
+		}
+		float width = Math.min(reach, rippleWidth * thickness);
 		if (width < LEAST_WIDTH)
 		{
 			return;

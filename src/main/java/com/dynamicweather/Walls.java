@@ -111,6 +111,29 @@ class Walls
 		}
 	}
 
+	// Whether a tile has a tall wall on a side, given as the game does: 1 for west, 2 north, 4 east and 8 south.
+	static boolean isWalled(Tile tile, int side)
+	{
+		WallObject wall = tile == null ? null : tile.getWallObject();
+		return wall != null && (wall.getOrientationA() == side && isTall(wall.getRenderable1())
+			|| wall.getOrientationB() == side && isTall(wall.getRenderable2()));
+	}
+
+	private static boolean isTall(Renderable renderable)
+	{
+		if (!(renderable instanceof Model))
+		{
+			return false;
+		}
+		Model model = (Model) renderable;
+		float top = 0;
+		for (int v = 0; v < model.getVerticesCount(); v++)
+		{
+			top = Math.min(top, model.getVerticesY()[v]);
+		}
+		return top <= -LEAST_HEIGHT;
+	}
+
 	// Puts in a wall which has appeared, such as a door closing.
 	void add(WallObject wall, int plane, int x, int y)
 	{

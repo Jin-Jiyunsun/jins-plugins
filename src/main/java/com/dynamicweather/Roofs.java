@@ -2,7 +2,9 @@ package com.dynamicweather;
 
 import java.util.Arrays;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Constants;
 import net.runelite.api.GameObject;
+import net.runelite.api.GroundObject;
 import net.runelite.api.Model;
 import net.runelite.api.Perspective;
 import net.runelite.api.Renderable;
@@ -28,6 +30,8 @@ class Roofs
 	private final int sizeX;
 	private final int sizeY;
 	private final Tile[][][] tiles;
+	private final int[][][] heights;
+	private final byte[][][] marks;
 	// The highest roof over each tile, at the grid points on its south-west side, or null for none.
 	private final short[][][] top;
 	// The tile each of those roofs belongs to, packed, as eaves reach past it.
@@ -47,6 +51,8 @@ class Roofs
 		sizeX = wv.getSizeX();
 		sizeY = wv.getSizeY();
 		tiles = wv.getScene() == null ? null : wv.getScene().getTiles();
+		heights = wv.getTileHeights();
+		marks = wv.getTileSettings();
 		top = new short[sizeX][sizeY][];
 		owner = new int[sizeX][sizeY];
 		eaves = new Eaves(wv.getBaseX(), wv.getBaseY());
@@ -118,6 +124,10 @@ class Roofs
 			{
 				continue;
 			}
+			if (floor > 0 && !Terrain.isPainted(tile) && Terrain.hasPlanks(tile.getGroundObject()))
+			{
+				readDeck(tile.getGroundObject(), x, y);
+			}
 			for (GameObject object : tile.getGameObjects())
 			{
 				if (object == null)
@@ -133,10 +143,57 @@ class Roofs
 				}
 				else if (first && isTreeType(type))
 				{
-					leaves.add(object, pack(floor, x, y), eaves);
+					leaves.add(object, pack(floor, x, y), isHanging(floor, x, y), eaves);
 				}
 			}
 		}
+	}
+
+	// Notes the sides of a floor made of planks where nothing carries on beside it.
+	private void readDeck(GroundObject planks, int x, int y)
+	{
+		Model model = (Model) planks.getRenderable();
+		float under = 0;
+		for (int i = 0; i < model.getVerticesCount(); i++)
+		{
+			under = Math.max(under, model.getVerticesY()[i]);
+		}
+		int[][] h = heights[Math.min(heights.length - 1, floor + ((marks[1][x][y] & Constants.TILE_FLAG_BRIDGE) != 0 ? 1 : 0))];
+		int west = x * Perspective.LOCAL_TILE_SIZE;
+		int south = y * Perspective.LOCAL_TILE_SIZE;
+		int east = west + Perspective.LOCAL_TILE_SIZE;
+		int north = south + Perspective.LOCAL_TILE_SIZE;
+		int tile = pack(floor, x, y);
+		if (isOpen(x, y, -1, 0, 1, 4))
+		{
+			eaves.addDeckSide(west, south, h[x][y] + under, west, north, h[x][y + 1] + under, -1, 0, tile);
+		}
+		if (isOpen(x, y, 1, 0, 4, 1))
+		{
+			eaves.addDeckSide(east, south, h[x + 1][y] + under, east, north, h[x + 1][y + 1] + under, 1, 0, tile);
+		}
+		if (isOpen(x, y, 0, -1, 8, 2))
+		{
+			eaves.addDeckSide(west, south, h[x][y] + under, east, south, h[x + 1][y] + under, 0, -1, tile);
+		}
+		if (isOpen(x, y, 0, 1, 2, 8))
+		{
+			eaves.addDeckSide(west, north, h[x][y + 1] + under, east, north, h[x + 1][y + 1] + under, 0, 1, tile);
+		}
+	}
+
+	// Whether a floor ends on one side of a tile without a wall there, given which side that is for it and for the next.
+	private boolean isOpen(int x, int y, int east, int north, int side, int otherSide)
+	{
+		int nextX = x + east;
+		int nextY = y + north;
+		return nextX >= 0 && nextY >= 0 && nextX < sizeX && nextY < sizeY && !Terrain.hasFloor(tiles, floor, nextX, nextY)
+			&& !Walls.isWalled(tiles[floor][x][y], side) && !Walls.isWalled(tiles[floor][nextX][nextY], otherSide);
+	}
+
+	private boolean isHanging(int plane, int x, int y)
+	{
+		return plane > 0 && !Terrain.hasFloor(tiles, plane, x, y);
 	}
 
 	private static boolean isTreeType(int type)
@@ -160,7 +217,7 @@ class Roofs
 		}
 		else
 		{
-			leaves.add(object, pack(plane, x, y), eaves);
+			leaves.add(object, pack(plane, x, y), isHanging(plane, x, y), eaves);
 		}
 	}
 

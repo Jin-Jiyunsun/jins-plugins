@@ -5,7 +5,8 @@ import java.util.HashSet;
 import java.util.Set;
 import net.runelite.api.Perspective;
 
-// The spots water drips from: along the lower edges of the scene's roofs, and under the leaves of its trees.
+// The spots water drips from: along the lower edges of the scene's roofs, off the sides of its raised decks, and under
+// the leaves of its trees.
 // Places are in local coordinates; heights count downwards, as the game's do.
 class Eaves
 {
@@ -22,6 +23,10 @@ class Eaves
 	private static final int LOOK = 40;
 	private static final int LOOK_ALONG = 18;
 	private static final int CANDIDATE = 7;
+	// How far off its side a deck's spots are, to fall clear of it.
+	private static final int OFF_DECK = 3;
+	// Stands in for the slope of a deck's side.
+	private static final float DECK = Float.NaN;
 
 	// Spots that may be on an edge until they're checked: place, height, slope, the way out and the tile of the roof.
 	private float[] candidates = new float[CANDIDATE * 256];
@@ -90,18 +95,33 @@ class Eaves
 		int start = Math.floorMod(hash(Math.round(x1) + baseX * Perspective.LOCAL_TILE_SIZE, Math.round(y1) + baseY * Perspective.LOCAL_TILE_SIZE), SPACING);
 		for (float at = start; at < length; at += SPACING)
 		{
-			if (candidateCount * CANDIDATE == candidates.length)
-			{
-				candidates = Arrays.copyOf(candidates, candidates.length * 2);
-			}
-			int i = candidateCount++ * CANDIDATE;
-			candidates[i] = x1 + alongX * at;
-			candidates[i + 1] = y1 + alongY * at;
-			candidates[i + 2] = d1 + (d2 - d1) * at / length;
-			candidates[i + 3] = slope;
-			candidates[i + 4] = outX;
-			candidates[i + 5] = outY;
-			candidates[i + 6] = tile;
+			addCandidate(x1 + alongX * at, y1 + alongY * at, d1 + (d2 - d1) * at / length, slope, outX, outY, tile);
+		}
+	}
+
+	private void addCandidate(float x, float y, float d, float slope, float outX, float outY, int tile)
+	{
+		if (candidateCount * CANDIDATE == candidates.length)
+		{
+			candidates = Arrays.copyOf(candidates, candidates.length * 2);
+		}
+		int i = candidateCount++ * CANDIDATE;
+		candidates[i] = x;
+		candidates[i + 1] = y;
+		candidates[i + 2] = d;
+		candidates[i + 3] = slope;
+		candidates[i + 4] = outX;
+		candidates[i + 5] = outY;
+		candidates[i + 6] = tile;
+	}
+
+	// Notes the underside of a deck along one side of a tile where it ends, given the corners there and the way out.
+	void addDeckSide(int x1, int y1, float d1, int x2, int y2, float d2, int outX, int outY, int tile)
+	{
+		for (int at = SPACING / 2; at < Perspective.LOCAL_TILE_SIZE; at += SPACING)
+		{
+			float share = (float) at / Perspective.LOCAL_TILE_SIZE;
+			addCandidate(x1 + (x2 - x1) * share + outX * OFF_DECK, y1 + (y2 - y1) * share + outY * OFF_DECK, d1 + (d2 - d1) * share, DECK, outX, outY, tile);
 		}
 	}
 
@@ -149,6 +169,15 @@ class Eaves
 					continue;
 				}
 				short top = roofs.point(gx, gy);
+				if (Float.isNaN(slope))
+				{
+					// Upstairs in a house.
+					if (top != Roofs.NONE && top < d - COVERED)
+					{
+						return;
+					}
+					continue;
+				}
 				float expected = d + slope * out;
 				sawOut |= out > 4;
 				sawIn |= out < -4;

@@ -432,10 +432,16 @@ class Rain extends Falling
 		drip.pushNorth = pushNorth * share;
 		int x = Math.round(drip.east + drip.pushEast * half);
 		int y = Math.round(drip.north + drip.pushNorth * half);
-		drip.ground = view.terrain.height(x, y);
-		float fall = drip.ground - view.terrain.surfaceHeight(x, y, drip.ground) - drip.down;
+		int ground = view.terrain.height(x, y);
+		// Blown in under the deck the player is on, it goes on down to the ground beside it.
+		if (ground - drip.down < EAVE_LEAST_FALL)
+		{
+			return;
+		}
+		drip.ground = ground;
+		float fall = ground - view.terrain.surfaceHeight(x, y, ground) - drip.down;
 		// Under the eaves, the roof over it is no place to land.
-		drip.fall = fall < EAVE_LEAST_FALL ? drip.ground - drip.down : fall;
+		drip.fall = fall < EAVE_LEAST_FALL ? ground - drip.down : fall;
 	}
 
 	private void landOffEave(View view, int x, int y, int ground, int stop)

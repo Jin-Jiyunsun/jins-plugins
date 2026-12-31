@@ -4,6 +4,8 @@ import java.util.Arrays;
 import java.util.stream.IntStream;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Constants;
+import net.runelite.api.GroundObject;
+import net.runelite.api.Model;
 import net.runelite.api.Perspective;
 import net.runelite.api.Scene;
 import net.runelite.api.SceneTileModel;
@@ -22,6 +24,9 @@ class Terrain
 	private static final float STEEPEST = 2;
 	// Floor paint in this colour isn't drawn.
 	private static final int HIDDEN_COLOUR = 12345678;
+	// An object is a floor when its faces cover this share of its tile, no further than this above or below it.
+	private static final float LEAST_PLANKS = 0.6f;
+	private static final int FURTHEST_PLANKS = 100;
 
 	// The floor paint of the lava in the Wilderness, as the scene numbers it. It isn't drawn: it leaves a gap in the
 	// ground, which the lava under it shows through.
@@ -51,6 +56,7 @@ class Terrain
 	// The floor each tile's ground is on: the one above where a bridge crosses it.
 	private final byte[][] level;
 	private final boolean[][] roofed;
+	private final boolean[][] upstairs;
 	// The height of the top roofed floor over each roofed tile.
 	private final int[][] roofFloor;
 	private final Roofs roofs;
@@ -80,6 +86,7 @@ class Terrain
 		Tile[][][] tiles = scene == null ? null : scene.getTiles();
 		level = new byte[sizeX][sizeY];
 		roofed = new boolean[sizeX][sizeY];
+		upstairs = new boolean[sizeX][sizeY];
 		roofFloor = new int[sizeX][sizeY];
 		upper = new int[sizeX][sizeY][][];
 		upperPlane = new byte[sizeX][sizeY];
@@ -90,6 +97,7 @@ class Terrain
 			for (int y = 0; y < sizeY; y++)
 			{
 				int floor = groundFloor(tiles, plane, x, y);
+				upstairs[x][y] = floor > 0;
 				level[x][y] = (byte) (floor < 3 && (settings[1][x][y] & Constants.TILE_FLAG_BRIDGE) != 0 ? floor + 1 : floor);
 				painted[x][y] = tiles == null || tiles[floor][x][y] == null ? null : paintedParts(tiles[floor][x][y].getSceneTileModel());
 				int top = floor;
@@ -226,15 +234,54 @@ class Terrain
 		return floor;
 	}
 
-	private static boolean hasFloor(Tile[][][] tiles, int plane, int x, int y)
+	static boolean hasFloor(Tile[][][] tiles, int plane, int x, int y)
 	{
 		if (tiles == null)
 		{
 			return true;
 		}
 		Tile tile = tiles[plane][x][y];
-		return tile != null && (tile.getSceneTilePaint() != null && tile.getSceneTilePaint().getNeColor() != HIDDEN_COLOUR
-			|| tile.getSceneTileModel() != null);
+		return tile != null && (isPainted(tile) || plane > 0 && hasPlanks(tile.getGroundObject()));
+	}
+
+	static boolean isPainted(Tile tile)
+	{
+		return tile.getSceneTilePaint() != null && tile.getSceneTilePaint().getNeColor() != HIDDEN_COLOUR || tile.getSceneTileModel() != null;
+	}
+
+	// Some upper floors, such as the decks between trees in the Gnome Stronghold, are objects on tiles that aren't drawn.
+	static boolean hasPlanks(GroundObject object)
+	{
+		if (object == null || !(object.getRenderable() instanceof Model))
+		{
+			return false;
+		}
+		Model model = (Model) object.getRenderable();
+		return isFloor(model.getVerticesX(), model.getVerticesY(), model.getVerticesZ(),
+			model.getFaceIndices1(), model.getFaceIndices2(), model.getFaceIndices3(), model.getFaceColors3(), model.getFaceCount());
+	}
+
+	// Whether a model lies flat over most of a tile, seen from above.
+	static boolean isFloor(float[] vx, float[] vy, float[] vz, int[] a, int[] b, int[] c, int[] colours, int faces)
+	{
+		float covered = 0;
+		for (int f = 0; f < faces; f++)
+		{
+			if (colours[f] == -2 || Math.max(Math.abs(vy[a[f]]), Math.max(Math.abs(vy[b[f]]), Math.abs(vy[c[f]]))) > FURTHEST_PLANKS)
+			{
+				continue;
+			}
+			covered += Math.abs((vx[b[f]] - vx[a[f]]) * (vz[c[f]] - vz[a[f]]) - (vx[c[f]] - vx[a[f]]) * (vz[b[f]] - vz[a[f]])) / 2;
+		}
+		return covered >= LEAST_PLANKS * TILE * TILE;
+	}
+
+	// Whether the ground at a spot is an upper floor, with whatever is on the lowest one out of sight below it.
+	boolean isUpstairs(int x, int y)
+	{
+		int sx = x >> Perspective.LOCAL_COORD_BITS;
+		int sy = y >> Perspective.LOCAL_COORD_BITS;
+		return sx >= 0 && sy >= 0 && sx < sizeX && sy < sizeY && upstairs[sx][sy];
 	}
 
 	// The ground's height at each tile corner, from the floor of the tile to its north-east.

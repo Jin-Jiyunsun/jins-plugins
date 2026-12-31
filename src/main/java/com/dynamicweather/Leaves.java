@@ -59,8 +59,9 @@ class Leaves
 		}
 	}
 
-	// Reads an object, if it has leaves, and notes where water drips from it.
-	void add(GameObject object, int tile, Eaves eaves)
+	// Reads an object, if it has leaves, and notes where water drips from it. One that hangs in the air, as the tops of
+	// the largest trees do, drips from its lowest edges too.
+	void add(GameObject object, int tile, boolean hanging, Eaves eaves)
 	{
 		Renderable renderable = object.getRenderable();
 		Model model = renderable instanceof Model ? (Model) renderable : renderable == null ? null : renderable.getModel();
@@ -101,7 +102,7 @@ class Leaves
 		if (leafy)
 		{
 			trees++;
-			keep(object.getX(), object.getY(), object.getZ(), fromX, fromY, tile, eaves);
+			keep(object.getX(), object.getY(), object.getZ(), fromX, fromY, tile, hanging, eaves);
 		}
 	}
 
@@ -138,7 +139,7 @@ class Leaves
 		}
 	}
 
-	private void keep(int middleX, int middleY, int foot, int fromX, int fromY, int tile, Eaves eaves)
+	private void keep(int middleX, int middleY, int foot, int fromX, int fromY, int tile, boolean hanging, Eaves eaves)
 	{
 		for (int at = 0; at < top.length; at++)
 		{
@@ -148,7 +149,7 @@ class Leaves
 			{
 				continue;
 			}
-			if (bottom[at] <= -LEAST_HEIGHT)
+			if (hanging || bottom[at] <= -LEAST_HEIGHT)
 			{
 				float lowX = bottomX[at] + fromX * CELL;
 				float lowY = bottomY[at] + fromY * CELL;

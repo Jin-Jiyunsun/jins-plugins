@@ -132,7 +132,18 @@ class View
 			roofOffset = (roofIds[0].length - wv.getSizeX()) / 2;
 			findHiddenRoofs(client, wv, player, mode);
 		}
-		indoors = isRoofHidden(terrain.roofTile(player.getX(), player.getY()));
+		indoors = isOpenRoom(player.getX(), player.getY());
+	}
+
+	// Whether the roof over a place is hidden, with nothing left over it such as the top of a large tree.
+	private boolean isOpenRoom(int x, int y)
+	{
+		if (!isRoofHidden(terrain.roofTile(x, y)))
+		{
+			return false;
+		}
+		int tree = terrain.leaves().treeAt(x, y);
+		return tree >> 16 <= wv.getPlane() || isRoofHidden(tree);
 	}
 
 	// Whether something in the air is above an open room or in front of one, while the player is indoors.
@@ -160,7 +171,7 @@ class View
 	private boolean isRoomAt(float east, float north)
 	{
 		return Math.abs(east - centre.getX()) < ROOM_REACH && Math.abs(north - centre.getY()) < ROOM_REACH
-			&& isRoofHidden(terrain.roofTile((int) east, (int) north));
+			&& isOpenRoom((int) east, (int) north);
 	}
 
 	// How far the screen reaches for each unit ahead, once the camera may have turned by the given angle.
@@ -247,21 +258,20 @@ class View
 		{
 			return upperHidden;
 		}
-		int sx = (tile >> 8 & 0xFF) + roofOffset;
-		int sy = (tile & 0xFF) + roofOffset;
-		for (int[][] floor : roofIds)
+		int x = tile >> 8 & 0xFF;
+		int y = tile & 0xFF;
+		byte[][][] marks = wv.getTileSettings();
+		// The renderers go by the roof the floor below it is under, counting from the real floor where there's a bridge.
+		int floor = (tile >> 16) + ((marks[1][x][y] & Constants.TILE_FLAG_BRIDGE) != 0 ? 1 : 0);
+		int sx = x + roofOffset;
+		int sy = y + roofOffset;
+		if (floor > roofIds.length || sx >= roofIds[floor - 1].length || sy >= roofIds[floor - 1][sx].length
+			|| floor < marks.length && (marks[floor][x][y] & Constants.TILE_FLAG_VIS_BELOW) != 0)
 		{
-			if (sx < 0 || sy < 0 || sx >= floor.length || sy >= floor[sx].length)
-			{
-				return false;
-			}
-			int id = floor[sx][sy];
-			if (id > 0 && isHidden(id))
-			{
-				return true;
-			}
+			return false;
 		}
-		return false;
+		int id = roofIds[floor - 1][sx][sy];
+		return id > 0 && isHidden(id);
 	}
 
 	// How far a place is from the camera, or -1 if it's too near to draw or nothing within the given reach of it is on
@@ -287,6 +297,7 @@ class View
 	// Whether there's water at a spot, by the shore itself rather than whole tiles.
 	boolean isWaterAt(int x, int y)
 	{
-		return climate.isWaterAt(x >> Perspective.LOCAL_COORD_BITS, y >> Perspective.LOCAL_COORD_BITS) && terrain.isPaintedAt(x, y);
+		return climate.isWaterAt(x >> Perspective.LOCAL_COORD_BITS, y >> Perspective.LOCAL_COORD_BITS) && !terrain.isUpstairs(x, y)
+			&& terrain.isPaintedAt(x, y);
 	}
 }

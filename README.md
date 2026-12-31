@@ -6,7 +6,7 @@
 
 Wear the hairstyles of NPCs from around Gielinor. Only you can see it.
 
-The plugin is in beta until version 1.0 (currently 0.2.6). If anything looks off, please [report an issue](https://github.com/Jin-Jiyunsun/jins-plugins/issues).
+The plugin is in beta until version 1.0 (currently 0.3.0). If anything looks off, please [report an issue](https://github.com/Jin-Jiyunsun/jins-plugins/issues).
 
 - Pick from over 60 hairstyles, with a separate list for each body type.
 - Add glasses, earrings, a pipe or elf ears, to your own hair as well.
@@ -16,7 +16,7 @@ The plugin is in beta until version 1.0 (currently 0.2.6). If anything looks off
 - Wear a scarf like Ros, in any colour, with your own hair as well.
 - Paint your face like the Slayer masters Duradel and Kuradal, in any colour.
 - Hair and beards take your own colour or one you pick. Glasses, earrings and pipes have their own colours, and your eye colour can be changed in dialogue.
-- Your hats go over the hair. Headgear that hides your hair looks as it always does, only with the gap under your nose closed, and with your glasses, pipe and beard where your face is open. Elf ears also show on Crystal and Corrupted helms on body type B.
+- Your hats go over the hair. Headgear that hides your hair looks as it always does, only with the gap under your nose closed, and with your glasses, pipe and beard where your face is open. A setting keeps glasses off with it. Elf ears also show on Crystal and Corrupted helms on body type B.
 - Can draw an outline around your character that follows the new hair.
 
 <p align="center">

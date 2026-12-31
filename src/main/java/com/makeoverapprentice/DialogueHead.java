@@ -8,8 +8,6 @@ import javax.inject.Inject;
 import net.runelite.api.AnimationController;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
-import net.runelite.api.Perspective;
-import net.runelite.api.Rasterizer;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetModelType;
@@ -23,8 +21,6 @@ import net.runelite.client.ui.overlay.OverlayPosition;
  */
 class DialogueHead extends Overlay
 {
-	// The furthest a head reaches to either side of its middle, in pixels.
-	private static final int REACH = 176;
 	// The widgets with the dialogue's words.
 	private static final int[] WORDS = {InterfaceID.ChatRight.NAME, InterfaceID.ChatRight.TEXT, InterfaceID.ChatRight.CONTINUE};
 
@@ -33,6 +29,7 @@ class DialogueHead extends Overlay
 
 	private final Client client;
 	private final HeadBuilder headBuilder;
+	private final WidgetPainter painter;
 
 	// The look shown and its head, or null for the player's own.
 	private Look look;
@@ -51,14 +48,12 @@ class DialogueHead extends Overlay
 	private boolean restart;
 	private int lastCycle;
 
-	// The pixels under the drawn head, row by row.
-	private int[] covered = new int[0];
-
 	@Inject
-	DialogueHead(Client client, HeadBuilder headBuilder)
+	DialogueHead(Client client, HeadBuilder headBuilder, WidgetPainter painter)
 	{
 		this.client = client;
 		this.headBuilder = headBuilder;
+		this.painter = painter;
 		animation = new AnimationController(client, null);
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.MANUAL);
@@ -84,7 +79,7 @@ class DialogueHead extends Overlay
 		{
 			// The dialogue closed, or the widget has something else in it.
 			emptied = null;
-			covered = new int[0];
+			painter.forget();
 		}
 		if (head == null)
 		{
@@ -125,6 +120,7 @@ class DialogueHead extends Overlay
 			emptied.setModelType(WidgetModelType.LOCAL_PLAYER_CHATHEAD);
 			emptied.setModelId(ownHead);
 			emptied = null;
+			painter.forget();
 		}
 	}
 
@@ -178,78 +174,20 @@ class DialogueHead extends Overlay
 		return posed;
 	}
 
-	/** Draws a model like the game does in a widget, inside the given edges. */
+	/** Draws the head over the widget, inside the given edges and behind the words. */
 	private void draw(Model model, Widget widget, Rectangle edges)
 	{
-		Rectangle box = widget.getBounds();
-		int x = box.x + box.width / 2;
-		int y = box.y + box.height / 2;
-		// Models are drawn around the middle of the region, which has to be the widget's middle. So the region reaches
-		// past the nearer edges, and what's covered there is put back.
-		Rasterizer rasterizer = client.getRasterizer();
-		int across = Math.min(REACH, Math.min(x, rasterizer.getWidth() - x));
-		int up = Math.max(y - edges.y, edges.y + edges.height - y);
-		up = Math.min(up, Math.min(y, rasterizer.getHeight() - y));
-		if (across <= 0 || up <= 0)
+		Rectangle region = painter.draw(model, widget, edges);
+		if (region == null)
 		{
 			return;
-		}
-		Rectangle region = new Rectangle(x - across, y - up, 2 * across, 2 * up);
-		int[] pixels = rasterizer.getPixels();
-		int width = rasterizer.getWidth();
-		if (covered.length < region.width * region.height)
-		{
-			covered = new int[region.width * region.height];
-		}
-		for (int row = 0; row < region.height; row++)
-		{
-			System.arraycopy(pixels, (region.y + row) * width + region.x, covered, row * region.width, region.width);
-		}
-
-		rasterizer.setDrawRegion(region.x, region.y, region.x + region.width, region.y + region.height);
-		rasterizer.resetRasterClipping();
-		model.calculateBoundsCylinder();
-		int tilt = widget.getRotationX();
-		int zoom = widget.getModelZoom();
-		model.drawFrustum(0, widget.getRotationZ(), widget.getRotationY(), tilt,
-			0, zoom * Perspective.SINE[tilt] >> 16, zoom * Perspective.COSINE[tilt] >> 16);
-
-		// The width of each row left of the edges, and where the part right of them starts.
-		int left = Math.max(0, Math.min(region.width, edges.x - region.x));
-		int right = Math.max(left, Math.min(region.width, edges.x + edges.width - region.x));
-		for (int row = 0; row < region.height; row++)
-		{
-			int from = row * region.width;
-			int to = (region.y + row) * width + region.x;
-			boolean inside = region.y + row >= edges.y && region.y + row < edges.y + edges.height;
-			System.arraycopy(covered, from, pixels, to, inside ? left : region.width);
-			if (inside)
-			{
-				System.arraycopy(covered, from + right, pixels, to + right, region.width - right);
-			}
 		}
 		for (int id : WORDS)
 		{
 			Widget words = client.getWidget(id);
 			if (words != null && !words.isSelfHidden())
 			{
-				uncover(words.getBounds().intersection(region), words.getTextColor(), region, pixels, width);
-			}
-		}
-	}
-
-	/** Puts words back on top of the head: every covered pixel in their colour. */
-	private void uncover(Rectangle area, int colour, Rectangle region, int[] pixels, int width)
-	{
-		for (int y = area.y; y < area.y + area.height; y++)
-		{
-			for (int x = area.x; x < area.x + area.width; x++)
-			{
-				int before = covered[(y - region.y) * region.width + x - region.x];
-				if ((before & 0xFFFFFF) == colour)
-				{
-					pixels[y * width + x] = before;
-				}
+				painter.uncover(words.getBounds().intersection(region), words.getTextColor(), region);
 			}
 		}
 	}

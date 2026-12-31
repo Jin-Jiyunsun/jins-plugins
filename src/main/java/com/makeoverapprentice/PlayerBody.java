@@ -143,6 +143,12 @@ final class PlayerBody
 			Arrays.fill(shown, Meshes.HIDDEN);
 		}
 
+		/** Whether this is what's known about a model. */
+		boolean isOf(Model model)
+		{
+			return model.getFaceColors3() == colours;
+		}
+
 		/** Whether the head is still hidden, as other plugins can undo it. */
 		boolean isHidden()
 		{

@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -174,6 +175,9 @@ public class MakeoverApprenticePlugin extends Plugin
 	private DialogueHead dialogueHead;
 
 	@Inject
+	private ViewerHead viewerHead;
+
+	@Inject
 	private PlayerBody body;
 
 	@Inject
@@ -315,7 +319,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	private final Overlay afterScene = new AfterScene(this::endScene, Overlay.PRIORITY_DEFAULT);
 	private final Overlay outline = new AfterScene(() -> wornOutline.draw(), Overlay.PRIORITY_HIGH);
 	// Shows the player's own head again for interfaces and other plugins, after all overlays that go by what's hidden.
-	private final Overlay afterOverlays = new AfterScene(this::showOwn, Overlay.PRIORITY_HIGHEST + 1);
+	private final Overlay afterOverlays = new AfterScene(this::endOverlays, Overlay.PRIORITY_HIGHEST + 1);
 	// The same for frames without a scene, when overlays don't run.
 	private final Runnable afterFrame = this::endFrame;
 	// Whether Improved Tile Indicators keeps tiles below the player, so they should be below the worn head too.
@@ -345,6 +349,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		{
 			expectCopy(false);
 			dialogueHead.show(null);
+			viewerHead.forget();
 			clear();
 			faceWear.forget();
 			beardWear.forget();
@@ -354,7 +359,7 @@ public class MakeoverApprenticePlugin extends Plugin
 
 	private Stream<Overlay> overlays()
 	{
-		return Stream.of(dialogueHead, beforeTiles, afterTiles, afterScene, outline, afterOverlays);
+		return Stream.of(dialogueHead, viewerHead, beforeTiles, afterTiles, afterScene, outline, afterOverlays);
 	}
 
 	@Subscribe
@@ -506,7 +511,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		Beard beard = open && !keepsBeard ? headBuilder.beardWith(headgear, bodyB, config.beardBodyTypeA()) : Beard.OWN;
 		if (open || headBuilder.isOnlyForGlasses(headgear, bodyB))
 		{
-			Glasses glasses = config.glasses();
+			Glasses glasses = glassesWithHelm();
 			int glassesColour = gameColour(config.glassesColour());
 			Pipe pipe = config.pipe();
 			int pipeColour = gameColour(config.pipeColour());
@@ -528,6 +533,12 @@ public class MakeoverApprenticePlugin extends Plugin
 		boolean elfEars = config.ears() == Ears.ELVEN && headBuilder.hasBareEars(headgear, bodyB);
 		beardWear.show(player, playerCopy, Arrays.asList(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars),
 			() -> headBuilder.beardOnFace(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars));
+	}
+
+	/** The glasses to wear with headgear that hides the hair. */
+	private Glasses glassesWithHelm()
+	{
+		return config.glassesWithHelms() ? config.glasses() : Glasses.NONE;
 	}
 
 	private void hideOnFace()
@@ -569,6 +580,45 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 	}
 
+	/** Shows the player's own head again, or gets the worn one ready if an interface shows it. */
+	private void endOverlays()
+	{
+		if (!showInViewer())
+		{
+			showOwn();
+		}
+	}
+
+	/**
+	 * Puts the worn head, or what's worn on the face, in the player's pose for the equipment stats or the bank, without
+	 * the changes made for the camera or a copy of the player. What's hidden stays so until the end of the frame then.
+	 */
+	private boolean showInViewer()
+	{
+		Player player = client.getLocalPlayer();
+		Model model = player != null && viewerHead.isOpen() ? player.getModel() : null;
+		if (model == null)
+		{
+			return false;
+		}
+		if (tracking && followed.isOf(model) && followed.isHidden())
+		{
+			moveHead(model);
+			viewerHead.show(List.of(camera -> headModel));
+			return true;
+		}
+		List<Function<double[], Model>> onFace = new ArrayList<>();
+		for (FaceWear wear : new FaceWear[]{beardWear, faceWear})
+		{
+			if (!tracking && wear.wearInViewer(model))
+			{
+				onFace.add(wear::seenFrom);
+			}
+		}
+		viewerHead.show(onFace);
+		return !onFace.isEmpty();
+	}
+
 	/** Shows the player's own head and jaw again. */
 	private void showOwn()
 	{
@@ -579,6 +629,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	/** Shows the player as they really are until the next frame. */
 	private void endFrame()
 	{
+		viewerHead.endFrame();
 		body.putGearBack();
 		showOwn();
 	}
@@ -784,7 +835,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		int headgear = PlayerBody.headgear(composition);
 		boolean bodyB = composition.getGender() == 1;
 		Glasses glasses = open || PlayerBody.hidesHair(composition) && headBuilder.isOnlyForGlasses(headgear, bodyB)
-			? headBuilder.glassesOnFace(headgear, bodyB, config.glasses()) : Glasses.NONE;
+			? headBuilder.glassesOnFace(headgear, bodyB, glassesWithHelm()) : Glasses.NONE;
 		Pipe pipe = open ? headBuilder.pipeOnFace(headgear, bodyB, config.pipe()) : Pipe.NONE;
 		Beard beard = open ? headBuilder.beardWith(headgear, bodyB, config.beardBodyTypeA()) : Beard.OWN;
 		int ownHair = hairColours(composition, HairColour.OWN);

@@ -41,6 +41,8 @@ class FaceWear
 	private boolean shows;
 	private PlayerObject object;
 	private PlayerCopy copy;
+	// Whether they're on the player in this frame.
+	private boolean worn;
 	// How many faces the player has.
 	private int faces;
 	// The player's face colours by corner while some are changed, which faces, and their colours before and now.
@@ -86,11 +88,43 @@ class FaceWear
 		{
 			hide();
 		}
-		else if (shows)
+		else
 		{
-			// Else only the headgear's hair changes.
-			object.show(player);
+			worn = true;
+			if (shows)
+			{
+				// Else only the headgear's hair changes.
+				object.show(player);
+			}
 		}
+	}
+
+	/**
+	 * Puts them on the player for an interface, once the scene is drawn, until showJaw. Returns false if they aren't
+	 * worn.
+	 */
+	boolean wearInViewer(Model player)
+	{
+		if (!worn)
+		{
+			return false;
+		}
+		showJaw();
+		changeFaces(player);
+		faces = player.getFaceCount();
+		if (!follow(player, null))
+		{
+			showJaw();
+			return false;
+		}
+		return true;
+	}
+
+	/** Their model, in place for a camera at this position from the player. */
+	Model seenFrom(double[] camera)
+	{
+		faceCamera(camera);
+		return extras.getModel();
 	}
 
 	/** Moves them along with the face of a copy of the player, if they're shown. */
@@ -187,10 +221,17 @@ class FaceWear
 	 */
 	private void faceCamera()
 	{
-		int[] points = extras.getFront();
 		WorldView view = client.getWorldView(object.getWorldView());
-		double[] camera = points.length == 0 || view == null ? null : Viewpoint.camera(client, view, object);
-		if (camera == null || Arrays.equals(camera, facedCamera))
+		if (extras.getFront().length > 0 && view != null)
+		{
+			faceCamera(Viewpoint.camera(client, view, object));
+		}
+	}
+
+	private void faceCamera(double[] camera)
+	{
+		int[] points = extras.getFront();
+		if (Arrays.equals(camera, facedCamera))
 		{
 			return;
 		}
@@ -372,6 +413,7 @@ class FaceWear
 
 	void hide()
 	{
+		worn = false;
 		showJaw();
 		if (object != null)
 		{

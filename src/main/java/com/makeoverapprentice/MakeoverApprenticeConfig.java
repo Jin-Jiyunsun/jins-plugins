@@ -268,6 +268,18 @@ public interface MakeoverApprenticeConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "glassesWithHelms",
+		name = "Keep glasses with helms",
+		description = "Shows your glasses with headgear that hides your<br>hair, such as med helms, where they fit",
+		position = 2,
+		section = glassesSection
+	)
+	default boolean glassesWithHelms()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "earring",
 		name = "Earring",
 		description = "Adds an earring. Some headgear hides it.",

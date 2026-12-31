@@ -48,7 +48,7 @@ final class SharedLight
 			{
 				continue;
 			}
-			int[] place = places.get(place(at, corner));
+			int[] place = places.get(Meshes.key(at, corner));
 			if (place == null)
 			{
 				if (part == Part.BODY)
@@ -56,7 +56,7 @@ final class SharedLight
 					continue;
 				}
 				place = new int[Part.values().length * EACH];
-				places.put(place(at, corner), place);
+				places.put(Meshes.key(at, corner), place);
 				for (int axis = 0; axis < at.length; axis++)
 				{
 					least[axis] = Math.min(least[axis], at[axis][corner] - 1);
@@ -87,20 +87,20 @@ final class SharedLight
 	/** Notes where a point of the neck is. */
 	void addNeck(float[][] at, int point)
 	{
-		neck.add(place(at, point));
+		neck.add(Meshes.key(at, point));
 	}
 
 	/** The same as {@link #facing} for the worn head, but null where neither the neck nor the body is. */
 	int[] facingShared(float[][] at, int point)
 	{
-		int[] place = at[1][point] < top ? null : places.get(place(at, point));
-		return place != null && (place[COUNT] > 0 || neck.contains(place(at, point))) ? facing(Part.WORN_HEAD, place) : null;
+		int[] place = at[1][point] < top ? null : places.get(Meshes.key(at, point));
+		return place != null && (place[COUNT] > 0 || neck.contains(Meshes.key(at, point))) ? facing(Part.WORN_HEAD, place) : null;
 	}
 
 	/** The summed normal of a point with this head on the body, and its number of faces; null for an unknown place. */
 	int[] facing(Part head, float[][] at, int point)
 	{
-		int[] place = at[1][point] < top ? null : places.get(place(at, point));
+		int[] place = at[1][point] < top ? null : places.get(Meshes.key(at, point));
 		return place == null ? null : facing(head, place);
 	}
 
@@ -136,12 +136,5 @@ final class SharedLight
 		int z = x1 * y2 - x2 * y1;
 		int length = Math.max(1, (int) Math.sqrt(x * x + y * y + z * z));
 		return new int[]{x * 256 / length, y * 256 / length, z * 256 / length};
-	}
-
-	/** A key for a point's position, in whole units like the game's. */
-	private static long place(float[][] at, int point)
-	{
-		return (long) (Math.round(at[0][point]) + 4096) << 32 | (long) (Math.round(at[1][point]) + 4096) << 16
-			| Math.round(at[2][point]) + 4096;
 	}
 }

@@ -83,14 +83,14 @@ final class BuiltInJaw
 		for (int face = 0; face < jaw.length; face++)
 		{
 			Set<Long> side = jaw[face] ? inJaw : edge;
-			Meshes.points(Meshes.corners(copy), face).forEach(point -> side.add(place(places, point)));
+			Meshes.points(Meshes.corners(copy), face).forEach(point -> side.add(Meshes.key(places, point)));
 		}
 		edge.retainAll(inJaw);
 		float[][] to = Meshes.places(plain);
 		// The tip of the chin is the only point that isn't on the jaw's edge.
 		int[] middle = IntStream.range(0, plain.getVerticesCount()).filter(point -> to[0][point] == 0).toArray();
 		int[] ends = IntStream.range(0, plain.getVerticesCount()).filter(point -> point != middle[middle.length - 1]).toArray();
-		IntStream.range(0, copy.getVerticesCount()).filter(point -> edge.contains(place(places, point)))
+		IntStream.range(0, copy.getVerticesCount()).filter(point -> edge.contains(Meshes.key(places, point)))
 			.forEach(point -> Meshes.put(places, point, to, Meshes.nearest(places, point, to, ends, Double.MAX_VALUE)));
 		return copy;
 	}
@@ -132,11 +132,5 @@ final class BuiltInJaw
 			}
 		}
 		return false;
-	}
-
-	/** A key for a point's position. Unmoved models only have whole units. */
-	private static long place(float[][] at, int point)
-	{
-		return (long) at[0][point] << 40 ^ ((long) at[1][point] & 0xFFFFF) << 20 ^ (long) at[2][point] & 0xFFFFF;
 	}
 }

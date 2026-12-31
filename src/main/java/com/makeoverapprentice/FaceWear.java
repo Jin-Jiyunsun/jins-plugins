@@ -296,8 +296,7 @@ class FaceWear
 			float[][] nose = new float[extras.getNose().length][];
 			for (int i = 0; i < nose.length; i++)
 			{
-				int point = extras.getPinned()[i];
-				nose[i] = new float[]{places[0][point], places[1][point], places[2][point]};
+				nose[i] = Meshes.place(places, extras.getPinned()[i]);
 			}
 			Meshes.put(places, extras.getFoldPoint(), extras.foldPlace(nose));
 		}

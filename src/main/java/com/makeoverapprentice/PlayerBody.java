@@ -39,6 +39,7 @@ final class PlayerBody
 	private static final int STAND_IN_HAIR_B = 45;
 	private static final int MOST_KNOWN = 4;
 	private static final KitType[] SLOTS = KitType.values();
+	private static final KitType[] BARE_SLOTS = Arrays.stream(SLOTS).filter(slot -> slot != KitType.HEAD).toArray(KitType[]::new);
 	// The lowest that hair reaches in the standing pose, with room to spare.
 	private static final int LOWEST_HAIR = -130;
 
@@ -377,7 +378,7 @@ final class PlayerBody
 		takeOff(composition);
 		boolean differs = shows(realLook[KitType.HEAD.getIndex()])
 			|| realLook[KitType.HAIR.getIndex()] != changedLook[KitType.HAIR.getIndex()];
-		int left = bareKey(composition).hashCode();
+		int left = key(composition, BARE_SLOTS).hashCode();
 		boolean anew = left != bare || found == null || unknown && differs;
 		if (left != bare)
 		{
@@ -488,7 +489,7 @@ final class PlayerBody
 			failedTick = client.getTickCount();
 			return null;
 		}
-		List<Integer> key = bareKey(composition);
+		List<Integer> key = key(composition, BARE_SLOTS);
 		Standing places = standing.get(key);
 		if (places == null || places.head[0].length != corners.length)
 		{
@@ -596,8 +597,7 @@ final class PlayerBody
 			int[] faces = bodyFaces(ranges, headBuilder.hatFaces(headgear(composition), composition.getGender() == 1));
 			int[][] corners = Meshes.corners(model);
 			int[] body = Arrays.stream(faces).flatMap(face -> Meshes.points(corners, face)).toArray();
-			return new Standing(places(head), places(body), faces, Arrays.stream(Meshes.colours(model))
-				.map(list -> Arrays.stream(faces).map(face -> list[face]).toArray()).toArray(int[][]::new));
+			return new Standing(places(head), places(body), faces, Meshes.some(Meshes.colours(model), faces));
 		}
 		finally
 		{
@@ -682,19 +682,19 @@ final class PlayerBody
 		return Meshes.places(Meshes.places(model), points);
 	}
 
-	/** A key for everything but the headgear, which the standing pose of the head depends on. */
-	private static List<Integer> bareKey(PlayerComposition composition)
+	/**
+	 * A key for the player's body type, colours and what's in some slots. The standing pose of the head depends on all but
+	 * the headgear.
+	 */
+	static List<Integer> key(PlayerComposition composition, KitType[] slots)
 	{
 		List<Integer> key = new ArrayList<>();
 		key.add(composition.getGender());
 		key.add(Arrays.hashCode(composition.getColors()));
-		for (KitType slot : KitType.values())
+		for (KitType slot : slots)
 		{
-			if (slot != KitType.HEAD)
-			{
-				key.add(composition.getEquipmentIds()[slot.getIndex()]);
-				key.add(hash(composition.getColorTextureOverride(slot)));
-			}
+			key.add(composition.getEquipmentIds()[slot.getIndex()]);
+			key.add(hash(composition.getColorTextureOverride(slot)));
 		}
 		return key;
 	}

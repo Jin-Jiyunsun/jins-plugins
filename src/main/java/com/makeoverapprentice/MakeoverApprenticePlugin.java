@@ -1638,17 +1638,21 @@ public class MakeoverApprenticePlugin extends Plugin
 	/** The player's hair colour setting, or -1 if it isn't in the game's list. */
 	private static int playerHair(PlayerComposition composition)
 	{
-		int[] colours = composition.getColors();
-		int setting = colours == null || colours.length <= HAIR_SLOT ? -1 : colours[HAIR_SLOT];
-		return setting >= 0 && setting < HAIR_TONES.length && setting < HAIR_SHADES.length ? setting : -1;
+		return colourSetting(composition, HAIR_SLOT, Math.min(HAIR_TONES.length, HAIR_SHADES.length));
 	}
 
 	/** The player's skin colour, or -1 if it isn't in the game's list. */
 	private static int playerSkin(PlayerComposition composition)
 	{
+		int setting = colourSetting(composition, SKIN_SLOT, SKIN_TONES.length);
+		return setting == -1 ? -1 : SKIN_TONES[setting] & 0xFFFF;
+	}
+
+	private static int colourSetting(PlayerComposition composition, int slot, int count)
+	{
 		int[] colours = composition.getColors();
-		int tone = colours == null || colours.length <= SKIN_SLOT ? -1 : colours[SKIN_SLOT];
-		return tone >= 0 && tone < SKIN_TONES.length ? SKIN_TONES[tone] & 0xFFFF : -1;
+		int setting = colours == null || colours.length <= slot ? -1 : colours[slot];
+		return setting >= 0 && setting < count ? setting : -1;
 	}
 
 	/** Builds the head and takes its rest positions and colours. Returns false if it isn't available (yet). */

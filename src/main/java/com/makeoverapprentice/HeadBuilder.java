@@ -1167,10 +1167,9 @@ class HeadBuilder
 			for (int corner : corners(part, facesIn(part, BASE_SKIN, BLACK)))
 			{
 				int point = Meshes.nearest(to, corner, from, points, FACE_REACH);
-				if (point != -1 && Meshes.away(to, corner, from, point) < reach.getOrDefault(place(from, point), Double.MAX_VALUE))
+				if (point != -1)
 				{
-					reach.put(place(from, point), Meshes.away(to, corner, from, point));
-					moves.put(place(from, point), new float[]{to[0][corner], to[1][corner], to[2][corner]});
+					putNearer(moves, reach, place(from, point), Meshes.away(to, corner, from, point), Meshes.place(to, corner));
 				}
 			}
 		}
@@ -1182,11 +1181,11 @@ class HeadBuilder
 			for (int point : points)
 			{
 				int nearest = onCorners.contains(place(from, point)) ? -1 : Meshes.nearest(from, point, on, all, FACE_REACH);
-				if (nearest != -1 && Meshes.away(from, point, on, nearest) < reach.getOrDefault(place(from, point), Double.MAX_VALUE))
+				if (nearest != -1)
 				{
-					reach.put(place(from, point), Meshes.away(from, point, on, nearest));
 					// Joining models only keeps whole units.
-					moves.put(place(from, point), new float[]{Math.round(on[0][nearest]), Math.round(on[1][nearest]), Math.round(on[2][nearest])});
+					putNearer(moves, reach, place(from, point), Meshes.away(from, point, on, nearest),
+						Math.round(on[0][nearest]), Math.round(on[1][nearest]), Math.round(on[2][nearest]));
 				}
 			}
 		}
@@ -1198,6 +1197,16 @@ class HeadBuilder
 				System.arraycopy(to, 0, at, 0, at.length);
 			}
 		});
+	}
+
+	/** Notes where the points at a place go, unless something nearer is known. */
+	private static void putNearer(Map<List<Float>, float[]> moves, Map<List<Float>, Double> reach, List<Float> place, double away, float... to)
+	{
+		if (away < reach.getOrDefault(place, Double.MAX_VALUE))
+		{
+			reach.put(place, away);
+			moves.put(place, to);
+		}
 	}
 
 	private static List<Float> place(float[][] places, int point)
@@ -1470,7 +1479,7 @@ class HeadBuilder
 		ModelData copy = head.shallowCopy().cloneVertices();
 		float[] z = copy.getVerticesZ();
 		int[] shown = IntStream.range(0, copy.getFaceCount()).filter(face -> !hidden[face]).toArray();
-		int[][] corners = Arrays.stream(Meshes.corners(copy)).map(corner -> Arrays.stream(shown).map(face -> corner[face]).toArray()).toArray(int[][]::new);
+		int[][] corners = Meshes.some(Meshes.corners(copy), shown);
 		int[] group = HatFit.groups(corners, new boolean[z.length]);
 		int end = corners[0][0];
 		for (int point : Arrays.stream(corners).flatMapToInt(Arrays::stream).toArray())
@@ -1535,8 +1544,7 @@ class HeadBuilder
 	@Nullable
 	private int[] chatheadModels(Head head)
 	{
-		NPCComposition npc = client.getNpcDefinition(head.getNpcId());
-		int[] models = npc == null ? null : npc.getChatheadModels();
+		int[] models = npcModels(head.getNpcId(), true);
 		if (models == null)
 		{
 			return null;
@@ -1977,8 +1985,7 @@ class HeadBuilder
 	@Nullable
 	private int[] pieceModels(Head head)
 	{
-		NPCComposition npc = client.getNpcDefinition(head.getNpcId());
-		int[] models = npc == null ? null : npc.getModels();
+		int[] models = npcModels(head.getNpcId(), false);
 		if (models == null || Arrays.stream(head.getPieces()).anyMatch(piece -> piece >= models.length))
 		{
 			return null;
@@ -2631,7 +2638,7 @@ class HeadBuilder
 		int[][] corners = Meshes.corners(lit);
 		int[] ears = IntStream.range(0, start).filter(i -> Meshes.points(corners, i).anyMatch(earTips::get)).toArray();
 		int[] hairFaces = IntStream.concat(IntStream.range(0, hair == ownHair ? 0 : start).filter(i -> isHair[i]), Arrays.stream(ears)).toArray();
-		int[][] hairShades = Arrays.stream(Meshes.colours(lit)).map(shades -> Arrays.stream(hairFaces).map(i -> shades[i]).toArray()).toArray(int[][]::new);
+		int[][] hairShades = Meshes.some(Meshes.colours(lit), hairFaces);
 		Arrays.fill(hairShades[2], hairFaces.length - ears.length, hairFaces.length, Meshes.HIDDEN);
 		Arrays.fill(hidden, 0, start, true);
 		int[] copied = IntStream.concat(Arrays.stream(covers), Arrays.stream(ears)).toArray();
@@ -2900,18 +2907,24 @@ class HeadBuilder
 		}
 	}
 
+	/** The models of an NPC or of its chathead, or null if they aren't available. */
+	@Nullable
+	private int[] npcModels(int npcId, boolean chathead)
+	{
+		NPCComposition npc = npcId == -1 ? null : client.getNpcDefinition(npcId);
+		return npc == null ? null : chathead ? npc.getChatheadModels() : npc.getModels();
+	}
+
 	/** The model id of one of an NPC's pieces, or -1 if it isn't available. */
 	private int pieceModel(int npcId, int piece)
 	{
-		NPCComposition npc = npcId == -1 ? null : client.getNpcDefinition(npcId);
-		return pick(npc == null ? null : npc.getModels(), piece);
+		return pick(npcModels(npcId, false), piece);
 	}
 
 	/** The model id of one of the pieces of an NPC's chathead, or -1 if it isn't available. */
 	private int chatheadModel(int npcId, int piece)
 	{
-		NPCComposition npc = npcId == -1 ? null : client.getNpcDefinition(npcId);
-		return pick(npc == null ? null : npc.getChatheadModels(), piece);
+		return pick(npcModels(npcId, true), piece);
 	}
 
 	private static int pick(@Nullable int[] models, int piece)

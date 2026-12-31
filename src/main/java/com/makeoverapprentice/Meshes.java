@@ -120,6 +120,12 @@ final class Meshes
 		return some;
 	}
 
+	/** Some entries of each list. */
+	static int[][] some(int[][] lists, int[] at)
+	{
+		return Arrays.stream(lists).map(list -> Arrays.stream(at).map(i -> list[i]).toArray()).toArray(int[][]::new);
+	}
+
 	/** Copies the first so many of each list into the same list of another model, from this place on. */
 	static void copy(Object[] from, Object[] to, int at, int count)
 	{
@@ -143,6 +149,19 @@ final class Meshes
 			change.accept(at);
 			put(places, point, at);
 		}
+	}
+
+	/** Where a point is. */
+	static float[] place(float[][] places, int point)
+	{
+		return new float[]{places[0][point], places[1][point], places[2][point]};
+	}
+
+	/** A key for a point's position, in whole units like the game's. */
+	static long key(float[][] places, int point)
+	{
+		return (long) (Math.round(places[0][point]) + 4096) << 32 | (long) (Math.round(places[1][point]) + 4096) << 16
+			| Math.round(places[2][point]) + 4096;
 	}
 
 	/** Puts a point where one of another model is. */
@@ -183,6 +202,28 @@ final class Meshes
 			}
 		}
 		return nearest;
+	}
+
+	/**
+	 * Finds where a row of pixels crosses a triangle.
+	 *
+	 * @param x    the triangle's corners
+	 * @param ends gets where it starts and ends, the wrong way round if the row misses it
+	 */
+	static void cross(float[] x, float[] y, float row, float[] ends)
+	{
+		ends[0] = Float.POSITIVE_INFINITY;
+		ends[1] = Float.NEGATIVE_INFINITY;
+		for (int side = 0, last = 2; side < 3; last = side++)
+		{
+			// Each row crosses two of the sides.
+			if (y[side] <= row != y[last] <= row)
+			{
+				float across = x[side] + (row - y[side]) * (x[last] - x[side]) / (y[last] - y[side]);
+				ends[0] = Math.min(ends[0], across);
+				ends[1] = Math.max(ends[1], across);
+			}
+		}
 	}
 
 	/** Works out a model's size again after its points have moved. */

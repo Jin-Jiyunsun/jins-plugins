@@ -1,6 +1,5 @@
 package com.makeoverapprentice;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +67,7 @@ final class HeadFaces
 	@Nullable
 	Ranges known(PlayerComposition composition, Model model)
 	{
-		Sizes sizes = known.get(key(composition));
+		Sizes sizes = known.get(PlayerBody.key(composition, LAST_SLOTS));
 		int count = model.getFaceCount();
 		if (sizes == null || count < sizes.hair + sizes.between + sizes.jaw + sizes.after)
 		{
@@ -108,21 +107,8 @@ final class HeadFaces
 		}
 		int jaw = Math.min(beard, all);
 		Ranges ranges = new Ranges(count, hairStart, hairStart + hair, count - all, count - all + jaw);
-		known.put(key(composition), new Sizes(hair, between, jaw, all - jaw, ranges.colours(lit)));
+		known.put(PlayerBody.key(composition, LAST_SLOTS), new Sizes(hair, between, jaw, all - jaw, ranges.colours(lit)));
 		return ranges;
-	}
-
-	private static List<Integer> key(PlayerComposition composition)
-	{
-		List<Integer> key = new ArrayList<>();
-		key.add(composition.getGender());
-		key.add(Arrays.hashCode(composition.getColors()));
-		for (KitType slot : LAST_SLOTS)
-		{
-			key.add(composition.getEquipmentIds()[slot.getIndex()]);
-			key.add(PlayerBody.hash(composition.getColorTextureOverride(slot)));
-		}
-		return key;
 	}
 
 	/** The number of faces of the player's model with these slots emptied, or -1 if there's no model. */

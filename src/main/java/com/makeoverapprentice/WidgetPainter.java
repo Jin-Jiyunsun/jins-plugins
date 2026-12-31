@@ -208,6 +208,7 @@ class WidgetPainter
 		float[] x = new float[3];
 		float[] y = new float[3];
 		float[] near = new float[3];
+		float[] ends = new float[2];
 		for (int face = 0; face < model.getFaceCount(); face++)
 		{
 			if (!Meshes.isSeen(model, face))
@@ -236,19 +237,9 @@ class WidgetPainter
 			int end = (int) Math.min(region.height, Math.max(y[0], Math.max(y[1], y[2])));
 			for (int row = first; row < end; row++)
 			{
-				float from = region.width;
-				float to = 0;
-				for (int side = 0, last = 2; side < 3; last = side++)
-				{
-					// Each row crosses two of the sides.
-					if (y[side] <= row != y[last] <= row)
-					{
-						float across = x[side] + (row - y[side]) * (x[last] - x[side]) / (y[last] - y[side]);
-						from = Math.min(from, across);
-						to = Math.max(to, across);
-					}
-				}
-				for (int column = (int) Math.max(0, from - wider); column < (int) Math.min(region.width, to + wider); column++)
+				Meshes.cross(x, y, row, ends);
+				int stop = (int) Math.min(region.width, ends[1] + wider);
+				for (int column = (int) Math.max(0, ends[0] - wider); column < stop; column++)
 				{
 					float here = near[1] + (column - x[1]) * perX + (row - y[1]) * perY;
 					action.at(row * region.width + column, 1 / Math.max(least, Math.min(most, here)), face);

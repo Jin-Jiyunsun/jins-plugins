@@ -25,8 +25,9 @@ class HeadCutout
 	private int[] screenX = new int[0];
 	private int[] screenY = new int[0];
 	// The current face's corners there.
-	private final int[] cornersX = new int[3];
-	private final int[] cornersY = new int[3];
+	private final float[] cornersX = new float[3];
+	private final float[] cornersY = new float[3];
+	private final float[] ends = new float[2];
 
 	@Inject
 	HeadCutout(Client client)
@@ -82,24 +83,13 @@ class HeadCutout
 	/** Clears the pixels whose middle is in the current face, within these bounds. */
 	private void clearFace(int[] pixels, int width, int left, int top, int right, int bottom)
 	{
-		int first = Math.max(top, Math.min(cornersY[0], Math.min(cornersY[1], cornersY[2])));
-		int end = Math.min(bottom, Math.max(cornersY[0], Math.max(cornersY[1], cornersY[2])));
+		int first = (int) Math.max(top, Math.min(cornersY[0], Math.min(cornersY[1], cornersY[2])));
+		int end = (int) Math.min(bottom, Math.max(cornersY[0], Math.max(cornersY[1], cornersY[2])));
 		for (int y = first; y < end; y++)
 		{
-			float from = right;
-			float to = left;
-			for (int side = 0, last = 2; side < 3; last = side++)
-			{
-				// Each row crosses two of the sides.
-				if (cornersY[side] <= y != cornersY[last] <= y)
-				{
-					float x = cornersX[side] + (y + 0.5f - cornersY[side]) * (cornersX[last] - cornersX[side]) / (cornersY[last] - cornersY[side]);
-					from = Math.min(from, x);
-					to = Math.max(to, x);
-				}
-			}
-			int start = Math.max(left, Math.round(from));
-			int stop = Math.min(right, Math.round(to));
+			Meshes.cross(cornersX, cornersY, y + 0.5f, ends);
+			int start = Math.max(left, Math.round(ends[0]));
+			int stop = Math.min(right, Math.round(ends[1]));
 			if (start < stop)
 			{
 				Arrays.fill(pixels, y * width + start, y * width + stop, 0);

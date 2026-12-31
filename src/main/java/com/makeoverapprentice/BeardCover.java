@@ -118,8 +118,8 @@ final class BeardCover
 	/** A face's first corner, and the way from there to the other two. */
 	private float[][] sides(int face)
 	{
-		float[] first = place(corners[0][face]);
-		return new float[][]{first, minus(place(corners[1][face]), first), minus(place(corners[2][face]), first)};
+		float[] first = Meshes.place(places, corners[0][face]);
+		return new float[][]{first, minus(Meshes.place(places, corners[1][face]), first), minus(Meshes.place(places, corners[2][face]), first)};
 	}
 
 	private static float[] spot(float[][] sides, int i, int j)
@@ -130,11 +130,6 @@ final class BeardCover
 			spot[axis] = sides[0][axis] + (sides[1][axis] * i + sides[2][axis] * j) / STEPS;
 		}
 		return spot;
-	}
-
-	private float[] place(int point)
-	{
-		return new float[]{places[0][point], places[1][point], places[2][point]};
 	}
 
 	private static float[] minus(float[] a, float[] b)

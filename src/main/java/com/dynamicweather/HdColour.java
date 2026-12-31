@@ -10,6 +10,9 @@ class HdColour
 	// How warm the warm corners are, in the game's steps of saturation.
 	static final int WARMTH = 2;
 	private static final int WARM_HUE = 7;
+	// Against the orange light around sunset, and the purple before sunrise.
+	private static final int COOL_HUE = 34;
+	private static final int TWILIGHT_HUE = 10;
 	// The lightest it draws a slightly tinted colour, of 127.
 	private static final int LIGHTEST_TINT = 61;
 
@@ -18,7 +21,7 @@ class HdColour
 	// strong, and below 0 they're warm, against its blue light.
 	static short[] corners(Color colour, float brightness, int tint, int warmth)
 	{
-		int light = Math.min(127, Math.round((0.3f * colour.getRed() + 0.59f * colour.getGreen() + 0.11f * colour.getBlue()) * brightness / 2));
+		int light = light(colour, brightness);
 		short plain = JagexColor.packHSL(0, 0, light);
 		short own = JagexColor.rgbToHSL(colour.getRGB(), 1);
 		short tinted = tint > 0
@@ -28,6 +31,21 @@ class HdColour
 		int count = Math.abs(tint);
 		short most = count >= 2 ? tinted : plain;
 		return new short[]{count == 1 || count == 3 ? tinted : plain, most, most};
+	}
+
+	// A grey that looks plain in the light of a low sun. 117 HD tints even colours without saturation slightly by their hue.
+	static short[] against(HdClock.Glow glow, Color colour, float brightness)
+	{
+		int light = light(colour, brightness);
+		int hue = glow == HdClock.Glow.TWILIGHT ? TWILIGHT_HUE : COOL_HUE;
+		int saturation = glow == HdClock.Glow.RED && light <= LIGHTEST_TINT ? 1 : 0;
+		short packed = JagexColor.packHSL(hue, saturation, light);
+		return new short[]{packed, packed, packed};
+	}
+
+	private static int light(Color colour, float brightness)
+	{
+		return Math.min(127, Math.round((0.3f * colour.getRed() + 0.59f * colour.getGreen() + 0.11f * colour.getBlue()) * brightness / 2));
 	}
 
 	// The same colour in every corner.

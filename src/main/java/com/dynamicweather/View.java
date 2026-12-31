@@ -31,6 +31,12 @@ class View
 	// The roof map covers more than the scene, which sits this many tiles in from its edges.
 	private int roofOffset;
 	private static final int MAX_HIDDEN = 64;
+	// Whether the roof over the player is hidden, so the room below shows.
+	private final boolean indoors;
+	// Rooms further from the player than this don't have the rain in front of them cleared.
+	private static final float ROOM_REACH = 16 * Perspective.LOCAL_TILE_SIZE;
+	// About how high a room's walls are, and each floor above the one below.
+	private static final int ROOM_HEIGHT = 240;
 	// Seconds since the last frame.
 	final float dt;
 	final float cameraEast;
@@ -126,6 +132,35 @@ class View
 			roofOffset = (roofIds[0].length - wv.getSizeX()) / 2;
 			findHiddenRoofs(client, wv, player, mode);
 		}
+		indoors = isRoofHidden(terrain.roofTile(player.getX(), player.getY()));
+	}
+
+	// Whether something in the air is above an open room or in front of one, while the player is indoors.
+	boolean isOverRoom(float east, float down, float north)
+	{
+		if (!indoors)
+		{
+			return false;
+		}
+		float floor = ground - wv.getPlane() * ROOM_HEIGHT;
+		return isRoomAt(east, north) || isRoomBehind(east, down, north, floor) || isRoomBehind(east, down, north, floor - ROOM_HEIGHT);
+	}
+
+	// Follows the line of sight past a place on to the given height, and looks for a room there.
+	private boolean isRoomBehind(float east, float down, float north, float height)
+	{
+		if (down <= cameraDown || height < down)
+		{
+			return false;
+		}
+		float share = (height - cameraDown) / (down - cameraDown);
+		return isRoomAt(cameraEast + (east - cameraEast) * share, cameraNorth + (north - cameraNorth) * share);
+	}
+
+	private boolean isRoomAt(float east, float north)
+	{
+		return Math.abs(east - centre.getX()) < ROOM_REACH && Math.abs(north - centre.getY()) < ROOM_REACH
+			&& isRoofHidden(terrain.roofTile((int) east, (int) north));
 	}
 
 	// How far the screen reaches for each unit ahead, once the camera may have turned by the given angle.

@@ -26,6 +26,17 @@ public class HdClockTest
 	}
 
 	@Test
+	public void sunIsLowOnlyNearTheHorizon()
+	{
+		assertEquals(HdClock.Glow.RED, HdClock.glow("SUNSET", LONDON, 0));
+		assertEquals(HdClock.Glow.NONE, HdClock.glow("NIGHT", LONDON, 0));
+		assertEquals(HdClock.Glow.NONE, HdClock.glow("OFF", LONDON, 0));
+		assertEquals(HdClock.Glow.NONE, HdClock.glow("REAL_TIME", LONDON, at("2026-12-21T12:00:00Z")));
+		assertEquals(HdClock.Glow.RED, HdClock.glow("REAL_TIME", LONDON, at("2026-12-21T15:15:00Z")));
+		assertEquals(HdClock.Glow.NONE, HdClock.glow("REAL_TIME", LONDON, at("2026-12-21T19:00:00Z")));
+	}
+
+	@Test
 	public void realTimeFollowsTheSun()
 	{
 		assertFalse(HdClock.isNight("REAL_TIME", LONDON, at("2026-06-21T18:30:00Z")));

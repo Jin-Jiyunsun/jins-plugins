@@ -30,8 +30,24 @@ class Rain extends Falling
 	// tiles from the player they're seen.
 	static final float EAVE_SHARE = 25;
 	static final float EAVE_SECONDS = 2;
-	static final float EAVE_WIDTH = 1;
-	static final float EAVE_LENGTH = 6;
+	static final float EAVE_WIDTH = 1.25f;
+	static final float EAVE_LENGTH = 4;
+	// The bead hanging at the edge first, and how wide it may look on screen, in pixels.
+	static final float EAVE_BEAD = 5;
+	static final float EAVE_BEAD_WIDTH = 2;
+	static final float EAVE_PIXELS = 3;
+	// How long it swells and then sinks, give or take EAVE_TIME_VARIATION, how far it sinks before it breaks off, and how
+	// quickly it then snaps into a droplet.
+	static final float EAVE_FORM_SECONDS = 0.6f;
+	static final float EAVE_PULL_SECONDS = 0.4f;
+	static final float EAVE_PULL = 14;
+	static final float EAVE_SNAP = 0.08f;
+	private static final float EAVE_TIME_VARIATION = 30;
+	// How much of the wind's speed they pick up in each second they fall, in percent.
+	static final float EAVE_WIND = 18;
+	// The furthest it carries them, and how far from a wall it leaves them.
+	private static final float EAVE_FURTHEST = 110;
+	private static final float EAVE_WALL_ROOM = 8;
 	static final float EAVE_GRAVITY = 2500;
 	static final float EAVE_SPLASH = 70;
 	static final float EAVE_TILES = 30;
@@ -41,11 +57,10 @@ class Rain extends Falling
 	static final float LEAF_INSET = 35;
 	// The percentage of raindrops which land on leaves in their way.
 	static final float LEAF_HITS = 100;
-	// How much they stretch, in units for every 1000 units a second they fall, and the longest they get.
-	static final float EAVE_STRETCH = 30;
-	static final float EAVE_LONGEST = 24;
-	// How long one swells before it falls, give or take half, and how much they differ in how fast they speed up, in percent.
-	private static final float EAVE_HANG = 0.25f;
+	// How much the falling droplets stretch, in units for every 1000 units a second they fall, and the longest they get.
+	static final float EAVE_STRETCH = 12;
+	static final float EAVE_LONGEST = 14;
+	// How much they differ in how fast they speed up, in percent.
 	private static final float EAVE_VARIATION = 15;
 	private static final int DRIP_TRIES = 6;
 	private static final float EAVE_LEAST_FALL = 40;
@@ -82,6 +97,12 @@ class Rain extends Falling
 	// How bright ripples are with 117 HD next to the rain, seen from above.
 	static final float RIPPLE_BRIGHTNESS = 0.7f;
 	static final float RIPPLE_NIGHT_BRIGHTNESS = 1;
+	// With its day-night cycle off, its water reflects a fixed colour which stays bright in the rain.
+	static final float RIPPLE_FIXED_BRIGHTNESS = 1;
+	static final float RIPPLE_FIXED_GLOW = 2.2f;
+	// With a low sun, when the sky it reflects is still light.
+	static final float RIPPLE_LOW_SUN_BRIGHTNESS = 0.55f;
+	static final float RIPPLE_LOW_SUN_GLOW = 1.25f;
 	// The same at low angles, where its water reflects the sky: brighter by day, darker at night.
 	static final float RIPPLE_GLOW = 1.6f;
 	static final float RIPPLE_NIGHT_GLOW = 0.5f;
@@ -141,6 +162,14 @@ class Rain extends Falling
 	float eaveSeconds = EAVE_SECONDS;
 	float eaveWidth = EAVE_WIDTH;
 	float eaveLength = EAVE_LENGTH;
+	float eaveBead = EAVE_BEAD;
+	float eaveBeadWidth = EAVE_BEAD_WIDTH;
+	float eavePixels = EAVE_PIXELS;
+	float eaveFormSeconds = EAVE_FORM_SECONDS;
+	float eavePullSeconds = EAVE_PULL_SECONDS;
+	float eavePull = EAVE_PULL;
+	float eaveSnap = EAVE_SNAP;
+	float eaveWind = EAVE_WIND;
 	float eaveGravity = EAVE_GRAVITY;
 	float eaveStretch = EAVE_STRETCH;
 	float eaveLongest = EAVE_LONGEST;
@@ -163,6 +192,12 @@ class Rain extends Falling
 	float rippleBrightness = RIPPLE_BRIGHTNESS;
 	float rippleNightBrightness = RIPPLE_NIGHT_BRIGHTNESS;
 	float rippleGlow = RIPPLE_GLOW;
+	float rippleFixedBrightness = RIPPLE_FIXED_BRIGHTNESS;
+	float rippleFixedGlow = RIPPLE_FIXED_GLOW;
+	float rippleLowSunBrightness = RIPPLE_LOW_SUN_BRIGHTNESS;
+	float rippleLowSunGlow = RIPPLE_LOW_SUN_GLOW;
+	// Whether 117 HD's day-night cycle is off.
+	boolean fixedSky;
 	float rippleNightGlow = RIPPLE_NIGHT_GLOW;
 	float rippleTiles = RIPPLE_TILES;
 	// The rings being drawn, with 14, 10 and 6 sides.
@@ -261,21 +296,6 @@ class Rain extends Falling
 		drips.clear();
 	}
 
-	// A drop hanging from or falling off a roof or leaves.
-	private static class Drip
-	{
-		private float east;
-		private float north;
-		private float down;
-		private float fall;
-		private int ground;
-		// The tile of the roof or tree, packed as in Roofs, or 0 once the scene has changed.
-		private int tile;
-		private float age;
-		private float hang;
-		private float pace;
-	}
-
 	// Lets drops fall from the edges of roofs and from leaves in one sky's rain. They let go one after another at a steady
 	// pace: with every spot dripping at random, many would at once.
 	void drip(View view, Place place, Layer layer, float drops)
@@ -339,8 +359,12 @@ class Rain extends Falling
 			return;
 		}
 		drip.age = age;
-		drip.hang = EAVE_HANG * (0.5f + r.nextFloat());
+		drip.form = eaveFormSeconds * vary(EAVE_TIME_VARIATION);
+		drip.pull = eavePullSeconds * vary(EAVE_TIME_VARIATION);
 		drip.pace = vary(EAVE_VARIATION);
+		drip.windEast = driftEast * fallSpeed;
+		drip.windNorth = driftNorth * fallSpeed;
+		drip.gust = gustSpeed;
 		drips.add(drip);
 	}
 
@@ -353,29 +377,65 @@ class Rain extends Falling
 	private boolean moveDrip(Drip drip, View view)
 	{
 		drip.age += view.dt;
-		float falling = Math.max(0, drip.age - drip.hang);
-		float speed = Math.max(1, eaveGravity * drip.pace) * falling;
-		float fallen = speed * falling / 2;
+		if (!drip.loose && drip.age >= drip.form + drip.pull)
+		{
+			drip.loose = true;
+			blow(drip, view);
+		}
+		drip.shape(this);
 		boolean hidden = drip.tile != 0 && view.isRoofHidden(drip.tile);
-		if (fallen >= drip.fall)
+		if (drip.bottom >= drip.fall)
 		{
 			if (!hidden)
 			{
-				landOffEave(view, Math.round(drip.east), Math.round(drip.north), drip.ground, Math.round(drip.down + drip.fall));
+				landOffEave(view, Math.round(drip.east + drip.blownEast), Math.round(drip.north + drip.blownNorth), drip.ground, Math.round(drip.down + drip.fall));
 			}
 			return false;
 		}
-		float distance = hidden ? -1 : view.distance(drip.east, drip.down + fallen, drip.north, eaveLongest);
+		float bottom = drip.down + drip.bottom;
+		float east = drip.east + drip.blownEast;
+		float north = drip.north + drip.blownNorth;
+		float distance = hidden || view.isOverRoom(east, bottom, north) ? -1 : view.distance(east, bottom, north, drip.length);
 		if (distance >= 0)
 		{
-			// It swells at the edge, then stretches as it speeds up.
-			float size = Math.min(1, drip.age / drip.hang);
-			float length = Math.min(eaveLongest, eaveLength * size + speed * eaveStretch / 1000);
-			models().addLine(drip.east, drip.down + fallen, drip.north,
-				drip.east, drip.down + fallen - Math.min(length, fallen + eaveLength * size), drip.north,
-				Math.min(eaveWidth * size, widestPixels * distance / view.scale), true);
+			float widest = Drip.mix(eavePixels, widestPixels, drip.snapped) * distance / view.scale;
+			models().addLine(east, bottom, north,
+				east - drip.leanEast * drip.length, bottom - drip.length, north - drip.leanNorth * drip.length, Math.min(drip.width, widest), true);
 		}
 		return true;
+	}
+
+	// Works out how the wind there takes one that breaks off now, and where that lands it.
+	private void blow(Drip drip, View view)
+	{
+		double now = wind.timeAt(drip.east, drip.north);
+		// A lull can't blow it back against the wind.
+		float along = Math.max(wind.force(now) * drip.gust, -(drip.windEast * wind.east + drip.windNorth * wind.north));
+		float aside = wind.turn(now) * drip.gust;
+		float pushEast = (drip.windEast + wind.east * along - wind.north * aside) * eaveWind / 100;
+		float pushNorth = (drip.windNorth + wind.north * along + wind.east * aside) * eaveWind / 100;
+		float seconds = drip.fallSeconds(this);
+		float half = seconds * seconds / 2;
+		float far = (float) Math.sqrt(pushEast * pushEast + pushNorth * pushNorth) * half;
+		if (far < 1)
+		{
+			return;
+		}
+		float share = Math.min(1, EAVE_FURTHEST / far);
+		// Blown towards the house, it comes down along the wall instead of going through.
+		if (view.terrain.walls.hit(drip.east, drip.down, drip.north,
+			drip.east + pushEast * half * share, drip.down + drip.fall, drip.north + pushNorth * half * share) != Walls.NONE)
+		{
+			share *= Math.max(0, view.terrain.walls.hitShare - EAVE_WALL_ROOM / (far * share));
+		}
+		drip.pushEast = pushEast * share;
+		drip.pushNorth = pushNorth * share;
+		int x = Math.round(drip.east + drip.pushEast * half);
+		int y = Math.round(drip.north + drip.pushNorth * half);
+		drip.ground = view.terrain.height(x, y);
+		float fall = drip.ground - view.terrain.surfaceHeight(x, y, drip.ground) - drip.down;
+		// Under the eaves, the roof over it is no place to land.
+		drip.fall = fall < EAVE_LEAST_FALL ? drip.ground - drip.down : fall;
 	}
 
 	private void landOffEave(View view, int x, int y, int ground, int stop)
@@ -494,8 +554,15 @@ class Rain extends Falling
 	@Override
 	float shade(float light, boolean night)
 	{
-		float above = night ? rippleNightBrightness : rippleBrightness;
-		return above + ((night ? rippleNightGlow : rippleGlow) - above) * light;
+		float above = !night ? fixedSky ? rippleFixedBrightness : rippleBrightness : isSunUp() ? rippleLowSunBrightness : rippleNightBrightness;
+		float low = !night ? fixedSky ? rippleFixedGlow : rippleGlow : isSunUp() ? rippleLowSunGlow : rippleNightGlow;
+		return above + (low - above) * light;
+	}
+
+	// Whether the sun is low but still up.
+	private boolean isSunUp()
+	{
+		return glow == HdClock.Glow.RED || glow == HdClock.Glow.ORANGE;
 	}
 
 	// As much as 117 HD's water reflects at the angle a ripple is seen from.

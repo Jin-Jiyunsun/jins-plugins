@@ -60,6 +60,25 @@ public class HdColourTest
 		assertEquals(3, JagexColor.unpackSaturation(packed(soft)), 1);
 	}
 
+	// 117 HD's light at sunset in a storm, worked out from its sums, turns plain grey red.
+	@Test
+	public void rainIsGreyAtSunset()
+	{
+		short corner = HdColour.against(HdClock.Glow.RED, Rain.COLOUR, 0.78f)[0];
+		float[] sunset = {0.479f, 0.285f, 0.347f};
+		float[] seen = new float[3];
+		float saturation = JagexColor.unpackSaturation(corner) / 8f + 0.0625f;
+		float light = JagexColor.unpackLuminance(corner) / 128f;
+		float brightest = light + saturation * Math.min(light, 1 - light);
+		int rgb = Color.HSBtoRGB(JagexColor.unpackHue(corner) / 64f + 0.0078125f, 2 * (1 - light / brightest), brightest);
+		for (int i = 0; i < 3; i++)
+		{
+			seen[i] = (float) Math.pow(Math.pow((rgb >> 16 - 8 * i & 0xFF) / 255f, 2.2) * sunset[i], 1 / 2.2) * 255;
+		}
+		assertEquals(seen[1], seen[0], 9);
+		assertTrue("Not red", seen[0] <= seen[2]);
+	}
+
 	private static float hue(Color colour)
 	{
 		return Color.RGBtoHSB(colour.getRed(), colour.getGreen(), colour.getBlue(), null)[0];

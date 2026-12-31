@@ -185,9 +185,24 @@ class HdWeather
 	// Whether it's night in 117 HD, as far as its settings tell.
 	boolean isNight()
 	{
-		return active && HdClock.isNight(setting("daylightCycle"),
-			HdClock.place(setting("preciseLatitudeLongitude"), setting("latitudeDegrees"), setting("longitudeDegrees")),
-			System.currentTimeMillis());
+		return active && HdClock.isNight(setting("daylightCycle"), place(), System.currentTimeMillis());
+	}
+
+	// The light of a low sun there.
+	HdClock.Glow glow()
+	{
+		return active ? HdClock.glow(setting("daylightCycle"), place(), System.currentTimeMillis()) : HdClock.Glow.NONE;
+	}
+
+	private float[] place()
+	{
+		return HdClock.place(setting("preciseLatitudeLongitude"), setting("latitudeDegrees"), setting("longitudeDegrees"));
+	}
+
+	// Whether its day-night cycle is off, so its sky and water keep the area's own colours.
+	boolean isSkyFixed()
+	{
+		return active && "OFF".equals(setting("daylightCycle"));
 	}
 
 	// Whether 117 HD shows its winter theme.

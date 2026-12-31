@@ -45,6 +45,8 @@ abstract class Falling
 	boolean dimmed;
 	// Whether it's night there; only drops starting now go by it, so the colour changes little by little.
 	boolean night;
+	// The light of a low sun, which the night colours are then made to balance.
+	HdClock.Glow glow = HdClock.Glow.NONE;
 	// The colour's brightness there, as a share, and its tint, as in HdColour: in dimmed and in full sun, and at night.
 	float hdBrightness;
 	int hdTint;
@@ -75,13 +77,13 @@ abstract class Falling
 	// In tiles per second, for the drops being drawn.
 	float speed;
 	// How far drops starting now travel sideways, and in all, for each unit they fall.
-	private float driftEast;
-	private float driftNorth;
+	float driftEast;
+	float driftNorth;
 	float lean;
 	// The wind and the speeds of the gusts and the fall in units a second, for the drops being moved.
-	private Gusts.Front wind;
-	private float gustSpeed;
-	private float fallSpeed;
+	Gusts.Front wind;
+	float gustSpeed;
+	float fallSpeed;
 	// How many spots each drop picks from, taking the one furthest from where others were just sent. With 1 it's fully random.
 	int tries = 1;
 	// The percentage of drops that land on leaves in their way.
@@ -170,7 +172,8 @@ abstract class Falling
 		boolean nightPlain = nightShade > 1;
 		models.build(
 			!lit ? same : dimmed ? HdColour.corners(colour, hdBrightness * shade, plain ? 0 : hdTint, hdWarmth) : HdColour.corners(colour, hdSunBrightness * shade, plain ? 0 : hdSunTint, hdWarmth),
-			!lit ? same : HdColour.corners(colour, hdNightBrightness * nightShade, nightPlain ? 0 : hdNightTint, hdWarmth));
+			!lit ? same : glow != HdClock.Glow.NONE ? HdColour.against(glow, colour, hdNightBrightness * nightShade)
+				: HdColour.corners(colour, hdNightBrightness * nightShade, nightPlain ? 0 : hdNightTint, hdWarmth));
 	}
 
 	// How bright a shade is next to the drops' own, from 0 for the first to 1 for the last.
@@ -274,7 +277,7 @@ abstract class Falling
 				continue;
 			}
 			// Over a roof that's hidden, it would show falling into the building.
-			if (drop.stopHeight > 0 && view.isRoofHidden(drop.roofTile))
+			if (drop.stopHeight > 0 && view.isRoofHidden(drop.roofTile) || view.isOverRoom(drop.east, drop.down, drop.north))
 			{
 				continue;
 			}

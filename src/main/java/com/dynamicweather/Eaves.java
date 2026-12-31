@@ -9,9 +9,8 @@ import net.runelite.api.Perspective;
 // Places are in local coordinates; heights count downwards, as the game's do.
 class Eaves
 {
-	// How far apart the spots are, and how far out from the edge the drops fall.
+	// How far apart the spots are.
 	private static final int SPACING = 16;
-	private static final float OUT = 3;
 	// Edges running down more than this, for each unit along, aren't level: the water runs on along them.
 	private static final float LEVEL = 0.25f;
 	private static final float SHORTEST = 6;
@@ -165,8 +164,6 @@ class Eaves
 		{
 			return;
 		}
-		x += outX * OUT;
-		y += outY * OUT;
 		// Edges lying on top of each other count once.
 		if (!taken.add((long) Math.floor(x / (SPACING - 2)) << 32 | (int) Math.floor(y / (SPACING - 2)) & 0xFFFFFFFFL))
 		{

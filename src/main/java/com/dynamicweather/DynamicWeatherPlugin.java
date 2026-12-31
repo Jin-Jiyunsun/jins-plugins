@@ -138,6 +138,12 @@ public class DynamicWeatherPlugin extends Plugin
 	private Color fog;
 	private boolean ownFog;
 	private Color nightFog;
+	// How much of what the fog is for is sand.
+	private float sandInFog;
+	// How much more ground fog it takes to look the same with 117 HD's day-night cycle off, which shows less of it on dark
+	// ground.
+	static final float FIXED_SKY_GROUND_FOG = 3.5f;
+	static float fixedSkyGroundFog = FIXED_SKY_GROUND_FOG;
 	// Whether a Wintertodt round is on, and when that last changed on the weather clock.
 	private boolean wintertodtUp;
 	private long wintertodtChanged;
@@ -196,9 +202,12 @@ public class DynamicWeatherPlugin extends Plugin
 		{
 			return;
 		}
-		if (rain.lit != hdWeather.isActive() || rain.dimmed != hdWeather.isDimming())
+		if (rain.lit != hdWeather.isActive() || rain.dimmed != hdWeather.isDimming() || rain.fixedSky != hdWeather.isSkyFixed()
+			|| rain.glow != hdWeather.glow())
 		{
 			rain.lit = snow.lit = ash.lit = sand.lit = hdWeather.isActive();
+			rain.fixedSky = hdWeather.isSkyFixed();
+			rain.glow = snow.glow = ash.glow = hdWeather.glow();
 			rain.dimmed = snow.dimmed = ash.dimmed = sand.dimmed = hdWeather.isDimming();
 			rebuild();
 		}
@@ -254,7 +263,7 @@ public class DynamicWeatherPlugin extends Plugin
 	{
 		Color colour = fogColour(look);
 		ownFog = keepsOwnFog(look);
-		hdWeather.setFog(Math.round(look.fogDepth), ownFog ? null : colour, ownFog ? null : nightFog, Math.round(look.groundFog), Math.round(look.clouds), fade);
+		hdWeather.setFog(Math.round(look.fogDepth), ownFog ? null : colour, ownFog ? null : nightFog, groundFog(look), Math.round(look.clouds), fade);
 		hdWeather.setLight(Math.round(look.sunlight), Math.round(look.ambientLight), fade);
 	}
 
@@ -431,6 +440,13 @@ public class DynamicWeatherPlugin extends Plugin
 		return 0.3f * colour.getRed() + 0.59f * colour.getGreen() + 0.11f * colour.getBlue();
 	}
 
+	// In percent. The desert's ground is light enough to show it either way.
+	private int groundFog(WeatherSettings look)
+	{
+		float more = hdWeather.isSkyFixed() ? 1 + (fixedSkyGroundFog - 1) * (1 - sandInFog) : 1;
+		return Math.min(100, Math.round(look.groundFog * more));
+	}
+
 	// The fog colour of whatever is falling or blowing, or a mix. Works out its night colour too.
 	private Color fogColour(WeatherSettings look)
 	{
@@ -443,6 +459,7 @@ public class DynamicWeatherPlugin extends Plugin
 			float snow = wet == 0 ? 0 : look.snow.drops / wet;
 			float ash = falling == 0 ? 0 : look.ash.drops / falling;
 			float sand = total == 0 ? 0 : look.sand / total;
+			sandInFog = sand;
 			fog = ColorUtil.colorLerp(RAIN_FOG, SNOW_FOG, snow);
 			fog = ColorUtil.colorLerp(fog, ASH_FOG, ash);
 			fog = ColorUtil.colorLerp(fog, SAND_FOG, sand);

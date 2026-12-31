@@ -113,6 +113,10 @@ class Tuning
 		rain.rippleBrightness = number("rain.rippleBrightness", Rain.RIPPLE_BRIGHTNESS);
 		rain.rippleNightBrightness = number("rain.rippleNightBrightness", Rain.RIPPLE_NIGHT_BRIGHTNESS);
 		rain.rippleGlow = number("rain.rippleGlow", Rain.RIPPLE_GLOW);
+		rain.rippleFixedBrightness = number("rain.rippleFixedBrightness", Rain.RIPPLE_FIXED_BRIGHTNESS);
+		rain.rippleFixedGlow = number("rain.rippleFixedGlow", Rain.RIPPLE_FIXED_GLOW);
+		rain.rippleLowSunBrightness = number("rain.rippleLowSunBrightness", Rain.RIPPLE_LOW_SUN_BRIGHTNESS);
+		rain.rippleLowSunGlow = number("rain.rippleLowSunGlow", Rain.RIPPLE_LOW_SUN_GLOW);
 		rain.rippleNightGlow = number("rain.rippleNightGlow", Rain.RIPPLE_NIGHT_GLOW);
 		rain.ripplePixels = number("rain.ripplePixels", Rain.RIPPLE_PIXELS);
 		weather.snow.hdBrightness = number("snow.hdBrightness", Snow.HD_BRIGHTNESS);
@@ -133,6 +137,14 @@ class Tuning
 		rain.eaveSeconds = number("rain.eaveSeconds", Rain.EAVE_SECONDS);
 		rain.eaveWidth = number("rain.eaveWidth", Rain.EAVE_WIDTH);
 		rain.eaveLength = number("rain.eaveLength", Rain.EAVE_LENGTH);
+		rain.eaveBead = number("rain.eaveBead", Rain.EAVE_BEAD);
+		rain.eaveBeadWidth = number("rain.eaveBeadWidth", Rain.EAVE_BEAD_WIDTH);
+		rain.eavePixels = number("rain.eavePixels", Rain.EAVE_PIXELS);
+		rain.eaveFormSeconds = number("rain.eaveFormSeconds", Rain.EAVE_FORM_SECONDS);
+		rain.eavePullSeconds = number("rain.eavePullSeconds", Rain.EAVE_PULL_SECONDS);
+		rain.eavePull = number("rain.eavePull", Rain.EAVE_PULL);
+		rain.eaveSnap = number("rain.eaveSnap", Rain.EAVE_SNAP);
+		rain.eaveWind = number("rain.eaveWind", Rain.EAVE_WIND);
 		rain.eaveGravity = number("rain.eaveGravity", Rain.EAVE_GRAVITY);
 		rain.eaveStretch = number("rain.eaveStretch", Rain.EAVE_STRETCH);
 		rain.eaveLongest = number("rain.eaveLongest", Rain.EAVE_LONGEST);
@@ -247,6 +259,7 @@ class Tuning
 		Falling.landedTiles = number("landed.tiles", Falling.LANDED_TILES);
 		Falling.landedFadeStart = number("landed.fadeStart", Falling.LANDED_FADE_START);
 		SkyTint sky = weather.skyTint;
+		DynamicWeatherPlugin.fixedSkyGroundFog = Math.max(0, number("fog.fixedSkyGround", DynamicWeatherPlugin.FIXED_SKY_GROUND_FOG));
 		Sky.skyWait = Math.max(0, number("sky.wait", Sky.SKY_WAIT));
 		sky.most = number("gpu.most", SkyTint.MOST);
 		sky.fullDepth = number("gpu.fullDepth", SkyTint.FULL_DEPTH);

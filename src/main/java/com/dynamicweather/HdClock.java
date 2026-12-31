@@ -34,6 +34,41 @@ class HdClock
 		}
 	}
 
+	// The light of the sky while the sun is near the horizon.
+	enum Glow
+	{
+		NONE, TWILIGHT, RED, ORANGE
+	}
+
+	static Glow glow(String mode, float[] place, long millis)
+	{
+		switch (mode == null ? "" : mode)
+		{
+			case "DAWN":
+			case "DUSK":
+				return Glow.TWILIGHT;
+			case "SUNRISE":
+				return Glow.ORANGE;
+			case "SUNSET":
+				return Glow.RED;
+			case "DEFAULT":
+				return glow(sunHeight(DEFAULT_PLACE, millis * DEFAULT_SPEED));
+			case "REAL_TIME":
+				return glow(sunHeight(place, millis));
+			default:
+				return Glow.NONE;
+		}
+	}
+
+	private static Glow glow(double height)
+	{
+		if (height < -4 || height >= LOW_SUN)
+		{
+			return Glow.NONE;
+		}
+		return height < -1 ? Glow.TWILIGHT : height < 6 ? Glow.RED : Glow.ORANGE;
+	}
+
 	// Its theme and hemisphere settings, and the month in UTC, which its automatic theme goes by.
 	static boolean isWinter(String theme, String hemisphere, Month month)
 	{

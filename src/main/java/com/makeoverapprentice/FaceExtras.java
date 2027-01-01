@@ -40,7 +40,7 @@ class FaceExtras
 	@Builder.Default
 	int[] covers = new int[0];
 	/**
-	 * Faces of headgear that are hair or bare ears, with the same numbers in the player's model, and their new colours
+	 * Faces of headgear that are hair, eyes or bare ears, with the same numbers in the player's model, and their new colours
 	 * by corner. Ears are hidden, as the model has an elf's.
 	 */
 	@Builder.Default

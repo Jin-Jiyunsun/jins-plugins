@@ -1,7 +1,6 @@
 package com.makeoverapprentice;
 
 import com.google.inject.Provides;
-import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -43,7 +42,9 @@ import net.runelite.client.callback.RenderCallback;
 import net.runelite.client.callback.RenderCallbackManager;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PluginChanged;
+import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.plugins.PluginManager;
@@ -86,8 +87,6 @@ public class MakeoverApprenticePlugin extends Plugin
 	// How the second hair shade differs from a custom main colour.
 	private static final int SHADE_SATURATION = -1;
 	private static final int SHADE_LUMINANCE = 10;
-	// The light at which picked colours match, see gameColour.
-	private static final float HALF_SHADE = 0.75f;
 
 	// How long the last hat stays on while another is loading, in client cycles of 20 ms, and how many frames the
 	// player's own hair gets to load.
@@ -167,6 +166,12 @@ public class MakeoverApprenticePlugin extends Plugin
 
 	@Inject
 	private ConfigManager configManager;
+
+	@Inject
+	private ColourSettings colours;
+
+	@Inject
+	private Sidebar sidebar;
 
 	@Inject
 	private HeadBuilder headBuilder;
@@ -337,6 +342,8 @@ public class MakeoverApprenticePlugin extends Plugin
 		clientThread.invoke(() -> expectCopy(isActive(PlayerCopy.PLUGIN)));
 		overlays().forEach(overlayManager::add);
 		drawManager.registerEveryFrameListener(afterFrame);
+		colours.load();
+		sidebar.start();
 	}
 
 	@Override
@@ -345,6 +352,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		renderCallbackManager.unregister(drawCallback);
 		overlays().forEach(overlayManager::remove);
 		drawManager.unregisterEveryFrameListener(afterFrame);
+		sidebar.stop();
 		clientThread.invoke(() ->
 		{
 			expectCopy(false);
@@ -380,6 +388,10 @@ public class MakeoverApprenticePlugin extends Plugin
 		{
 			clear();
 			hideOnFace();
+			if (state == GameState.LOGIN_SCREEN)
+			{
+				sidebar.logOut();
+			}
 		}
 	}
 
@@ -399,6 +411,23 @@ public class MakeoverApprenticePlugin extends Plugin
 		// That setting is on by default.
 		tilesBelow = isActive(TILE_PLUGIN)
 			&& !"false".equals(configManager.getConfiguration(TILE_GROUP, TILES_BELOW_PLAYER));
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (MakeoverApprenticeConfig.GROUP.equals(event.getGroup()))
+		{
+			colours.load();
+			sidebar.update();
+		}
+	}
+
+	@Subscribe
+	public void onProfileChanged(ProfileChanged event)
+	{
+		colours.load();
+		sidebar.update();
 	}
 
 	@Subscribe
@@ -486,6 +515,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		wearHead();
 		addToFace();
 		dialogueHead.show(transformed() ? null : built == null || isBare(built) ? ownFace() : built);
+		sidebar.beforeRender(this::previewLook);
 	}
 
 	/**
@@ -512,9 +542,9 @@ public class MakeoverApprenticePlugin extends Plugin
 		if (open || headBuilder.isOnlyForGlasses(headgear, bodyB))
 		{
 			Glasses glasses = glassesWithHelm();
-			int glassesColour = gameColour(config.glassesColour());
+			int glassesColour = colours.get(ColourSetting.GLASSES);
 			Pipe pipe = config.pipe();
-			int pipeColour = gameColour(config.pipeColour());
+			int pipeColour = colours.get(ColourSetting.PIPE);
 			faceWear.show(player, playerCopy, Arrays.asList(headgear, bodyB, glasses, glassesColour, pipe, pipeColour, beard, ownBeard),
 				() -> headBuilder.faceExtras(headgear, bodyB, glasses, glassesColour, pipe, pipeColour, beard, ownBeard));
 		}
@@ -531,8 +561,9 @@ public class MakeoverApprenticePlugin extends Plugin
 		int hair = wantedHair(composition);
 		int ownHair = hairColours(composition, HairColour.OWN);
 		boolean elfEars = config.ears() == Ears.ELVEN && headBuilder.hasBareEars(headgear, bodyB);
-		beardWear.show(player, playerCopy, Arrays.asList(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars),
-			() -> headBuilder.beardOnFace(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars));
+		int eyes = colours.getBothEyes(true);
+		beardWear.show(player, playerCopy, Arrays.asList(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars, eyes),
+			() -> headBuilder.beardOnFace(headgear, bodyB, beard, ownBeard, skin, hair, ownHair, elfEars, eyes));
 	}
 
 	/** The glasses to wear with headgear that hides the hair. */
@@ -770,17 +801,12 @@ public class MakeoverApprenticePlugin extends Plugin
 	private Look wantedLook(PlayerComposition composition)
 	{
 		Head head = chosenHead(composition);
-		Glasses glasses = config.glasses();
-		Earring earring = config.earring();
-		Pipe pipe = config.pipe();
-		boolean own = head.isNone();
 		if (PlayerBody.hidesHair(composition) || PlayerBody.isLeftAlone(composition) || PlayerBody.isInvisible(composition))
 		{
 			// Headgear that hides the hair, and players without a body, stay as the game shows them.
 			return null;
 		}
-		boolean elfEars = config.ears() == Ears.ELVEN;
-		if (own)
+		if (head.isNone())
 		{
 			// A copy needs known hair and colours. A transmogged helmet can leave the hair slot empty.
 			if (composition.getTransformedNpcId() != -1 || PlayerBody.worn(composition, KitType.HAIR) == 0
@@ -796,24 +822,47 @@ public class MakeoverApprenticePlugin extends Plugin
 			// The headgear's models can't be read.
 			return null;
 		}
+		return look(composition, head, hat, PlayerBody.headgear(composition) != 0);
+	}
+
+	/**
+	 * The look for the panel's picture: what's worn, or the chosen hairstyle without the headgear that hides it. Null if
+	 * there's none.
+	 */
+	@Nullable
+	private Look previewLook()
+	{
+		Player player = client.getLocalPlayer();
+		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
+		if (built != null || composition == null || chosenHead(composition).isNone())
+		{
+			return built;
+		}
+		return look(composition, chosenHead(composition), null, false);
+	}
+
+	/** A head with everything in the settings. */
+	private Look look(PlayerComposition composition, Head head, @Nullable Hat hat, boolean headgear)
+	{
+		boolean own = head instanceof OwnHead;
 		int ownBeard = PlayerBody.worn(composition, KitType.JAW);
 		ownBeard = headBuilder.beardFaces(ownBeard, composition.getGender() == 1) == 0 ? 0 : ownBeard;
 		// Masks hide the beard.
-		boolean covered = ownBeard == 0 && PlayerBody.headgear(composition) != 0;
+		boolean covered = ownBeard == 0 && headgear;
 		Beard beard = covered || composition.getGender() == 1 ? Beard.OWN : config.beardBodyTypeA();
 		// A chosen head always has the player's skin colour if it's known.
 		return new Look(head, playerSkin(composition), wantedHair(composition),
 			beard, beard == Beard.OWN ? ownBeard : 0,
-			hat == null ? glasses : headBuilder.glassesWith(hat, composition.getGender() == 1, glasses),
-			gameColour(config.glassesColour()),
-			earring, config.earringSide(), gameColour(config.earringColour()),
-			pipe, gameColour(config.pipeColour()),
-			gameColour(config.eyeColour()), elfEars,
-			config.facePaint() ? gameColour(config.facePaintColour()) : -1,
-			config.scarf() ? gameColour(config.scarfColour()) : -1,
-			!own && config.recolourBands() ? gameColour(config.bandColour()) : -1,
-			!own && config.recolourDecorations() ? gameColour(config.decorationColour()) : -1,
-			!own && config.highlights() ? gameColour(config.highlightColour()) : -1, hat);
+			hat == null ? config.glasses() : headBuilder.glassesWith(hat, composition.getGender() == 1, config.glasses()),
+			colours.get(ColourSetting.GLASSES),
+			config.earring(), config.earringSide(), colours.get(ColourSetting.EARRING),
+			config.pipe(), colours.get(ColourSetting.PIPE),
+			colours.getBothEyes(false), colours.getBothEyes(true), config.ears() == Ears.ELVEN,
+			config.facePaint() ? colours.get(ColourSetting.FACE_PAINT) : -1,
+			config.scarf() ? colours.get(ColourSetting.SCARF) : -1,
+			!own && config.recolourBands() ? colours.get(ColourSetting.BANDS) : -1,
+			!own && config.recolourDecorations() ? colours.get(ColourSetting.DECORATIONS) : -1,
+			!own && config.highlights() ? colours.get(ColourSetting.HIGHLIGHTS) : -1, hat);
 	}
 
 	/**
@@ -825,7 +874,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	{
 		Player player = client.getLocalPlayer();
 		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
-		int colour = gameColour(config.eyeColour());
+		int eyes = colours.getBothEyes(false);
 		if (composition == null || !chosenHead(composition).isNone() && !PlayerBody.hidesHair(composition)
 			|| PlayerBody.isLeftAlone(composition))
 		{
@@ -845,12 +894,12 @@ public class MakeoverApprenticePlugin extends Plugin
 			hair = ownHair;
 		}
 		boolean elfEars = config.ears() == Ears.ELVEN && PlayerBody.hidesHair(composition) && headBuilder.hasBareEars(headgear, bodyB);
-		if ((short) colour == HeadBuilder.BASE_EYES && glasses == Glasses.NONE && pipe == Pipe.NONE && beard == Beard.OWN && hair == ownHair && !elfEars)
+		if (eyes == HeadBuilder.PLAIN_EYES && glasses == Glasses.NONE && pipe == Pipe.NONE && beard == Beard.OWN && hair == ownHair && !elfEars)
 		{
 			return null;
 		}
 		return new Look(ownHead(composition), playerSkin(composition), hair, beard, 0, glasses,
-			gameColour(config.glassesColour()), Earring.NONE, EarringSide.BOTH, 0, pipe, gameColour(config.pipeColour()), colour, elfEars, -1, -1, -1, -1, -1, null);
+			colours.get(ColourSetting.GLASSES), Earring.NONE, EarringSide.BOTH, 0, pipe, colours.get(ColourSetting.PIPE), eyes, HeadBuilder.BLACK_EYES, elfEars, -1, -1, -1, -1, -1, null);
 	}
 
 	private Head chosenHead(PlayerComposition composition)
@@ -1237,7 +1286,7 @@ public class MakeoverApprenticePlugin extends Plugin
 					}
 				}
 				headCorners[i][spare] = point;
-				headColours[i][spare] = covered && i == 0 && colours[2][face] == FLAT ? scarfShade(colours[0][face]) : colours[i][face];
+				headColours[i][spare] = covered && i == 0 && colours[2][face] == FLAT ? scarfShade(built, colours[0][face]) : colours[i][face];
 			}
 			neckFaces.add(face);
 		}
@@ -1365,7 +1414,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			light.add(SharedLight.Part.BODY, body, corner, corner + 1, corner + 2);
 		}
 
-		scarfFaces.stream().filter(face -> headColours[2][face] == FLAT).forEach(face -> headColours[0][face] = scarfShade(headColours[0][face]));
+		scarfFaces.stream().filter(face -> headColours[2][face] == FLAT).forEach(face -> headColours[0][face] = scarfShade(built, headColours[0][face]));
 		int[][] facing = Meshes.facing(headModel);
 		short[] textures = headModel.getFaceTextures();
 		for (int face = 0; face < headColours[2].length; face++)
@@ -1396,7 +1445,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			boolean covered = scarf != -1 && ownSkin.get(face) && isScarf(ownAt[1], corners, face, neckBottom());
 			if (covered && colours[2][face] == FLAT && !keptFaces.contains(face))
 			{
-				relit.add(new int[]{face, 0, scarfShade(colours[0][face])});
+				relit.add(new int[]{face, 0, scarfShade(built, colours[0][face])});
 			}
 			for (int i = 0; i < corners.length && colours[2][face] >= 0 && (!ranges.contains(face) || isShown(face, colours[2])); i++)
 			{
@@ -1433,10 +1482,29 @@ public class MakeoverApprenticePlugin extends Plugin
 	}
 
 	/** The scarf's shade in place of a flat skin face's. */
-	private int scarfShade(int shade)
+	private static int scarfShade(Look look, int shade)
 	{
-		int scarf = built.getScarf();
-		return scarf & 0xFF80 | lightness((scarf & 127) * (shade & 127) / Math.max(1, built.getSkin() & 127));
+		int scarf = look.getScarf();
+		return scarf & 0xFF80 | lightness((scarf & 127) * (shade & 127) / Math.max(1, look.getSkin() & 127));
+	}
+
+	/** Puts a look's scarf on the neck of a head that's shown without a body. */
+	static void putScarf(WornHead worn, Look look)
+	{
+		Model model = worn.getModel();
+		int[][] corners = Meshes.corners(model);
+		int[][] colours = Meshes.colours(model);
+		boolean[] skin = worn.getSkin();
+		for (int face = 0; look.getScarf() != -1 && face < skin.length; face++)
+		{
+			if (skin[face] && colours[2][face] != Meshes.HIDDEN && isScarf(model.getVerticesY(), corners, face, neckBottom(look) - HEAD_DROP))
+			{
+				for (int[] shades : colours)
+				{
+					shades[face] = shades[face] == FLAT ? FLAT : scarfShade(look, shades[face]);
+				}
+			}
+		}
 	}
 
 	/** Limits a lightness like the game does. */
@@ -1597,7 +1665,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	private int wantedHair(PlayerComposition composition)
 	{
 		int hair = hairColours(composition, config.hairColour());
-		return hair == -1 || !config.highlights() ? hair : packHair((short) (hair >>> 16), (short) gameColour(config.highlightColour()));
+		return hair == -1 || !config.highlights() ? hair : packHair((short) (hair >>> 16), (short) colours.get(ColourSetting.HIGHLIGHTS));
 	}
 
 	/** The hair's main colour and shade packed into one int, or -1 if the player's aren't known. */
@@ -1605,7 +1673,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	{
 		if (from == HairColour.CUSTOM)
 		{
-			short main = (short) gameColour(config.customHairColour());
+			short main = (short) colours.get(ColourSetting.HAIR);
 			short shade = JagexColor.packHSL(JagexColor.unpackHue(main),
 				Math.max(0, JagexColor.unpackSaturation(main) + SHADE_SATURATION),
 				Math.min(JagexColor.LUMINANCE_MAX, JagexColor.unpackLuminance(main) + SHADE_LUMINANCE));
@@ -1613,21 +1681,6 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 		int setting = playerHair(composition);
 		return setting == -1 ? -1 : packHair(HAIR_TONES[setting], HAIR_SHADES[setting]);
-	}
-
-	/**
-	 * The game colour closest to a picked one, with hue and saturation rounded to the middle of the game's steps. The
-	 * game shades by lightness alone, so the saturation is the one at HALF_SHADE.
-	 */
-	private static int gameColour(Color colour)
-	{
-		float[] hsb = Color.RGBtoHSB(colour.getRed(), colour.getGreen(), colour.getBlue(), null);
-		float lightness = hsb[2] * (1 - hsb[1] / 2);
-		float shaded = lightness * HALF_SHADE;
-		float saturation = shaded == 0 ? 0 : (hsb[2] * HALF_SHADE - shaded) / Math.min(shaded, 1 - shaded);
-		return JagexColor.packHSL(Math.min(JagexColor.HUE_MAX, (int) (hsb[0] * (JagexColor.HUE_MAX + 1))),
-			Math.min(JagexColor.SATURATION_MAX, (int) (saturation * (JagexColor.SATURATION_MAX + 1))),
-			Math.min(JagexColor.LUMINANCE_MAX, Math.round(lightness * (JagexColor.LUMINANCE_MAX + 1)))) & 0xFFFF;
 	}
 
 	private static int packHair(short main, short shade)
@@ -1876,9 +1929,14 @@ public class MakeoverApprenticePlugin extends Plugin
 		return neckBottom() - NECK_CUT;
 	}
 
+	private static int neckBottom(Look look)
+	{
+		return look.getHead().isBodyTypeB() ? NECK_BOTTOM_B : NECK_BOTTOM_A;
+	}
+
 	private int neckBottom()
 	{
-		return built.getHead().isBodyTypeB() ? NECK_BOTTOM_B : NECK_BOTTOM_A;
+		return neckBottom(built);
 	}
 
 	/** Whether a model is the worn head. */

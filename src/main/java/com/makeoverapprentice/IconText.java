@@ -4,6 +4,7 @@ import java.net.URL;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.annotation.Nullable;
 
 /** Names for dropdown entries with a small picture in front, as HTML in the small font. */
 final class IconText
@@ -38,9 +39,16 @@ final class IconText
 		return KNOWN.computeIfAbsent(entry, e -> make(folder, e, name, space));
 	}
 
+	/** An entry's picture, or null if it has none. */
+	@Nullable
+	static URL picture(String folder, Enum<?> entry)
+	{
+		return IconText.class.getResource(folder + "/" + entry.name().toLowerCase(Locale.ROOT) + ".png");
+	}
+
 	private static String make(String folder, Enum<?> entry, String name, int further)
 	{
-		URL icon = IconText.class.getResource(folder + "/" + entry.name().toLowerCase(Locale.ROOT) + ".png");
+		URL icon = picture(folder, entry);
 		int space = name.lastIndexOf(' ');
 		String lines = space == -1 || name.length() <= ONE_LINE ? name
 			: name.substring(0, space) + "<div style='margin-top:-" + CLOSER + "'>" + name.substring(space + 1) + "</div>";

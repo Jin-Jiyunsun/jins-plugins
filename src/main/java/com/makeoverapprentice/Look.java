@@ -2,6 +2,7 @@ package com.makeoverapprentice;
 
 import javax.annotation.Nullable;
 import lombok.Value;
+import lombok.With;
 
 /** A head and everything the settings and the player's look change about it. */
 @Value
@@ -11,6 +12,7 @@ class Look
 	/** The player's skin colour, or -1 to keep the NPC's own. */
 	int skin;
 	/** The hair's main colour and shade packed into one int, or -1 to keep the NPC's own. */
+	@With
 	int hair;
 	/** The beard, and the player's own by equipment id if it's that one. */
 	Beard beard;
@@ -23,8 +25,10 @@ class Look
 	int earringColour;
 	Pipe pipe;
 	int pipeColour;
-	/** The colour of the eyes, only used in dialogue. */
+	/** The colours of the right and left eye in dialogue, packed into one int. */
 	int eyeColour;
+	/** The same in the world. */
+	int worldEyes;
 	boolean elfEars;
 	/** The face paint's colour, or -1 for none. */
 	int facePaint;

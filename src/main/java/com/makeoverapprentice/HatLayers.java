@@ -1,5 +1,6 @@
 package com.makeoverapprentice;
 
+import java.util.Arrays;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import net.runelite.api.Model;
@@ -80,6 +81,12 @@ class HatLayers
 			IntStream.range(0, HeadBuilder.HEAD_PRIORITY).map(order -> HeadBuilder.HEAD_PRIORITY - 1 - order)
 				.filter(order -> layers[order] != null).mapToObj(order -> layers[order]).toArray(int[][]::new),
 			rest);
+	}
+
+	/** The points of the layers over the head. */
+	int[] inFront()
+	{
+		return Arrays.stream(over).flatMapToInt(Arrays::stream).toArray();
 	}
 
 	/** Moves the layers into place for this camera position. */

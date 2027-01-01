@@ -236,12 +236,12 @@ final class HatFit
 		return places;
 	}
 
-	private static float middleY(boolean chathead)
+	static float middleY(boolean chathead)
 	{
 		return chathead ? MIDDLE_Y * HeadBuilder.CHATHEAD_SIZE + HeadBuilder.CHATHEAD_DOWN : MIDDLE_Y;
 	}
 
-	private static float middleZ(boolean chathead)
+	static float middleZ(boolean chathead)
 	{
 		return chathead ? MIDDLE_Z * HeadBuilder.CHATHEAD_SIZE + HeadBuilder.CHATHEAD_BACK : MIDDLE_Z;
 	}

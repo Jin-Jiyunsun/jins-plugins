@@ -16,52 +16,77 @@ public interface MakeoverApprenticeConfig extends Config
 
 	@ConfigSection(
 		name = "Hair and beard",
-		description = "Your hairstyle, beard, eyes, ears and face paint",
+		description = "Your hairstyle, beard, ears and face paint",
 		position = 0
 	)
 	String headSection = "headSection";
 
 	@ConfigSection(
+		name = "Eyes in dialogue",
+		description = "The colours of your eyes in dialogue",
+		position = 1
+	)
+	String eyesSection = "eyesSection";
+
+	@ConfigSection(
+		name = "Eyes in game",
+		description = "The colours of your eyes in game",
+		position = 2
+	)
+	String worldEyesSection = "worldEyesSection";
+
+	@ConfigSection(
 		name = "Hair accessories",
 		description = "Colours for the bands and decorations on chosen<br>hairstyles",
-		position = 1
+		position = 3
 	)
 	String accessoriesSection = "accessoriesSection";
 
 	@ConfigSection(
 		name = "Glasses",
 		description = "The style and colour of your glasses",
-		position = 2
+		position = 4
 	)
 	String glassesSection = "glassesSection";
 
 	@ConfigSection(
 		name = "Earrings",
 		description = "The style, side and colour of your earrings",
-		position = 3
+		position = 5
 	)
 	String earringsSection = "earringsSection";
 
 	@ConfigSection(
 		name = "Pipe",
 		description = "The style and colour of your pipe",
-		position = 4
+		position = 6
 	)
 	String pipeSection = "pipeSection";
 
 	@ConfigSection(
 		name = "Scarf",
 		description = "A scarf around your neck, and its colour",
-		position = 5
+		position = 7
 	)
 	String scarfSection = "scarfSection";
 
 	@ConfigSection(
 		name = "Outline",
 		description = "An outline around your character",
-		position = 6
+		position = 8
 	)
 	String outlineSection = "outlineSection";
+
+	@ConfigItem(
+		keyName = "sidebarPanel",
+		name = "Sidebar panel",
+		description = "Adds a sidebar button for picking hairstyles and<br>colours with a preview. It changes these settings.",
+		position = 9
+	)
+	default boolean sidebarPanel()
+	{
+		return true;
+	}
 
 	@ConfigItem(
 		keyName = "headBodyTypeA",
@@ -148,11 +173,23 @@ public interface MakeoverApprenticeConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "recolourEyes",
+		name = "Recolour eyes",
+		description = "Gives your eyes the colours below. When off, they<br>have the game's.",
+		position = 0,
+		section = eyesSection
+	)
+	default boolean recolourEyes()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "eyeColour",
-		name = "Dialogue eye colour",
-		description = "The colour of your eyes in dialogue",
-		position = 7,
-		section = headSection
+		name = "Eye colour",
+		description = "The colour of your eyes when Recolour eyes is on. The<br>one it starts at leaves them as the game has them.",
+		position = 1,
+		section = eyesSection
 	)
 	default Color eyeColour()
 	{
@@ -160,10 +197,82 @@ public interface MakeoverApprenticeConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "separateLeftEye",
+		name = "Heterochromia",
+		description = "A different colour for each eye: the one above for<br>your right eye, and the one below for your left",
+		position = 2,
+		section = eyesSection
+	)
+	default boolean separateLeftEye()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "leftEyeColour",
+		name = "Left eye colour",
+		description = "The colour of your left eye when Heterochromia is on",
+		position = 3,
+		section = eyesSection
+	)
+	default Color leftEyeColour()
+	{
+		return new Color(53, 54, 102);
+	}
+
+	@ConfigItem(
+		keyName = "matchEyes",
+		name = "Same as dialogue",
+		description = "Gives your eyes in game the same colours as in<br>dialogue. When off, they have the ones below.",
+		position = 0,
+		section = worldEyesSection
+	)
+	default boolean matchEyes()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "inGameEyeColour",
+		name = "Eye colour",
+		description = "The colour of your eyes in game when Same as dialogue<br>is off. They're black in the game.",
+		position = 1,
+		section = worldEyesSection
+	)
+	default Color inGameEyeColour()
+	{
+		return Color.BLACK;
+	}
+
+	@ConfigItem(
+		keyName = "separateInGameLeftEye",
+		name = "Heterochromia",
+		description = "A different colour for each eye in game: the one above<br>for your right eye, and the one below for your left",
+		position = 2,
+		section = worldEyesSection
+	)
+	default boolean separateInGameLeftEye()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "inGameLeftEyeColour",
+		name = "Left eye colour",
+		description = "The colour of your left eye in game when Heterochromia<br>is on and Same as dialogue is off",
+		position = 3,
+		section = worldEyesSection
+	)
+	default Color inGameLeftEyeColour()
+	{
+		return Color.BLACK;
+	}
+
+	@ConfigItem(
 		keyName = "ears",
 		name = "Ears",
 		description = "Gives you human or elven ears",
-		position = 8,
+		position = 7,
 		section = headSection
 	)
 	default Ears ears()
@@ -175,7 +284,7 @@ public interface MakeoverApprenticeConfig extends Config
 		keyName = "facePaint",
 		name = "Face paint",
 		description = "Paints your face like the Slayer master Duradel's<br>on body type A, and Kuradal's on body type B",
-		position = 9,
+		position = 8,
 		section = headSection
 	)
 	default boolean facePaint()
@@ -187,7 +296,7 @@ public interface MakeoverApprenticeConfig extends Config
 		keyName = "facePaintColour",
 		name = "Face paint colour",
 		description = "The colour of the face paint",
-		position = 10,
+		position = 9,
 		section = headSection
 	)
 	default Color facePaintColour()

@@ -16,7 +16,7 @@ public enum BodyTypeBHead implements Head
 	// Varlamore citizen (woman 3)
 	VARLAMORE_CITIZEN_NORMAL_F_4("Short crop", NpcID.VARLAMORE_CITIZEN_NORMAL_F_4, new int[]{0}),
 	// Leela
-	LEELA("Headband crop", NpcID.LEELA, new int[]{0, 6}),
+	LEELA("Crop bangs", NpcID.LEELA, new int[]{0}),
 	// Lunami
 	LUNAMI("Tied undercut", NpcID.AUBURN_AXE_STORE, new int[]{0}),
 	// Ava

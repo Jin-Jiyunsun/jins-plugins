@@ -271,7 +271,7 @@ public interface MakeoverApprenticeConfig extends Config
 	@ConfigItem(
 		keyName = "ears",
 		name = "Ears",
-		description = "Gives you human or elven ears",
+		description = "Gives you human or elven ears, or a cat's in your hair<br>colour. Cat ears hide under hats that cover them",
 		position = 7,
 		section = headSection
 	)

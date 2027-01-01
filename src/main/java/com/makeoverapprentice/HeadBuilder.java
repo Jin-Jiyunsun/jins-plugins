@@ -118,7 +118,7 @@ class HeadBuilder
 		NpcID.VARLAMORE_CITIZEN_POOR_M_4, NpcID.PMOON_BUILDER2_CHATHEAD_SPOOF, NpcID.VARLAMORE_CITIZEN_RICH_M_5,
 		NpcID.VARLAMORE_CITIZEN_RICH_M_2, NpcID.SWAN_FRANKLIN, NpcID.PENG_LARRY_ZOO, NpcID.WGS_THAERISK_CEMPHIER,
 		NpcID.AVIUM_SAVANNAH_WORKER_F_1, NpcID.VARLAMORE_WORKER_F_1, NpcID.DOTI_XOCOTLA, NpcID.DOTI_NAIATLI,
-		NpcID.SUNSET_COAST_HELMET_SHOP
+		NpcID.SUNSET_COAST_HELMET_SHOP, NpcID.ANMA_ASSISTANT
 	);
 	// Which of their points that goes for: those in front of this, below the forehead and above the neck (y points
 	// down). And how far each can be from its place on a player's face.
@@ -269,6 +269,9 @@ class HeadBuilder
 	private static final float LOBE_BACK = -1;
 	// How much further down elf ears reach there.
 	private static final float ELF_LOBE = 1.5f;
+	// How much further in and forward earrings hang with cat ears, when the human ones are flat.
+	private static final int FLAT_LOBE_IN = 1;
+	private static final int FLAT_LOBE_FORWARD = 3;
 	// The Crystal and Corrupted helms' models for body type B, which leave the ears bare, the middle of those ears, and
 	// where it goes to make them an elf's: out, down and back.
 	private static final Set<Integer> BARE_EARS = Set.of(38157, 38158, 38159, 38160, 38161, 38162, 38163, 38164, 59949, 59950);
@@ -400,8 +403,9 @@ class HeadBuilder
 	private static final float CROWN_MIDDLE_Y = -179;
 	private static final float CROWN_MIDDLE_Z = -3;
 
-	// Chathead models of the glasses, hats, pipe and beards that the heads are worn without.
+	// Chathead models of the glasses, hats, headband, pipe and beards that the heads are worn without.
 	private static final Set<Integer> CHATHEAD_EXTRAS = new HashSet<>(Arrays.asList(
+		101, // Leela's headband
 		25637, // Record Keeper's glasses
 		59025, // Crew Registrar's monocle
 		59023, // Eleanor's glasses
@@ -504,8 +508,9 @@ class HeadBuilder
 		ModelData[] bald = load(!otherFace && (worn == null || worn[2] == null) ? new int[0] : bodyB ? PLAYER_FACE : PLAYER_FACE_A);
 		ItemModels hatModels = hatModels(look);
 		ModelData[] hat = load(hatModels == null ? new int[0] : hatModels.getWorld());
+		ModelData[] catEars = catEars(look, false);
 		ModelData[] paintModels = paintModels(look, false);
-		if (parts == null || plainJaw == null || worn == null || bald == null || hat == null || paintModels == null)
+		if (catEars == null || parts == null || plainJaw == null || worn == null || bald == null || hat == null || paintModels == null)
 		{
 			return null;
 		}
@@ -582,6 +587,7 @@ class HeadBuilder
 			hidden = join(hidden, new boolean[spare.getFaceCount()]);
 		}
 		ModelData joined = client.mergeModels(parts);
+		BitSet filled = new BitSet();
 		FacePaint paint = findPaint(look, paintModels, joined, hidden, false);
 		if (paint != null)
 		{
@@ -600,9 +606,14 @@ class HeadBuilder
 			joined = pressEars(joined, hidden, earsFrom, ears, side, flat);
 			hidden = join(hidden, ears);
 		}
+		else if (look.hasCatEars())
+		{
+			joined = withoutHumanEars(joined, hidden, bodyB, false, filled);
+		}
 		// Found before the colour swaps, as skin can be black too.
 		boolean[] eyes = look.getWorldEyes() == BLACK_EYES ? new boolean[0] : worldEyes(joined, hidden, bodyB);
-		Unlit unlit = join(look, joined, hidden, hat.length == 0 ? null : hat(look, hat, hatModels.getWorldDown()),
+		Unlit unlit = join(look, joined, hidden, catEars.length == 0 ? null : itemCopy(look.getCatEars(), catEars, catEarModels(look).getWorldDown()),
+			hat.length == 0 ? null : hat(look, hat, hatModels.getWorldDown()),
 			fittedPipe, fitted, bodyB || worn[1] == null ? worn[1] : toEarsA(worn[1]));
 		paintWorldEyes(unlit.data, eyes, look.getWorldEyes());
 		Model model = lit(unlit);
@@ -614,8 +625,8 @@ class HeadBuilder
 		gatherSpare(model);
 		if (before != null)
 		{
-			Unlit baldHead = join(look, client.mergeModels(bald), new boolean[bald[0].getFaceCount() + bald[1].getFaceCount()], null, null, null, null);
-			Unlit earless = join(look, before, hiddenBefore, null, null, null, null);
+			Unlit baldHead = join(look, client.mergeModels(bald), new boolean[bald[0].getFaceCount() + bald[1].getFaceCount()], null, null, null, null, null);
+			Unlit earless = join(look, before, hiddenBefore, null, null, null, null, null);
 			paintWorldEyes(earless.data, Arrays.copyOf(eyes, before.getFaceCount()), look.getWorldEyes());
 			followSkin(model, lit(earless), unlit.skin, before.getFaceCount(),
 				joined.getFaceCount(), bodyB ? ELF_EAR_REACH : ELF_EAR_REACH + EARS_OUT_A, lit(baldHead), baldHead.skin);
@@ -629,16 +640,25 @@ class HeadBuilder
 		byte[] priorities = model.getFaceRenderPriorities();
 		for (int face = 0; priorities != null && face < model.getFaceCount(); face++)
 		{
-			if (face < unlit.hatStart || face >= unlit.hatEnd)
+			if (face < unlit.catStart || face >= unlit.hatEnd)
 			{
 				priorities[face] = (byte) Math.max(HEAD_PRIORITY, priorities[face]);
 			}
 		}
 		// Done after lighting, so the hair keeps its shades.
-		HatInFront inFront = hat.length == 0 || own ? null
-			: HatFit.putOn(model, before == null ? unlit.hatStart : before.getFaceCount(), unlit.hatStart, unlit.hatEnd, false, unlit.skin, unlit.hair, false);
+		HatInFront inFront = catEars.length == 0 ? null
+			: HatFit.putOn(model, unlit.catStart, unlit.catStart, unlit.hatStart, false, unlit.skin, unlit.hair, false, true);
+		if (hat.length > 0 && !own)
+		{
+			inFront = HatInFront.join(inFront, HatFit.putOn(model, before == null ? unlit.catStart : before.getFaceCount(),
+				unlit.hatStart, unlit.hatEnd, false, unlit.skin, unlit.hair, false, false));
+		}
 		HatLayers layers = hat.length == 0 || !own ? null : HatLayers.find(model, unlit.hatStart, unlit.hatEnd,
 			faces(hat));
+		if (look.hasCatEars())
+		{
+			CatEars.blend(model, unlit.catStart, unlit.hatStart, filled, unlit.hair, unlit.data.getFaceColors(), look.getCatEars().getColours()[0], false);
+		}
 		if (paint != null)
 		{
 			paint.putOn(model, unlit.skin, unlit.hair, unlit.data.getFaceColors(), look.getFacePaint());
@@ -696,21 +716,51 @@ class HeadBuilder
 			: ownChathead.itemModels(look.getHat().getEquipmentId(), look.getHead().isBodyTypeB());
 	}
 
+	@Nullable
+	private ItemModels catEarModels(Look look)
+	{
+		return look.hasCatEars() ? ownChathead.itemModels(look.getCatEars().getEquipmentId(), look.getHead().isBodyTypeB()) : null;
+	}
+
+	/** The parts of a look's cat ears, none if headgear covers them, or null if they aren't available (yet). */
+	@Nullable
+	private ModelData[] catEars(Look look, boolean chathead)
+	{
+		ItemModels ears = catEarModels(look);
+		ItemModels hat = hatModels(look);
+		ModelData[] world = ears == null ? new ModelData[0] : worldModels(ears);
+		ModelData[] cover = ears == null || hat == null ? new ModelData[0] : worldModels(hat);
+		if (world == null || cover == null)
+		{
+			return null;
+		}
+		if (world.length == 0 || cover.length > 0 && (look.getHat().isFlowerCrown() || HatFit.coversEars(world[0], ears.getWorldDown(), cover, hat.getWorldDown())))
+		{
+			return new ModelData[0];
+		}
+		return chathead ? load(ears.getChathead()) : world;
+	}
+
 	/**
 	 * A hat's models as one, moved down to keep it apart from the head, with any skin and hair on it in the look's
 	 * colours.
 	 */
 	private ModelData hat(Look look, ModelData[] models, int down)
 	{
-		ItemComposition item = client.getItemDefinition(look.getHat().getEquipmentId() - PlayerComposition.ITEM_OFFSET);
-		ModelData hat = client.mergeModels(Arrays.stream(models)
-			.map(model -> itemCopy(model, item, look.getHat().getColours())).toArray(ModelData[]::new))
-			.translate(0, down + HatFit.APART, 0);
+		ModelData hat = itemCopy(look.getHat(), models, down);
 		if (look.getHair() != -1)
 		{
 			hat.recolor(BASE_HAIR, (short) (look.getHair() >>> 16)).recolor(BASE_HAIR_SHADE, (short) look.getHair());
 		}
 		return look.getSkin() == -1 ? hat : hat.recolor(BASE_SKIN, (short) look.getSkin());
+	}
+
+	/** Something worn on the head in its colours, as one model that's moved down to keep it apart. */
+	private ModelData itemCopy(Hat hat, ModelData[] models, int down)
+	{
+		ItemComposition item = client.getItemDefinition(hat.getEquipmentId() - PlayerComposition.ITEM_OFFSET);
+		return client.mergeModels(Arrays.stream(models).map(model -> itemCopy(model, item, hat.getColours())).toArray(ModelData[]::new))
+			.translate(0, down + HatFit.APART, 0);
 	}
 
 	/** The glasses that go with headgear: none over masks and other eyewear, and the monocle with a right eye patch. */
@@ -812,12 +862,25 @@ class HeadBuilder
 		Earring earring = look.getEarring();
 		if (!earring.isHanging())
 		{
+			if (look.hasCatEars())
+			{
+				float[] studs = model.getVerticesX();
+				for (int point : Meshes.points(Meshes.corners(model), IntStream.range(start, model.getFaceCount())))
+				{
+					studs[point] -= Math.signum(studs[point]) * FLAT_LOBE_IN * (chathead ? CHATHEAD_SIZE : 1);
+				}
+			}
 			return;
 		}
 		float out = earsA ? LOBE_OUT + EARS_OUT_A : LOBE_OUT;
 		float down = (earsA ? LOBE_DOWN_A : LOBE_DOWN) + (look.isElfEars() ? ELF_LOBE : 0);
 		float back = earsA ? LOBE_BACK + EARS_BACK_A : LOBE_BACK;
 		float size = earring.getSize();
+		if (look.hasCatEars())
+		{
+			out -= FLAT_LOBE_IN;
+			back -= FLAT_LOBE_FORWARD;
+		}
 		if (chathead)
 		{
 			out *= CHATHEAD_SIZE;
@@ -865,11 +928,21 @@ class HeadBuilder
 		private ModelData[] parts;
 		// The index of the beard's first model.
 		private final int beardAt;
+		// How many of the first ones are headgear.
+		private final int headgear;
 		// Glasses, earring, elf ears and pipe, each null if there's none.
 		private final ModelData[] worn;
+		private final int[] earModels;
+		private final ModelData[] catEars;
 		private final int[] hatModels;
 		private final ModelData[] hat;
 		private final ModelData[] paint;
+
+		/** How many faces the headgear on the player's own head has. */
+		private int headgearFaces()
+		{
+			return Arrays.stream(parts, 0, headgear).mapToInt(ModelData::getFaceCount).sum();
+		}
 
 		/** Adds models whose points can move with the head's or turn with the jaw. */
 		private void add(int[] more, ModelData... their)
@@ -920,13 +993,16 @@ class HeadBuilder
 		ItemModels hatModels = own == null ? hatModels(look) : null;
 		int[] hats = hatModels == null ? new int[0] : hatModels.getChathead();
 		ModelData[] hat = load(hats);
+		ModelData[] catEars = catEars(look, true);
+		int[] ears = catEars == null || catEars.length == 0 ? new int[0] : catEarModels(look).getChathead();
 		ModelData[] paint = paintModels(look, true);
 		// The mouth needs the points' labels.
 		labels.load(models);
 		labels.load(hats);
+		labels.load(ears);
 		labels.load(chatheadModel(ELF_CHATHEAD, 0), chatheadModel(look.getPipe().getNpcId(), look.getPipe().getChatPiece()));
 		boolean ready = hats.length == 0 || loadHatHeads();
-		if (!ready || parts == null || worn == null || hat == null || paint == null || parts.length == 0)
+		if (!ready || parts == null || worn == null || hat == null || catEars == null || paint == null || parts.length == 0)
 		{
 			return null;
 		}
@@ -948,7 +1024,8 @@ class HeadBuilder
 				return null;
 			}
 		}
-		return new ChatheadParts(models, parts, beardAt, worn, hats, hat, paint);
+		return new ChatheadParts(models, parts, beardAt,
+			own == null ? 0 : ownChathead.models(own.getWorn()[0], own.isBodyTypeB()).length, worn, ears, catEars, hats, hat, paint);
 	}
 
 	/**
@@ -1005,6 +1082,7 @@ class HeadBuilder
 			parts[hair] = tailIn(parts[hair], without, CHATHEAD_SIZE);
 		}
 		ModelData joined = client.mergeModels(parts);
+		BitSet filled = new BitSet();
 		FacePaint paint = findPaint(look, from.paint, joined, hidden, true);
 		if (paint != null)
 		{
@@ -1021,13 +1099,18 @@ class HeadBuilder
 			hidden = join(hidden, ears);
 			from.add(new int[]{chatheadModel(ELF_CHATHEAD, 0)}, worn[2]);
 		}
+		else if (look.hasCatEars())
+		{
+			joined = withoutHumanEars(joined, hidden, look.getHead().isBodyTypeB(), true, filled);
+		}
 		boolean[] irises = irises(joined);
 		if (own && look.getBeard() == Beard.OWN && look.getHair() == ((OwnHead) look.getHead()).getHair()
-			&& paint == null && look.getScarf() == -1 && Arrays.stream(worn).allMatch(Objects::isNull) && corners(joined, irises).length == 0)
+			&& paint == null && look.getScarf() == -1 && !look.hasCatEars() && Arrays.stream(worn).allMatch(Objects::isNull) && corners(joined, irises).length == 0)
 		{
 			return new Chathead(null, null, null, null);
 		}
-		Unlit unlit = join(look, joined, hidden, hat.length == 0 ? null : hat(look, hat, 0),
+		Unlit unlit = join(look, joined, hidden, from.catEars.length == 0 ? null : itemCopy(look.getCatEars(), from.catEars, 0),
+			hat.length == 0 ? null : hat(look, hat, 0),
 			worn[3], worn[0], fromWorld ? enlarged(worn[1]) : worn[1]);
 		paint(unlit.data, onSide(unlit.data, irises, false), look.getEyeColour() >>> 16);
 		paint(unlit.data, onSide(unlit.data, irises, true), look.getEyeColour());
@@ -1041,6 +1124,10 @@ class HeadBuilder
 			int glassesStart = unlit.earringStart - worn[0].getFaceCount();
 			hideArms(unlit.data, glassesStart, unlit.earringStart,
 				glassesFront(unlit.data, glassesStart, unlit.earringStart, CHATHEAD_GLASSES_FRONT), unlit.hidden);
+		}
+		if (from.catEars.length > 0)
+		{
+			from.add(from.earModels, from.catEars);
 		}
 		if (hat.length > 0)
 		{
@@ -1059,8 +1146,20 @@ class HeadBuilder
 		{
 			paint.gather(model);
 		}
+		if (from.catEars.length > 0)
+		{
+			HatFit.putOn(model, unlit.catStart, unlit.catStart, unlit.hatStart, true, unlit.skin, unlit.hair,
+				look.getHead().getNpcId() == NARROW_FACE, true);
+			CatEars.enlarge(model, unlit.catStart, unlit.hatStart);
+		}
 		HatInFront inFront = hat.length == 0 ? null : HatFit.putOn(model, earsStart, unlit.hatStart, unlit.hatEnd, true, unlit.skin, unlit.hair,
-			look.getHead().getNpcId() == NARROW_FACE);
+			look.getHead().getNpcId() == NARROW_FACE, false);
+		if (look.hasCatEars())
+		{
+			// The player's own headgear comes first on their own head.
+			CatEars.behindHair(model, unlit.catStart, unlit.hatStart, own ? 0 : unlit.hatStart, own ? from.headgearFaces() : unlit.hatEnd);
+			CatEars.blend(model, unlit.catStart, unlit.hatStart, filled, unlit.hair, unlit.data.getFaceColors(), look.getCatEars().getColours()[0], true);
+		}
 		if (paint != null)
 		{
 			paint.putOn(model, unlit.skin, unlit.hair, unlit.data.getFaceColors(), look.getFacePaint());
@@ -1708,12 +1807,13 @@ class HeadBuilder
 	 * Joins a head and what it wears, in the look's colours.
 	 *
 	 * @param hideFaces which faces of the head to hide
+	 * @param catEars cat ears in their colours, or null
 	 * @param hat the player's hat in its colours, or null
 	 * @param pipe the pipe, or null
 	 * @param glasses the glasses, or null
 	 * @param earring the piece the earring is part of, or null
 	 */
-	private Unlit join(Look look, ModelData head, boolean[] hideFaces, @Nullable ModelData hat,
+	private Unlit join(Look look, ModelData head, boolean[] hideFaces, @Nullable ModelData catEars, @Nullable ModelData hat,
 		@Nullable ModelData pipe, @Nullable ModelData glasses, @Nullable ModelData earring)
 	{
 		List<ModelData> parts = new ArrayList<>();
@@ -1723,6 +1823,12 @@ class HeadBuilder
 		boolean[] skin = recolour(coloured, look.getHead().isNone() ? null : client.getNpcDefinition(look.getHead().getNpcId()), look, hair);
 		parts.add(coloured);
 		// Added after the head's colour swaps, so those don't change the hat or glasses.
+		int catStart = hidden.length;
+		if (catEars != null)
+		{
+			parts.add(catEars);
+			hidden = Arrays.copyOf(hidden, hidden.length + catEars.getFaceCount());
+		}
 		int hatStart = hidden.length;
 		if (hat != null)
 		{
@@ -1784,7 +1890,7 @@ class HeadBuilder
 		}
 		// Hidden faces still count towards the shading of points they share, so they're shrunk to a point first.
 		shrinkFaces(data, hidden);
-		return new Unlit(data, hidden, Arrays.copyOf(skin, hidden.length), hair, hatStart, hatEnd, earringStart);
+		return new Unlit(data, hidden, Arrays.copyOf(skin, hidden.length), hair, catStart, hatStart, hatEnd, earringStart);
 	}
 
 	/**
@@ -1898,6 +2004,18 @@ class HeadBuilder
 			}
 		}
 		return client.mergeModels(flat, elf);
+	}
+
+	/**
+	 * A copy of a head for cat ears: without the human ones sticking out, and with hair in their place
+	 * if it's all around, whose faces are added to the filled ones.
+	 */
+	private static ModelData withoutHumanEars(ModelData head, boolean[] hidden, boolean bodyB, boolean chathead, BitSet filled)
+	{
+		boolean[] skin = only(facesIn(head, BASE_SKIN), face -> !hidden[face]);
+		ModelData flat = CatEars.withoutHumanEars(head, skin, bodyB, chathead).cloneColors();
+		filled.or(CatEars.fill(head, flat, skin, hidden, chathead, BASE_HAIR, BASE_HAIR_SHADE));
+		return flat;
 	}
 
 	/** Whether a face at the side of a head is turned away from its middle. */
@@ -3099,6 +3217,8 @@ class HeadBuilder
 		private final boolean[] hidden;
 		private final boolean[] skin;
 		private final boolean[] hair;
+		// Cat ears come right before the hat.
+		private final int catStart;
 		private final int hatStart;
 		private final int hatEnd;
 		private final int earringStart;

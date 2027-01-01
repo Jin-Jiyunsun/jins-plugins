@@ -584,7 +584,7 @@ public class MakeoverApprenticePlugin extends Plugin
 	{
 		return look.getHead() instanceof OwnHead && look.getHair() == ((OwnHead) look.getHead()).getHair()
 			&& look.getBeard() == Beard.OWN && look.getFacePaint() == -1 && look.getScarf() == -1
-			&& look.getGlasses() == Glasses.NONE && look.getEarring() == Earring.NONE && look.getPipe() == Pipe.NONE && !look.isElfEars();
+			&& look.getGlasses() == Glasses.NONE && look.getEarring() == Earring.NONE && look.getPipe() == Pipe.NONE && !look.isElfEars() && !look.hasCatEars();
 	}
 
 	/** Whether the player is transformed into an NPC. */
@@ -846,6 +846,8 @@ public class MakeoverApprenticePlugin extends Plugin
 	private Look look(PlayerComposition composition, Head head, @Nullable Hat hat, boolean headgear)
 	{
 		boolean own = head instanceof OwnHead;
+		// Without the highlights, which replace the shade.
+		Hat catEars = config.ears() == Ears.CAT ? Hat.catEars(hairColours(composition, config.hairColour())) : null;
 		int ownBeard = PlayerBody.worn(composition, KitType.JAW);
 		ownBeard = headBuilder.beardFaces(ownBeard, composition.getGender() == 1) == 0 ? 0 : ownBeard;
 		// Masks hide the beard.
@@ -863,7 +865,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			config.scarf() ? colours.get(ColourSetting.SCARF) : -1,
 			!own && config.recolourBands() ? colours.get(ColourSetting.BANDS) : -1,
 			!own && config.recolourDecorations() ? colours.get(ColourSetting.DECORATIONS) : -1,
-			!own && config.highlights() ? colours.get(ColourSetting.HIGHLIGHTS) : -1, hat);
+			!own && config.highlights() ? colours.get(ColourSetting.HIGHLIGHTS) : -1, hat, catEars);
 	}
 
 	/**
@@ -900,7 +902,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			return null;
 		}
 		return new Look(ownHead(composition), playerSkin(composition), hair, beard, 0, glasses,
-			colours.get(ColourSetting.GLASSES), Earring.NONE, EarringSide.BOTH, 0, pipe, colours.get(ColourSetting.PIPE), eyes, HeadBuilder.BLACK_EYES, elfEars, -1, -1, -1, -1, -1, null);
+			colours.get(ColourSetting.GLASSES), Earring.NONE, EarringSide.BOTH, 0, pipe, colours.get(ColourSetting.PIPE), eyes, HeadBuilder.BLACK_EYES, elfEars, -1, -1, -1, -1, -1, null, null);
 	}
 
 	private Head chosenHead(PlayerComposition composition)
@@ -1035,13 +1037,13 @@ public class MakeoverApprenticePlugin extends Plugin
 		Meshes.copy(facedCamera == null ? places : unfaced, facedCamera == null ? unfaced : places, 0, headRest[0].length);
 		facedCamera = camera;
 		Viewpoint.bringForward(headModel, neckCopy, camera, -NECK_BEHIND);
+		if (hatInFront != null)
+		{
+			Viewpoint.bringForward(headModel, hatInFront.getPoints(), camera, hatInFront.getNearer());
+		}
 		if (hatLayers != null)
 		{
 			hatLayers.place(headModel, camera);
-		}
-		else if (hatInFront != null)
-		{
-			Viewpoint.bringForward(headModel, hatInFront.getPoints(), camera, hatInFront.getNearer());
 		}
 		measure();
 	}

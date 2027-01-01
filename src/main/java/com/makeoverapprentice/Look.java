@@ -41,4 +41,12 @@ class Look
 	/** The player's own hat, or null. */
 	@Nullable
 	Hat hat;
+	/** Cat ears in the hair's colours, or null. */
+	@Nullable
+	Hat catEars;
+
+	boolean hasCatEars()
+	{
+		return catEars != null;
+	}
 }

@@ -3,13 +3,14 @@ package com.makeoverapprentice;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-/** The shape of the ears, on a chosen head or the player's own. */
+/** The shape of the ears, on a chosen head or the player's own. A cat's are on top of the head. */
 @Getter
 @RequiredArgsConstructor
 public enum Ears
 {
 	HUMAN("Human"),
-	ELVEN("Elven");
+	ELVEN("Elven"),
+	CAT("Cat");
 
 	private final String name;
 

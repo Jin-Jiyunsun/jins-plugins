@@ -1,7 +1,9 @@
 package com.makeoverapprentice;
 
 import java.util.Arrays;
+import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
+import javax.annotation.Nullable;
 import net.runelite.api.Mesh;
 import net.runelite.api.Model;
 import net.runelite.api.ModelData;
@@ -35,6 +37,10 @@ final class HatFit
 	private static final double FACE = -5;
 	// The face and the hair beside it stay as they are up to this far above the middle, in world units.
 	private static final double BROW = 12;
+	// Hair above the eyes that's further forward than this does go under closed hats, and how far in front of the skin it
+	// stays at least. Further back that leaves gaps beside the ears.
+	private static final double FRONT = -8;
+	private static final double OFF_SKIN = 1;
 	// How much further forward than the face sticks out a hat goes, as it's mostly seen at a slant.
 	private static final double SLANTED = 1.5;
 	// The heights of the eyes and mouth from the middle, in world units.
@@ -42,6 +48,11 @@ final class HatFit
 	private static final double MOUTH = 8;
 	// How many times values are passed on from point to point, enough for a tail's length.
 	private static final int ROUNDS = 60;
+	// Cat ears: how much further out than its lowest point an ear's root goes, how deep the root should be in the
+	// hair, and the most an ear goes in for that.
+	private static final double ROOT = 2.5;
+	private static final double ROOT_DEPTH = 0.5;
+	private static final double MOST_IN = 6;
 
 	/** Faces that can be measured from the middle of the head. */
 	private static final class Faces
@@ -90,6 +101,18 @@ final class HatFit
 		 */
 		private double nearest(double x, double y, double z, double level)
 		{
+			return first(x, y, z, level, 1);
+		}
+
+		/** The same to the furthest face from the middle of the head, or a negative one for none. */
+		private double furthest(double x, double y, double z)
+		{
+			return -first(x, y, z, 0, -1);
+		}
+
+		/** The least distance times the sign. */
+		private double first(double x, double y, double z, double level, int sign)
+		{
 			double way = y - level;
 			double least = Double.MAX_VALUE;
 			for (int face = 0; face < count; face++)
@@ -125,7 +148,7 @@ final class HatFit
 					double out = (ax * besideX + ay * besideY + az * besideZ) / all;
 					if (out > INSIDE)
 					{
-						least = Math.min(least, out);
+						least = Math.min(least, sign * out);
 					}
 				}
 			}
@@ -181,6 +204,9 @@ final class HatFit
 	private final boolean[] kept;
 	// Points of the face, and how far the points that stay in place stick out of the hat.
 	private final boolean[] face;
+	// The head's skin, which hair stays in front of under closed hats, or null for other hats.
+	@Nullable
+	private Faces skin;
 	private double sticksOut;
 	// Whether the hat covers the whole face.
 	private final boolean masked;
@@ -209,18 +235,84 @@ final class HatFit
 		double[][] places = places(head, 0, false);
 		int covered = 0;
 		int[] points = Meshes.points(Meshes.corners(head), IntStream.range(0, band.length).filter(face -> band[face]));
-		Faces[] parts = new Faces[hat.length];
-		for (int i = 0; i < hat.length; i++)
-		{
-			int[] all = IntStream.range(0, hat[i].getFaceCount()).toArray();
-			parts[i] = new Faces(places(hat[i], down, false), Meshes.corners(hat[i]), all, all.length);
-		}
+		Faces[] parts = faces(hat, down);
 		for (int point : points)
 		{
 			covered += Arrays.stream(parts)
 				.anyMatch(part -> part.nearest(places[0][point], places[1][point], places[2][point]) < Double.MAX_VALUE) ? 1 : 0;
 		}
 		return points.length > 0 && covered * 3 >= points.length;
+	}
+
+	/**
+	 * Whether headgear covers cat ears: if it's closed at the top and over at least half of their roots, or over all of
+	 * them, like other ears in the same place.
+	 *
+	 * @param ears the world model of the ears
+	 * @param earsDown how far down they go
+	 * @param hat the headgear's world models
+	 * @param down how far down it goes
+	 */
+	static boolean coversEars(ModelData ears, int earsDown, ModelData[] hat, int down)
+	{
+		Faces[] parts = faces(hat, down);
+		double[][] places = places(ears, earsDown, false);
+		int[] all = IntStream.range(0, places[0].length).toArray();
+		IntPredicate covered = point -> Arrays.stream(parts)
+			.anyMatch(part -> part.furthest(places[0][point], places[1][point], places[2][point]) >= 1);
+		if (Arrays.stream(all).allMatch(covered))
+		{
+			return true;
+		}
+		int[] roots = IntStream.of(-1, 1).flatMap(side -> Arrays.stream(root(places, all, side, 1))).toArray();
+		return !Arrays.stream(parts).allMatch(Faces::isOpen) && Arrays.stream(roots).filter(covered).count() * 2 >= roots.length;
+	}
+
+	/** The faces of each part of a hat in the world. */
+	private static Faces[] faces(ModelData[] hat, int down)
+	{
+		return Arrays.stream(hat).map(part -> new Faces(places(part, down, false), Meshes.corners(part),
+			IntStream.range(0, part.getFaceCount()).toArray(), part.getFaceCount())).toArray(Faces[]::new);
+	}
+
+	/** The points at the root of the cat ear on one side. */
+	private static int[] root(double[][] places, int[] points, int side, int size)
+	{
+		int[] ear = Arrays.stream(points).filter(point -> places[0][point] * side > 0).toArray();
+		double lowest = Arrays.stream(ear).mapToDouble(point -> out(places, point)).min().orElse(0);
+		return Arrays.stream(ear).filter(point -> out(places, point) < lowest + ROOT * size).toArray();
+	}
+
+	/** Moves each cat ear that floats over the head towards its middle, until the root is just in the hair or skin. */
+	private static void rootEars(double[][] places, int[] points, Faces head, int size)
+	{
+		for (int side : new int[]{-1, 1})
+		{
+			int[] ear = Arrays.stream(points).filter(point -> places[0][point] * side > 0).toArray();
+			int[] root = root(places, points, side, size);
+			double gap = 0;
+			for (int point : root)
+			{
+				double surface = head.furthest(places[0][point], places[1][point], places[2][point]);
+				gap = surface < 0 ? gap : Math.max(gap, out(places, point) * (1 - surface));
+			}
+			double in = gap == 0 ? 0 : Math.min(MOST_IN, gap / size + ROOT_DEPTH) * size;
+			double[] way = Arrays.stream(places).mapToDouble(axis -> Arrays.stream(root).mapToDouble(point -> axis[point]).average().orElse(0)).toArray();
+			double length = Math.sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+			for (int axis = 0; axis < way.length && length > 0; axis++)
+			{
+				for (int point : ear)
+				{
+					places[axis][point] -= way[axis] / length * in;
+				}
+			}
+		}
+	}
+
+	/** How far a point is from the middle of the head. */
+	private static double out(double[][] places, int point)
+	{
+		return Math.sqrt(places[0][point] * places[0][point] + places[1][point] * places[1][point] + places[2][point] * places[2][point]);
 	}
 
 	/** Each point's position from the middle of the head, by axis. */
@@ -264,10 +356,12 @@ final class HatFit
 	 * @param skin which of the head's faces are skin
 	 * @param hair which of them are hair
 	 * @param endsStay whether short ends of hair always stay out from under the hat
-	 * @return the hat's parts that are drawn over a head
+	 * @param catEars whether the hat is a pair of cat ears
+	 * @return the hat's parts that are drawn over a head, or null for cat ears in dialogue, which hair can be in front of
 	 */
+	@Nullable
 	static HatInFront putOn(Model model, int ears, int start, int end, boolean chathead, boolean[] skin, boolean[] hair,
-		boolean endsStay)
+		boolean endsStay, boolean catEars)
 	{
 		float[] x = model.getVerticesX();
 		float[] y = model.getVerticesY();
@@ -296,6 +390,11 @@ final class HatFit
 				over[overs++] = face;
 			}
 		}
+		if (catEars)
+		{
+			int[] head = IntStream.range(0, ears).filter(face -> shown[face] != Meshes.HIDDEN).toArray();
+			rootEars(places, points(all, over, overs, count), new Faces(places, all, head, head.length), size);
+		}
 		int[] headPoints = points(all, ears, count);
 		int[][] corners = {Arrays.copyOf(all[0], ears), Arrays.copyOf(all[1], ears), Arrays.copyOf(all[2], ears)};
 		HatFit fit = new HatFit(places, corners, headPoints, new Faces(places, all, over, overs), size);
@@ -307,6 +406,11 @@ final class HatFit
 			{
 				fit.face[corner[face]] |= shown[face] != Meshes.HIDDEN && skin[face];
 			}
+		}
+		if (!fit.hat.isOpen())
+		{
+			int[] bare = IntStream.range(0, ears).filter(face -> shown[face] != Meshes.HIDDEN && skin[face]).toArray();
+			fit.skin = new Faces(places, all, bare, bare.length);
 		}
 		fit.tuckIn(trimmings, endsStay);
 		if (priorities != null)
@@ -320,7 +424,8 @@ final class HatFit
 			}
 			for (int face = 0; face < start; face++)
 			{
-				if (fit.isUnder(all[0][face]) || fit.isUnder(all[1][face]) || fit.isUnder(all[2][face]))
+				// Headgear on the player's own head stays over cat ears.
+				if ((!catEars || hair[face]) && (fit.isUnder(all[0][face]) || fit.isUnder(all[1][face]) || fit.isUnder(all[2][face])))
 				{
 					priorities[face] = (byte) Math.min(first - 1, priorities[face]);
 				}
@@ -337,7 +442,7 @@ final class HatFit
 		}
 		int[] earPoints = points(all, ear, earFaces, count);
 		fit.lowerEars(earPoints);
-		for (int[] moved : new int[][]{headPoints, earPoints})
+		for (int[] moved : new int[][]{headPoints, earPoints, catEars ? points(all, over, overs, count) : new int[0]})
 		{
 			for (int point : moved)
 			{
@@ -348,7 +453,7 @@ final class HatFit
 		}
 		// Clears the measured bounds.
 		model.translate(0, 0, 0);
-		return new HatInFront(points(all, over, overs, count), Viewpoint.HAT_NEARER + SLANTED * fit.sticksOut / size);
+		return catEars && chathead ? null : new HatInFront(points(all, over, overs, count), Viewpoint.HAT_NEARER + SLANTED * fit.sticksOut / size);
 	}
 
 	/** Whether the hat is drawn over a point. */
@@ -886,13 +991,29 @@ final class HatFit
 	{
 		if (isStill(point))
 		{
-			keepOut(point, 1 - times);
+			double stays = inFrontOfSkin(point, times);
+			keepOut(point, stays - times);
+			for (int axis = 0; axis < places.length && stays < 1; axis++)
+			{
+				places[axis][point] *= stays;
+			}
 			return;
 		}
 		double level = Math.max(0, places[1][point]);
 		places[0][point] *= times;
 		places[1][point] = level + (places[1][point] - level) * times;
 		places[2][point] *= times;
+	}
+
+	/** How many times as far from the middle a point beside the face goes: this many, but more to stay in front of the skin. */
+	private double inFrontOfSkin(int point, double times)
+	{
+		if (skin == null || face[point] || before[1][point] > EYES * size || before[2][point] > FRONT * size)
+		{
+			return 1;
+		}
+		double surface = skin.furthest(places[0][point], places[1][point], places[2][point]);
+		return surface < 0 ? 1 : Math.min(1, Math.max(times, surface + OFF_SKIN * size / out(places, point)));
 	}
 
 	/** Brings the hat forward for a point that stays this much of its distance further out than it should. */

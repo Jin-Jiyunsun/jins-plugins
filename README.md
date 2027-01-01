@@ -10,14 +10,14 @@ The plugin is in beta until version 1.0 (currently 0.3.0). If anything looks off
 
 - Pick from over 60 hairstyles, with a separate list for each body type.
 - A sidebar panel shows your head as you pick styles and colours. Drag the head to turn it and scroll to zoom. Everything is in the normal settings too, and the panel can be turned off.
-- Add glasses, earrings, a pipe or elf ears, to your own hair as well.
+- Add glasses, earrings, a pipe, elf ears or cat ears, to your own hair as well.
 - Body type A can have another beard, with your own hair as well. Under headgear that hides your hair it needs a graphics plugin, such as GPU or 117 HD, and some helmets keep your own beard.
 - Give the second shade or dyed parts of hair and beards that have them their own colour, for highlights.
 - Recolour the headbands, feathers and flowers of the hairstyles that have them.
 - Wear a scarf like Ros, in any colour, with your own hair as well.
 - Paint your face like the Slayer masters Duradel and Kuradal, in any colour.
 - Hair and beards take your own colour or one you pick. Glasses, earrings and pipes have their own colours, and so do your eyes, in dialogue and in game. Each eye can have its own.
-- Your hats go over the hair. Headgear that hides your hair looks as it always does, only with the gap under your nose closed, and with your glasses, pipe and beard where your face is open. A setting keeps glasses off with it. Elf ears also show on Crystal and Corrupted helms on body type B.
+- Your hats go over the hair. Headgear that hides your hair looks as it always does, only with the gap under your nose closed, and with your glasses, pipe and beard where your face is open. A setting keeps glasses off with it. Elf ears also show on Crystal and Corrupted helms on body type B. Cat ears hide under hats that cover them.
 - Can draw an outline around your character that follows the new hair.
 
 <p align="center">

@@ -15,7 +15,7 @@ class WornHead
 	short[] colours;
 	/** The first face of the additions: elf ears, then glasses and earrings. */
 	int extras;
-	/** The hat on a chosen head, or null. */
+	/** The hat on a chosen head and the cat ears, or null. */
 	@Nullable
 	HatInFront hat;
 	/** The hat's layers on the player's own hair, or null. */

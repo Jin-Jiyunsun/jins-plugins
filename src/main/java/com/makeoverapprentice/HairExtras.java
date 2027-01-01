@@ -30,7 +30,6 @@ final class HairExtras
 		add(NpcID.PORT_TASK_MASTER_PRIFDDINAS, colours(24), NONE, NONE);
 		add(NpcID.SAILING_BT_TRIAL_MASTER_3_1OP, colours(2328, 2339), colours(-29632, -29624), NONE);
 		add(NpcID.SAILING_BT_TRIAL_MASTER_2_ASSISTANT_1OP, NONE, colours(-15185, -15171, -10013), NONE);
-		add(NpcID.LEELA, colours(61), NONE, NONE);
 		add(NpcID.POH_SERVANT_COOK_WOMAN, colours(926), NONE, NONE);
 		add(NpcID.AUBURN_CITIZEN_NORMAL_F_3, colours(23853), colours(15289, 17069), NONE);
 		add(NpcID.DOTI_XOCOTLA, colours(8008), NONE, NONE);

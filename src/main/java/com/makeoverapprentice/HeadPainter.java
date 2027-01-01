@@ -40,14 +40,14 @@ class HeadPainter
 	 * @param nearer how much nearer each priority above that counts as
 	 * @return the pixels, which the next picture is drawn over
 	 */
-	int[] paint(Model model, float[][] at, int priority, float nearer, int background, TextureProvider textures)
+	int[] paint(Model model, float[][] at, int priority, float nearer, TextureProvider textures)
 	{
 		if (textures.getBrightness() != brightness)
 		{
 			brightness = textures.getBrightness();
 			Arrays.fill(palette, 0);
 		}
-		Arrays.fill(pixels, background);
+		Arrays.fill(pixels, 0);
 		Arrays.fill(near, 0);
 		int[][] corners = Meshes.corners(model);
 		int[][] colours = Meshes.colours(model);

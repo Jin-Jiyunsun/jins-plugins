@@ -4,7 +4,6 @@ import java.awt.image.BufferedImage;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
-import javax.annotation.Nullable;
 import javax.inject.Inject;
 import javax.inject.Provider;
 import javax.swing.SwingUtilities;
@@ -38,6 +37,7 @@ class Sidebar
 	private int shownTurn;
 	private float shownCloser;
 	private boolean shownInGame;
+	private int shownOpening;
 	private boolean told;
 	private final AtomicBoolean updating = new AtomicBoolean();
 	// The panel that was told the player is logged in, and their body type.
@@ -115,6 +115,16 @@ class Sidebar
 		}
 	}
 
+	/** Frees the memory for the heads and the last panel, on the client thread. */
+	void forget()
+	{
+		told = false;
+		shown = null;
+		last = null;
+		loggedIn = null;
+		preview.forget();
+	}
+
 	/** Runs at the login screen, on the client thread. */
 	void logOut()
 	{
@@ -147,10 +157,7 @@ class Sidebar
 		{
 			if (told)
 			{
-				told = false;
-				shown = null;
-				last = null;
-				preview.forget();
+				forget();
 			}
 			return;
 		}
@@ -169,8 +176,9 @@ class Sidebar
 		int turn = to.getTurn();
 		float closer = to.getCloser();
 		boolean inGame = to.isInGame();
+		int opening = to.getOpening();
 		boolean moved = preview.tick(to.isPaused());
-		if (told && !moved && turn == shownTurn && closer == shownCloser && inGame == shownInGame && Objects.equals(look, shown))
+		if (told && !moved && turn == shownTurn && closer == shownCloser && inGame == shownInGame && opening == shownOpening && Objects.equals(look, shown))
 		{
 			return;
 		}
@@ -184,6 +192,7 @@ class Sidebar
 		shownTurn = turn;
 		shownCloser = closer;
 		shownInGame = inGame;
+		shownOpening = opening;
 		told = true;
 		SwingUtilities.invokeLater(() -> to.show(picture, look));
 	}

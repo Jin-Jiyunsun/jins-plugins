@@ -39,6 +39,14 @@ class StylePicture implements Icon
 		this.wanted = wanted;
 	}
 
+	/** Frees its memory until it's drawn again. */
+	void forget()
+	{
+		layers = null;
+		drawn = null;
+		image = null;
+	}
+
 	@Override
 	public void paintIcon(Component on, Graphics graphics, int x, int y)
 	{

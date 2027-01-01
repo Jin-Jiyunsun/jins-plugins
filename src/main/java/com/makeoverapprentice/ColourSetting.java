@@ -3,6 +3,7 @@ package com.makeoverapprentice;
 import java.awt.Color;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import javax.annotation.Nullable;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
@@ -47,6 +48,13 @@ enum ColourSetting
 	boolean isOn(MakeoverApprenticeConfig config)
 	{
 		return on.test(config);
+	}
+
+	/** The left eye's colour for the one of both eyes, or null. */
+	@Nullable
+	ColourSetting getLeftEye()
+	{
+		return this == EYES ? LEFT_EYE : this == WORLD_EYES ? WORLD_LEFT_EYE : null;
 	}
 
 	/** The value that turns it on or off. What has styles gets the first one after none. */

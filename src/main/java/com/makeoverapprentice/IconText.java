@@ -43,7 +43,12 @@ final class IconText
 	@Nullable
 	static URL picture(String folder, Enum<?> entry)
 	{
-		return IconText.class.getResource(folder + "/" + entry.name().toLowerCase(Locale.ROOT) + ".png");
+		return IconText.class.getResource(file(folder, entry));
+	}
+
+	static String file(String folder, Enum<?> entry)
+	{
+		return folder + "/" + entry.name().toLowerCase(Locale.ROOT) + ".png";
 	}
 
 	private static String make(String folder, Enum<?> entry, String name, int further)

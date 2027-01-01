@@ -361,6 +361,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			clear();
 			faceWear.forget();
 			beardWear.forget();
+			sidebar.forget();
 			headBuilder.forget();
 		});
 	}

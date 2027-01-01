@@ -162,7 +162,7 @@ class HeadPreview
 		}
 		float front = inGame || !(look.getHead() instanceof OwnHead) ? 0 : Math.max(0, Perspective.COSINEF[turn]);
 		int[] pixels = painter.paint(model, at, inGame ? HeadBuilder.HEAD_PRIORITY : HeadBuilder.CHATHEAD_PRIORITY,
-			LAYER + front * OWN_LAYER, 0, client.getTextureProvider());
+			LAYER + front * OWN_LAYER, client.getTextureProvider());
 		BufferedImage picture = new BufferedImage(DRAWN_WIDTH, DRAWN_HEIGHT, BufferedImage.TYPE_INT_ARGB_PRE);
 		picture.getRaster().setDataElements(0, 0, DRAWN_WIDTH, DRAWN_HEIGHT, pixels);
 		return picture;

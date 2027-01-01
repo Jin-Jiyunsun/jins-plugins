@@ -84,8 +84,9 @@ class StepBar extends JComponent
 	{
 		int high = getHeight() - 2 * INSET;
 		// The round ends have the outermost colours.
-		Rounded.fill(graphics, colours.apply(0), 0, INSET, getWidth() / 2, high, high);
-		Rounded.fill(graphics, colours.apply(steps - 1), getWidth() / 2, INSET, getWidth() / 2, high, high);
+		int half = getWidth() / 2;
+		Rounded.fill(graphics, colours.apply(0), 0, INSET, half, high, high);
+		Rounded.fill(graphics, colours.apply(steps - 1), half, INSET, getWidth() - half, high, high);
 		for (int step = 0; step < steps; step++)
 		{
 			graphics.setColor(colours.apply(step));

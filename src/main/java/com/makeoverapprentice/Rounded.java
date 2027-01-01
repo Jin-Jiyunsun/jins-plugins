@@ -12,6 +12,7 @@ import java.awt.geom.RoundRectangle2D;
 import javax.annotation.Nullable;
 import javax.swing.JPanel;
 import javax.swing.border.AbstractBorder;
+import lombok.RequiredArgsConstructor;
 
 /** Draws the panel's parts with round corners. */
 final class Rounded
@@ -57,15 +58,11 @@ final class Rounded
 	}
 
 	/** An outline, or only the space for one. */
+	@RequiredArgsConstructor
 	static class Outline extends AbstractBorder
 	{
 		@Nullable
 		private final Color colour;
-
-		Outline(@Nullable Color colour)
-		{
-			this.colour = colour;
-		}
 
 		@Override
 		public void paintBorder(Component on, Graphics graphics, int x, int y, int width, int height)

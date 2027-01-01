@@ -1,6 +1,8 @@
 package com.makeoverapprentice;
 
 import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.util.Arrays;
 import net.runelite.api.Model;
 import net.runelite.api.TextureProvider;
@@ -19,18 +21,18 @@ class HeadPainter
 
 	private final int width;
 	private final int height;
-	private final int[] pixels;
+	// Those of the picture being drawn.
+	private int[] pixels;
 	// One over the distance of each pixel.
 	private final float[] near;
-	// The game's colours as RGB, filled in as they're needed.
-	private final int[] palette = new int[1 << 16];
+	// The game's colours as RGB by hue and saturation, then lightness, filled in as they're needed.
+	private final int[][] palette = new int[1 << 9][];
 	private double brightness;
 
 	HeadPainter(int width, int height)
 	{
 		this.width = width;
 		this.height = height;
-		pixels = new int[width * height];
 		near = new float[width * height];
 	}
 
@@ -38,16 +40,16 @@ class HeadPainter
 	 * @param at each point's place in the picture, and its distance
 	 * @param priority the one that most of the head has
 	 * @param nearer how much nearer each priority above that counts as
-	 * @return the pixels, which the next picture is drawn over
 	 */
-	int[] paint(Model model, float[][] at, int priority, float nearer, TextureProvider textures)
+	BufferedImage paint(Model model, float[][] at, int priority, float nearer, TextureProvider textures)
 	{
 		if (textures.getBrightness() != brightness)
 		{
 			brightness = textures.getBrightness();
-			Arrays.fill(palette, 0);
+			Arrays.fill(palette, null);
 		}
-		Arrays.fill(pixels, 0);
+		BufferedImage picture = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
+		pixels = ((DataBufferInt) picture.getRaster().getDataBuffer()).getData();
 		Arrays.fill(near, 0);
 		int[][] corners = Meshes.corners(model);
 		int[][] colours = Meshes.colours(model);
@@ -80,7 +82,7 @@ class HeadPainter
 				fill(triangle, shades, colour & 0xFF80, OPAQUE - alpha);
 			}
 		}
-		return pixels;
+		return picture;
 	}
 
 	/** Fills a triangle that faces the camera, except where something is nearer. */
@@ -161,10 +163,17 @@ class HeadPainter
 
 	private int rgb(int colour)
 	{
-		if (palette[colour] == 0)
+		int[] shades = palette[colour >> 7];
+		if (shades == null)
 		{
-			palette[colour] = rgb(colour, brightness);
+			shades = new int[LIGHTNESS + 1];
+			palette[colour >> 7] = shades;
 		}
-		return palette[colour];
+		int shade = colour & LIGHTNESS;
+		if (shades[shade] == 0)
+		{
+			shades[shade] = rgb(colour, brightness);
+		}
+		return shades[shade];
 	}
 }

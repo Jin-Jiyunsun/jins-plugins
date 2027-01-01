@@ -19,6 +19,7 @@ import java.awt.Point;
 import java.awt.RadialGradientPaint;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.TexturePaint;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
@@ -44,6 +45,7 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.Scrollable;
@@ -236,7 +238,8 @@ class MakeoverPanel extends PluginPanel
 			BoundedRangeModel bar = styles.getVerticalScrollBar().getModel();
 			if (event.getWheelRotation() < 0 ? bar.getValue() == 0 : bar.getValue() + bar.getExtent() == bar.getMaximum())
 			{
-				all.dispatchEvent(SwingUtilities.convertMouseEvent(styles, event, all));
+				JScrollBar outer = all.getVerticalScrollBar();
+				outer.setValue(outer.getValue() + event.getUnitsToScroll() * outer.getUnitIncrement());
 			}
 		});
 		loggedOut.setHorizontalAlignment(JLabel.CENTER);
@@ -941,10 +944,8 @@ class MakeoverPanel extends PluginPanel
 		private static final float[] LIGHT = {0, 1};
 		private static final Color[] LIGHT_COLOURS = {new Color(72, 70, 66), new Color(26, 26, 26)};
 
-		// Drawn once, larger than it's shown for smooth corners.
-		private static final int LARGER = 2;
+		// That light, drawn once.
 		private BufferedImage behind;
-
 		private BufferedImage image;
 		private String reason = "";
 		private volatile int turn = HeadPreview.TURN;
@@ -1023,13 +1024,13 @@ class MakeoverPanel extends PluginPanel
 			closer = 1;
 		}
 
-		/** The light behind the head, with round corners. */
+		/** The light behind the head. */
 		private static BufferedImage light(int width, int height)
 		{
-			BufferedImage light = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
+			BufferedImage light = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
 			Graphics2D graphics = light.createGraphics();
-			Rounded.fill(graphics, new RadialGradientPaint(width / 2f, height * LIGHT_DOWN, width * LIGHT_WIDE, LIGHT, LIGHT_COLOURS),
-				0, 0, width, height, 2 * LARGER * Rounded.CORNER);
+			graphics.setPaint(new RadialGradientPaint(width / 2f, height * LIGHT_DOWN, width * LIGHT_WIDE, LIGHT, LIGHT_COLOURS));
+			graphics.fillRect(0, 0, width, height);
 			graphics.dispose();
 			return light;
 		}
@@ -1038,11 +1039,11 @@ class MakeoverPanel extends PluginPanel
 		protected void paintComponent(Graphics graphics)
 		{
 			((Graphics2D) graphics).setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-			if (behind == null || behind.getWidth() != getWidth() * LARGER || behind.getHeight() != getHeight() * LARGER)
+			if (behind == null || behind.getWidth() != getWidth() || behind.getHeight() != getHeight())
 			{
-				behind = light(getWidth() * LARGER, getHeight() * LARGER);
+				behind = light(getWidth(), getHeight());
 			}
-			graphics.drawImage(behind, 0, 0, getWidth(), getHeight(), null);
+			Rounded.fill(graphics, new TexturePaint(behind, new Rectangle(getWidth(), getHeight())), 0, 0, getWidth(), getHeight(), 2 * Rounded.CORNER);
 			if (image != null)
 			{
 				graphics.drawImage(image, (getWidth() - HeadPreview.WIDTH) / 2, 0, HeadPreview.WIDTH, HeadPreview.HEIGHT, null);

@@ -65,9 +65,9 @@ final class HatFit
 		private final double[] top;
 		private final double[] bottom;
 
-		private Faces(double[][] places, int[][] corners, int[] faces, int count)
+		private Faces(double[][] places, int[][] corners, int[] faces)
 		{
-			this.count = count;
+			count = faces.length;
 			a = at(places, corners[0], faces);
 			b = at(places, corners[1], faces);
 			c = at(places, corners[2], faces);
@@ -272,7 +272,7 @@ final class HatFit
 	private static Faces[] faces(ModelData[] hat, int down)
 	{
 		return Arrays.stream(hat).map(part -> new Faces(places(part, down, false), Meshes.corners(part),
-			IntStream.range(0, part.getFaceCount()).toArray(), part.getFaceCount())).toArray(Faces[]::new);
+			IntStream.range(0, part.getFaceCount()).toArray())).toArray(Faces[]::new);
 	}
 
 	/** The points at the root of the cat ear on one side. */
@@ -381,23 +381,17 @@ final class HatFit
 		byte[] priorities = model.getFaceRenderPriorities();
 		byte headPriority = chathead ? HeadBuilder.CHATHEAD_PRIORITY : HeadBuilder.HEAD_PRIORITY;
 		// The rest is drawn behind the head, such as a lining.
-		int[] over = new int[end - start];
-		int overs = 0;
-		for (int face = start; face < end; face++)
-		{
-			if (shown[face] != Meshes.HIDDEN && (priorities == null || priorities[face] >= headPriority))
-			{
-				over[overs++] = face;
-			}
-		}
+		int[] over = IntStream.range(start, end)
+			.filter(face -> shown[face] != Meshes.HIDDEN && (priorities == null || priorities[face] >= headPriority)).toArray();
+		int[] overPoints = Meshes.points(all, Arrays.stream(over));
+		int[] head = IntStream.range(0, ears).filter(face -> shown[face] != Meshes.HIDDEN).toArray();
 		if (catEars)
 		{
-			int[] head = IntStream.range(0, ears).filter(face -> shown[face] != Meshes.HIDDEN).toArray();
-			rootEars(places, points(all, over, overs, count), new Faces(places, all, head, head.length), size);
+			rootEars(places, overPoints, new Faces(places, all, head), size);
 		}
-		int[] headPoints = points(all, ears, count);
+		int[] headPoints = Meshes.points(all, IntStream.range(0, ears));
 		int[][] corners = {Arrays.copyOf(all[0], ears), Arrays.copyOf(all[1], ears), Arrays.copyOf(all[2], ears)};
-		HatFit fit = new HatFit(places, corners, headPoints, new Faces(places, all, over, overs), size);
+		HatFit fit = new HatFit(places, corners, headPoints, new Faces(places, all, over), size);
 		boolean[] trimmings = new boolean[ears];
 		for (int face = 0; face < ears; face++)
 		{
@@ -409,40 +403,30 @@ final class HatFit
 		}
 		if (!fit.hat.isOpen())
 		{
-			int[] bare = IntStream.range(0, ears).filter(face -> shown[face] != Meshes.HIDDEN && skin[face]).toArray();
-			fit.skin = new Faces(places, all, bare, bare.length);
+			fit.skin = new Faces(places, all, Arrays.stream(head).filter(face -> skin[face]).toArray());
 		}
 		fit.tuckIn(trimmings, endsStay);
 		if (priorities != null)
 		{
 			// In dialogue and without a graphics plugin the order decides, so the hat comes after what's under it.
 			int first = Byte.MAX_VALUE;
-			for (int i = 0; i < overs; i++)
+			for (int face : over)
 			{
-				priorities[over[i]] = (byte) Math.max(headPriority + 1, priorities[over[i]]);
-				first = Math.min(first, priorities[over[i]]);
+				priorities[face] = (byte) Math.max(headPriority + 1, priorities[face]);
+				first = Math.min(first, priorities[face]);
 			}
 			for (int face = 0; face < start; face++)
 			{
 				// Headgear on the player's own head stays over cat ears.
-				if ((!catEars || hair[face]) && (fit.isUnder(all[0][face]) || fit.isUnder(all[1][face]) || fit.isUnder(all[2][face])))
+				if ((!catEars || hair[face]) && Meshes.points(all, face).anyMatch(fit::isUnder))
 				{
 					priorities[face] = (byte) Math.min(first - 1, priorities[face]);
 				}
 			}
 		}
-		int[] ear = new int[start - ears];
-		int earFaces = 0;
-		for (int face = ears; face < start; face++)
-		{
-			if (shown[face] != Meshes.HIDDEN)
-			{
-				ear[earFaces++] = face;
-			}
-		}
-		int[] earPoints = points(all, ear, earFaces, count);
+		int[] earPoints = Meshes.points(all, IntStream.range(ears, start).filter(face -> shown[face] != Meshes.HIDDEN));
 		fit.lowerEars(earPoints);
-		for (int[] moved : new int[][]{headPoints, earPoints, catEars ? points(all, over, overs, count) : new int[0]})
+		for (int[] moved : new int[][]{headPoints, earPoints, catEars ? overPoints : new int[0]})
 		{
 			for (int point : moved)
 			{
@@ -453,45 +437,13 @@ final class HatFit
 		}
 		// Clears the measured bounds.
 		model.translate(0, 0, 0);
-		return catEars && chathead ? null : new HatInFront(points(all, over, overs, count), Viewpoint.HAT_NEARER + SLANTED * fit.sticksOut / size);
+		return catEars && chathead ? null : new HatInFront(overPoints, Viewpoint.HAT_NEARER + SLANTED * fit.sticksOut / size);
 	}
 
 	/** Whether the hat is drawn over a point. */
 	private boolean isUnder(int point)
 	{
 		return under[point] || kept[point];
-	}
-
-	/** The corner points of the first so many faces, each once. */
-	private static int[] points(int[][] corners, int faces, int count)
-	{
-		int[] first = new int[faces];
-		for (int face = 0; face < faces; face++)
-		{
-			first[face] = face;
-		}
-		return points(corners, first, faces, count);
-	}
-
-	/** The corner points of the first so many of the given faces, each once. */
-	private static int[] points(int[][] corners, int[] faces, int howMany, int count)
-	{
-		boolean[] had = new boolean[count];
-		int[] points = new int[count];
-		int next = 0;
-		for (int i = 0; i < howMany; i++)
-		{
-			for (int[] corner : corners)
-			{
-				int point = corner[faces[i]];
-				if (!had[point])
-				{
-					had[point] = true;
-					points[next++] = point;
-				}
-			}
-		}
-		return Arrays.copyOf(points, next);
 	}
 
 	/**
@@ -783,16 +735,8 @@ final class HatFit
 	 */
 	private void moveTail(int[] group, int tail, double x, double down, double z, boolean[] goes)
 	{
-		int[] rest = new int[corners[0].length];
-		int rests = 0;
-		for (int face = 0; face < rest.length; face++)
-		{
-			if (group[corners[0][face]] != tail && group[corners[1][face]] != tail && group[corners[2][face]] != tail)
-			{
-				rest[rests++] = face;
-			}
-		}
-		Faces head = new Faces(places, corners, rest, rests);
+		Faces head = new Faces(places, corners, IntStream.range(0, corners[0].length)
+			.filter(face -> Meshes.points(corners, face).allMatch(point -> group[point] != tail)).toArray());
 		int[] own = new int[points.length];
 		// Points that aren't inside the head yet come first.
 		int outside = 0;

@@ -202,10 +202,11 @@ class HeadBuilder
 		NpcID.GENERAL_MONTOYA, new int[][]{{3, -186, -17, 8, -187, -15}, {3, -187, -19, 3, -186, -18}},
 		// The chin under Baldwin's moustache is so low that it counts as neck.
 		NpcID.WYRMSCRAIG_NOBLE_2, new int[][]{{2, -168, -15, 2, -169, -15}},
-		// Elves' hair around the face, which is a little too far out for a player's.
-		NpcID.PORT_TASK_MASTER_PRIFDDINAS, new int[][]{{4, -187, -13, 3, -187, -12}, {7, -182, -11, 6, -183, -13}, {7, -176, -10, 6, -176, -10}},
+		// Elves' hair around the face, which is a little too far out for a player's, and its edge above and behind the ears.
+		NpcID.PORT_TASK_MASTER_PRIFDDINAS, new int[][]{{4, -187, -13, 3, -187, -12}, {7, -182, -11, 6, -183, -13}, {7, -176, -10, 6, -176, -10},
+			{6, -172, -1, 7, -174, -2}, {8, -180, 0, 8, -179, 0}},
 		NpcID.SAILING_BT_TRIAL_MASTER_3_1OP, new int[][]{{3, -187, -13, 3, -187, -12}, {7, -183, -13, 6, -183, -13}, {8, -180, -9, 7, -180, -9},
-			{6, -175, -10, 6, -176, -10}, {8, -177, -4, 8, -177, -5}, {5, -183, -13, 6, -183, -13}},
+			{6, -175, -10, 6, -176, -10}, {8, -177, -4, 8, -177, -5}, {5, -183, -13, 6, -183, -13}, {5, -172, 1, 7, -174, -2}, {8, -180, 0, 9, -180, 0}},
 		// The corners of the builder's jaw, after the rest of the face.
 		NpcID.PMOON_BUILDER2_CHATHEAD_SPOOF, new int[][]{{8, -177, -12, 10, -178, -9}},
 		// Apatura's hair goes onto a player's jaw.

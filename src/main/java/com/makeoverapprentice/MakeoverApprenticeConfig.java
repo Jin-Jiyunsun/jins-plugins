@@ -14,79 +14,99 @@ public interface MakeoverApprenticeConfig extends Config
 {
 	String GROUP = "makeover-apprentice";
 
+	/** Only text: an item without a value gets no control, and one with its own colour doesn't light up under the mouse. */
+	@ConfigItem(
+		keyName = "sidebarPanelText",
+		name = "<html><font color=white>Try the new sidebar panel! It has<br>these settings with a preview of<br>"
+			+ "your head. Click the hairstyle<br>icon on the right to open it.</font></html>",
+		description = "",
+		position = 0
+	)
+	default void sidebarPanelText()
+	{
+	}
+
+	@ConfigItem(
+		keyName = "sidebarPanel",
+		name = "Sidebar panel",
+		description = "Adds a sidebar button for picking hairstyles and<br>colours with a preview. It changes these settings.",
+		position = 1
+	)
+	default boolean sidebarPanel()
+	{
+		return true;
+	}
+
 	@ConfigSection(
 		name = "Hair and beard",
 		description = "Your hairstyle, beard, ears and face paint",
-		position = 0
+		position = 2
 	)
 	String headSection = "headSection";
 
 	@ConfigSection(
 		name = "Eyes in dialogue",
 		description = "The colours of your eyes in dialogue",
-		position = 1
+		position = 3,
+		closedByDefault = true
 	)
 	String eyesSection = "eyesSection";
 
 	@ConfigSection(
 		name = "Eyes in game",
 		description = "The colours of your eyes in game",
-		position = 2
+		position = 4,
+		closedByDefault = true
 	)
 	String worldEyesSection = "worldEyesSection";
 
 	@ConfigSection(
 		name = "Hair accessories",
 		description = "Colours for the bands and decorations on chosen<br>hairstyles",
-		position = 3
+		position = 5,
+		closedByDefault = true
 	)
 	String accessoriesSection = "accessoriesSection";
 
 	@ConfigSection(
 		name = "Glasses",
 		description = "The style and colour of your glasses",
-		position = 4
+		position = 6,
+		closedByDefault = true
 	)
 	String glassesSection = "glassesSection";
 
 	@ConfigSection(
 		name = "Earrings",
 		description = "The style, side and colour of your earrings",
-		position = 5
+		position = 7,
+		closedByDefault = true
 	)
 	String earringsSection = "earringsSection";
 
 	@ConfigSection(
 		name = "Pipe",
 		description = "The style and colour of your pipe",
-		position = 6
+		position = 8,
+		closedByDefault = true
 	)
 	String pipeSection = "pipeSection";
 
 	@ConfigSection(
 		name = "Scarf",
 		description = "A scarf around your neck, and its colour",
-		position = 7
+		position = 9,
+		closedByDefault = true
 	)
 	String scarfSection = "scarfSection";
 
 	@ConfigSection(
 		name = "Outline",
 		description = "An outline around your character",
-		position = 8
+		position = 10,
+		closedByDefault = true
 	)
 	String outlineSection = "outlineSection";
-
-	@ConfigItem(
-		keyName = "sidebarPanel",
-		name = "Sidebar panel",
-		description = "Adds a sidebar button for picking hairstyles and<br>colours with a preview. It changes these settings.",
-		position = 9
-	)
-	default boolean sidebarPanel()
-	{
-		return true;
-	}
 
 	@ConfigItem(
 		keyName = "headBodyTypeA",

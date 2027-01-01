@@ -25,11 +25,16 @@ class StylePicture implements Icon
 	private static final int LIGHT = 2;
 	private static final int OWN = LIGHT + PARTS;
 	private static final int OPAQUE = 255;
+	// Its colours are being dragged if it's drawn again within this many milliseconds, this many times.
+	private static final int SOON = 1000;
+	private static final int DRAGGED = 2;
 
 	private final String file;
 	private final Supplier<PictureColours> wanted;
-	// The file's pixels, read when it's first drawn.
+	// The file's pixels, only kept while its colours are being dragged.
 	private int[] layers;
+	private long drawnAt;
+	private int soon;
 	private PictureColours drawn;
 	private BufferedImage image;
 
@@ -55,6 +60,10 @@ class StylePicture implements Icon
 		{
 			drawn = colours;
 			draw(colours);
+			long now = System.currentTimeMillis();
+			soon = now - drawnAt < SOON ? soon + 1 : 0;
+			drawnAt = now;
+			layers = soon < DRAGGED ? null : layers;
 		}
 		graphics.drawImage(image, x, y, null);
 	}

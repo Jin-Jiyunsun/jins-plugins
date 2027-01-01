@@ -142,6 +142,20 @@ final class CatEars
 					filled.set(face);
 				}
 			}
+			// Skin left in a corner between that and the hair. Below the ear it would stick out on the cheek.
+			BitSet edge = new BitSet();
+			Arrays.stream(Meshes.points(corners, filled.stream())).filter(point -> places[0][point] * side > 0).forEach(edge::set);
+			for (int face = 0; face < skin.length; face++)
+			{
+				int[] open = Meshes.points(corners, face).filter(point -> !edge.get(point)).toArray();
+				int over = !skin[face] || filled.get(face) || open.length != 1 || places[1][open[0]] > y
+					|| places[2][open[0]] < front - FURTHER_FORWARD * size ? -1 : nearest(seen, corners, faces, places[2][open[0]], places[1][open[0]]);
+				if (over != -1 && !skin[over] && (colours[over] == hair || colours[over] == hairShade))
+				{
+					colours[face] = hair;
+					filled.set(face);
+				}
+			}
 		}
 		return filled;
 	}

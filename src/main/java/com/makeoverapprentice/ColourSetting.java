@@ -3,11 +3,10 @@ package com.makeoverapprentice;
 import java.awt.Color;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import javax.annotation.Nullable;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
-/** The game colours in the settings, with the setting that turns each on, if it has one. */
+/** The game colours in the settings, with the setting that turns each on. */
 @Getter
 @AllArgsConstructor
 enum ColourSetting
@@ -20,9 +19,12 @@ enum ColourSetting
 		"recolourBands", MakeoverApprenticeConfig::recolourBands),
 	DECORATIONS("Decorations", "decorationColour", MakeoverApprenticeConfig::decorationColour,
 		"recolourDecorations", MakeoverApprenticeConfig::recolourDecorations),
-	GLASSES("Glasses", "glassesColour", MakeoverApprenticeConfig::glassesColour, null, null),
-	EARRING("Earring", "earringColour", MakeoverApprenticeConfig::earringColour, null, null),
-	PIPE("Pipe", "pipeColour", MakeoverApprenticeConfig::pipeColour, null, null),
+	GLASSES("Glasses", "glassesColour", MakeoverApprenticeConfig::glassesColour,
+		"glasses", config -> config.glasses() != Glasses.NONE),
+	EARRING("Earring", "earringColour", MakeoverApprenticeConfig::earringColour,
+		"earring", config -> config.earring() != Earring.NONE),
+	PIPE("Pipe", "pipeColour", MakeoverApprenticeConfig::pipeColour,
+		"pipe", config -> config.pipe() != Pipe.NONE),
 	SCARF("Scarf", "scarfColour", MakeoverApprenticeConfig::scarfColour,
 		"scarf", MakeoverApprenticeConfig::scarf),
 	FACE_PAINT("Face paint", "facePaintColour", MakeoverApprenticeConfig::facePaintColour,
@@ -39,23 +41,32 @@ enum ColourSetting
 	private final String name;
 	private final String key;
 	private final Function<MakeoverApprenticeConfig, Color> colour;
-	@Nullable
 	private final String switchKey;
-	@Nullable
 	private final Predicate<MakeoverApprenticeConfig> on;
 
 	boolean isOn(MakeoverApprenticeConfig config)
 	{
-		return on == null || on.test(config);
+		return on.test(config);
 	}
 
-	/** The value that turns it on or off. */
+	/** The value that turns it on or off. What has styles gets the first one after none. */
 	Object switched(boolean to)
 	{
-		if (this == HAIR)
+		int style = to ? 1 : 0;
+		switch (this)
 		{
-			return to ? HairColour.CUSTOM : HairColour.OWN;
+			case HAIR:
+				return to ? HairColour.CUSTOM : HairColour.OWN;
+			case GLASSES:
+				return Glasses.values()[style];
+			case EARRING:
+				return Earring.values()[style];
+			case PIPE:
+				return Pipe.values()[style];
+			case WORLD_EYES:
+				return !to;
+			default:
+				return to;
 		}
-		return this == WORLD_EYES ? !to : to;
 	}
 }

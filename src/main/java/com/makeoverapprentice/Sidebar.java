@@ -18,8 +18,7 @@ import net.runelite.client.util.ImageUtil;
 /** The button in the sidebar, and keeping the picture in its panel up to date. */
 class Sidebar
 {
-	private static final String ICON = "hair_a/duradel.png";
-	private static final int ICON_SIZE = 24;
+	private static final String ICON = "sidebar.png";
 	private static final int PRIORITY = 8;
 
 	private final Client client;
@@ -101,7 +100,7 @@ class Sidebar
 			panel = panels.get();
 			button = NavigationButton.builder()
 				.tooltip("Makeover Apprentice")
-				.icon(ImageUtil.resizeImage(ImageUtil.loadImageResource(MakeoverApprenticePlugin.class, ICON), ICON_SIZE, ICON_SIZE))
+				.icon(ImageUtil.loadImageResource(MakeoverApprenticePlugin.class, ICON))
 				.priority(PRIORITY)
 				.panel(panel)
 				.build();

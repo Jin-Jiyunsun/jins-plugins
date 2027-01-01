@@ -152,7 +152,7 @@ class HeadPainter
 	private static int mix(int over, int under, int alpha)
 	{
 		int mixed = 0;
-		for (int shift = 0; shift < 24; shift += 8)
+		for (int shift = 0; shift < Integer.SIZE; shift += 8)
 		{
 			mixed |= ((over >> shift & 0xFF) * alpha + (under >> shift & 0xFF) * (OPAQUE - alpha)) / OPAQUE << shift;
 		}

@@ -26,13 +26,12 @@ class HeadPreview
 	private static final int LARGER = 2;
 	private static final int DRAWN_WIDTH = WIDTH * LARGER;
 	private static final int DRAWN_HEIGHT = HEIGHT * LARGER;
-	private static final int BACKGROUND = 0xFF1E1E1E;
 
 	// How far away the camera is, and its zoom: pixels for a slope of 1. Most hairstyles fit from the front.
 	// Heads on the character are larger for their size, so theirs is less.
 	private static final int AWAY = 400;
 	private static final float ZOOM = 900;
-	private static final float ZOOM_IN_GAME = 720;
+	private static final float ZOOM_IN_GAME = 792;
 	// How many frames to wait for an animation before going without.
 	private static final int MOST_WAITED = 50;
 	// Where the upper lip is in dialogue: how far to the sides, from and to how low, and how far forward.
@@ -163,8 +162,8 @@ class HeadPreview
 		}
 		float front = inGame || !(look.getHead() instanceof OwnHead) ? 0 : Math.max(0, Perspective.COSINEF[turn]);
 		int[] pixels = painter.paint(model, at, inGame ? HeadBuilder.HEAD_PRIORITY : HeadBuilder.CHATHEAD_PRIORITY,
-			LAYER + front * OWN_LAYER, BACKGROUND, client.getTextureProvider());
-		BufferedImage picture = new BufferedImage(DRAWN_WIDTH, DRAWN_HEIGHT, BufferedImage.TYPE_INT_RGB);
+			LAYER + front * OWN_LAYER, 0, client.getTextureProvider());
+		BufferedImage picture = new BufferedImage(DRAWN_WIDTH, DRAWN_HEIGHT, BufferedImage.TYPE_INT_ARGB_PRE);
 		picture.getRaster().setDataElements(0, 0, DRAWN_WIDTH, DRAWN_HEIGHT, pixels);
 		return picture;
 	}

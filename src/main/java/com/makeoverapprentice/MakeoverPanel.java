@@ -1,5 +1,6 @@
 package com.makeoverapprentice;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -15,6 +16,7 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.LayoutManager;
 import java.awt.Point;
+import java.awt.RadialGradientPaint;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
@@ -50,7 +52,10 @@ import javax.swing.Scrollable;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.ToolTipManager;
+import javax.swing.border.AbstractBorder;
 import javax.swing.border.Border;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import net.runelite.api.JagexColor;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.ColorScheme;
@@ -83,26 +88,34 @@ class MakeoverPanel extends PluginPanel
 	private static final int PLAIN_HAIR = (3 << 10 | 6 << 7 | 38) << 16 | 3 << 10 | 5 << 7 | 46;
 	// The lightness of the colours on the hue slider.
 	private static final int LIGHTNESS_SHOWN = 64;
-	private static final int SWATCH = 12;
+	private static final int SWATCH = 16;
 	private static final int BUTTON = 30;
-	// The room beside a tab's name, in letters.
-	private static final int TAB_ROOM = 5;
+	// The space on each side of a tab's name.
+	private static final int TAB_SIDE = 8;
 	private static final int ROW = 36;
 	private static final int COLOUR_ROW = 36;
-	private static final int COLOUR_GAP = 3;
-	private static final int BOX = 12;
-	private static final int TOGGLE = 40;
+	private static final int COLOUR_GAP = 4;
+	private static final int SWATCH_ABOVE = 9;
+	private static final int SWATCH_BESIDE = 5;
+	private static final int BOX = 14;
+	private static final int VIEWS_INSIDE = 3;
+	private static final int UNDERLINE = 2;
+	private static final int RESET = 24;
+	private static final Color CHOSEN_BACK = new Color(50, 42, 30);
 
 	// Shared, as a new border draws its button again even if it looks the same.
-	private static final Border PLAIN = BorderFactory.createLineBorder(ColorScheme.DARKER_GRAY_COLOR);
-	private static final Border CHOSEN = BorderFactory.createLineBorder(ColorScheme.BRAND_ORANGE);
+	private static final Border PLAIN = new Rounded.Outline(null);
+	private static final Border CHOSEN = new Rounded.Outline(ColorScheme.BRAND_ORANGE);
+	private static final Border PLAIN_TAB = new Underline(null);
+	private static final Border CHOSEN_TAB = new Underline(ColorScheme.BRAND_ORANGE);
 	// A line above a section.
 	private static final Border DIVIDER = BorderFactory.createCompoundBorder(BorderFactory.createEmptyBorder(GAP, 0, 0, 0),
 		BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, ColorScheme.MEDIUM_GRAY_COLOR),
 			BorderFactory.createEmptyBorder(GAP, 0, 0, 0)));
 	private static final Border ROW_INSIDE = BorderFactory.createEmptyBorder(GAP, BORDER, GAP, GAP);
 	private static final Border PLAIN_ROW = BorderFactory.createCompoundBorder(PLAIN, ROW_INSIDE);
-	private static final Border COLOUR_INSIDE = BorderFactory.createEmptyBorder(GAP, GAP, GAP, COLOUR_GAP);
+	private static final Border COLOUR_INSIDE = BorderFactory.createEmptyBorder(SWATCH_ABOVE, SWATCH_BESIDE, SWATCH_ABOVE, SWATCH_BESIDE);
+	private static final Border SWATCH_EDGE = new Rounded.Outline(ColorScheme.MEDIUM_GRAY_COLOR);
 	private static final Border PLAIN_COLOUR = BorderFactory.createCompoundBorder(PLAIN, COLOUR_INSIDE);
 	private static final Border CHOSEN_COLOUR = BorderFactory.createCompoundBorder(CHOSEN, COLOUR_INSIDE);
 
@@ -168,35 +181,42 @@ class MakeoverPanel extends PluginPanel
 
 		JPanel top = column();
 		top.setBorder(BorderFactory.createEmptyBorder(BORDER, BORDER, BORDER, BORDER));
-		JPanel heads = grid(2);
+		JPanel heads = new Rounded.Box(new GridLayout(1, 0, VIEWS_INSIDE, 0), ColorScheme.DARKER_GRAY_COLOR);
+		heads.setBorder(BorderFactory.createEmptyBorder(VIEWS_INSIDE, VIEWS_INSIDE, VIEWS_INSIDE, VIEWS_INSIDE));
 		for (boolean each : new boolean[]{false, true})
 		{
-			heads.add(button(each ? "In game" : "Dialogue", null, () -> inGame == each, () ->
+			TipButton view = button(each ? "In game" : "Dialogue", null, () -> inGame == each, () ->
 			{
 				inGame = each;
 				refresh();
-			}, updates));
+			}, updates);
+			view.setBorders(PLAIN, PLAIN);
+			view.chosenBack = ColorScheme.MEDIUM_GRAY_COLOR;
+			heads.add(view);
 		}
 		top.add(heads);
 		top.add(picture);
-		// As wide as their names need.
-		GridBagLayout widths = new GridBagLayout();
-		JPanel tabs = panel(widths);
+		JPanel tabs = panel(new GridBagLayout());
 		for (Tab each : Tab.values())
 		{
-			JButton open = button(Text.titleCase(each), null, () -> tab == each, () -> openTab(each), updates);
+			TipButton open = button(Text.titleCase(each), null, () -> tab == each, () -> openTab(each), updates);
+			open.setBorders(PLAIN_TAB, CHOSEN_TAB);
+			open.filled = false;
+			// As wide as its name.
+			open.setBorder(PLAIN_TAB);
+			open.setPreferredSize(null);
+			open.setPreferredSize(new Dimension(open.getPreferredSize().width, BUTTON));
 			tabs.add(open);
-			updates.add(() ->
-			{
-				// Beards are for body type A. On B, the hair's tab has their space.
-				open.setVisible(each != Tab.BEARD || !bodyB);
-				GridBagConstraints place = new GridBagConstraints();
-				place.fill = GridBagConstraints.HORIZONTAL;
-				place.weightx = room(each) + (each == Tab.HAIR && bodyB ? room(Tab.BEARD) : 0);
-				place.insets = new Insets(0, each == Tab.HAIR ? 0 : GAP, 0, 0);
-				widths.setConstraints(open, place);
-			});
+			// Beards are for body type A.
+			updates.add(() -> open.setVisible(each != Tab.BEARD || !bodyB));
 		}
+		// The line goes on to the edge.
+		JPanel rest = panel(null);
+		rest.setBorder(PLAIN_TAB);
+		GridBagConstraints wide = new GridBagConstraints();
+		wide.weightx = 1;
+		wide.fill = GridBagConstraints.BOTH;
+		tabs.add(rest, wide);
 		top.add(tabs);
 		JPanel holder = new JPanel(new BorderLayout());
 		holder.setBackground(ColorScheme.DARK_GRAY_COLOR);
@@ -331,12 +351,6 @@ class MakeoverPanel extends PluginPanel
 		updates.forEach(Runnable::run);
 	}
 
-	/** How wide a tab is, compared to the others. */
-	private static int room(Tab tab)
-	{
-		return tab.name().length() + TAB_ROOM;
-	}
-
 	private void openTab(Tab to)
 	{
 		tab = to;
@@ -371,25 +385,25 @@ class MakeoverPanel extends PluginPanel
 				addPictures("beard", "beardBodyTypeA", Beard.values(), Beard::getName, config::beardBodyTypeA);
 				break;
 			case EYES:
-				content.add(label("In dialogue"));
+				content.add(heading("In dialogue", "Reset the eyes in dialogue", () -> reset(ColourSetting.EYES, ColourSetting.LEFT_EYE)));
 				addSwitch("Recolour eyes", ColourSetting.EYES);
 				addEyes(ColourSetting.EYES, ColourSetting.LEFT_EYE);
-				addSection("In game");
+				addSection("In game", "Reset the eyes in game", () -> reset(ColourSetting.WORLD_EYES, ColourSetting.WORLD_LEFT_EYE));
 				addSwitch("Same as dialogue", config::matchEyes, on -> turn(ColourSetting.WORLD_EYES, !on));
 				addEyes(ColourSetting.WORLD_EYES, ColourSetting.WORLD_LEFT_EYE);
 				break;
 			default:
-				content.add(label("Glasses"));
+				content.add(heading("Glasses", "Reset the glasses", () -> reset("glasses", "glassesWithHelms")));
 				addPictures("glasses", "glasses", Glasses.values(), Glasses::getName, config::glasses);
 				addSwitch("Keep glasses with helms", config::glassesWithHelms, on -> set("glassesWithHelms", on));
-				addSection("Earrings");
+				addSection("Earrings", "Reset the earrings", () -> reset("earring", "earringSide"));
 				addPictures("earring", "earring", Earring.values(), Earring::getName, config::earring);
 				addSides();
-				addSection("Pipes");
+				addSection("Pipes", "Reset the pipe", () -> reset("pipe"));
 				addPictures("pipe", "pipe", Pipe.values(), Pipe::getName, config::pipe);
-				addSection("Ears");
+				addSection("Ears", "Reset the ears", () -> reset("ears"));
 				addPictures("ears", "ears", Ears.values(), Ears::getName, config::ears);
-				addSection("Other");
+				addSection("Other", "Take off the scarf and face paint", () -> reset(ColourSetting.SCARF.getSwitchKey(), ColourSetting.FACE_PAINT.getSwitchKey()));
 				addSwitch("Wear a scarf", ColourSetting.SCARF);
 				addSwitch("Wear face paint", ColourSetting.FACE_PAINT);
 		}
@@ -402,6 +416,7 @@ class MakeoverPanel extends PluginPanel
 	/** Puts a tab's colours above the sliders. */
 	private void showColours(Tab of)
 	{
+		shownColours.add(heading("Colours", "Reset these colours", () -> reset(of.colours.toArray(new ColourSetting[0]))));
 		JPanel pairs = grid(COLOURS_ACROSS);
 		// As many rows on every tab, so the rest stays in place. The last ones have the full width.
 		int paired = (of.colours.size() - COLOUR_ROWS) * COLOURS_ACROSS;
@@ -502,18 +517,19 @@ class MakeoverPanel extends PluginPanel
 	{
 		JPanel row = row(label(name));
 		row.setBorder(PLAIN_ROW);
-		row.add(toggle(on, action), BorderLayout.EAST);
+		JButton toggle = bare(new SwitchIcon());
+		toggle.addActionListener(event -> action.accept(!on.getAsBoolean()));
+		tabUpdates.add(() -> toggle.setSelected(on.getAsBoolean()));
+		row.add(toggle, BorderLayout.EAST);
+		row.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mousePressed(MouseEvent event)
+			{
+				toggle.doClick(0);
+			}
+		});
 		to.add(row);
-	}
-
-	/** An On or Off button. */
-	private JButton toggle(BooleanSupplier on, Consumer<Boolean> action)
-	{
-		JButton toggle = button(null, null, on, () -> action.accept(!on.getAsBoolean()), tabUpdates);
-		toggle.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		toggle.setPreferredSize(new Dimension(TOGGLE, 0));
-		tabUpdates.add(() -> toggle.setText(on.getAsBoolean() ? "On" : "Off"));
-		return toggle;
 	}
 
 	/** The colours of the open tab's parts, and the sliders and buttons that change the chosen one. */
@@ -552,20 +568,20 @@ class MakeoverPanel extends PluginPanel
 		return section;
 	}
 
-	/** A colour to choose, with a box to turn it on if it can be off. */
+	/** A colour to choose, with a box to turn it on. */
 	private JPanel colour(ColourSetting setting)
 	{
 		JLabel name = label(setting.getName());
-		JPanel row = new JPanel(new BorderLayout(COLOUR_GAP, 0));
-		row.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+		JPanel row = new Rounded.Box(new BorderLayout(COLOUR_GAP, 0), ColorScheme.DARKER_GRAY_COLOR);
 		// It gets its share of the width, but 0 would have none.
 		row.setPreferredSize(new Dimension(1, COLOUR_ROW));
-		JPanel swatch = new JPanel();
+		JPanel swatch = new Rounded.Box(null, null);
+		swatch.setBorder(SWATCH_EDGE);
 		swatch.setPreferredSize(new Dimension(SWATCH, 0));
 		row.add(swatch, BorderLayout.WEST);
 		row.add(name, BorderLayout.CENTER);
 		// The eyes have switches above them.
-		if (setting.getSwitchKey() != null && !Tab.EYES.colours.contains(setting))
+		if (!Tab.EYES.colours.contains(setting))
 		{
 			row.add(box(setting), BorderLayout.EAST);
 		}
@@ -581,6 +597,7 @@ class MakeoverPanel extends PluginPanel
 		{
 			boolean chosen = selected == setting;
 			row.setBorder(chosen ? CHOSEN_COLOUR : PLAIN_COLOUR);
+			row.setBackground(chosen ? CHOSEN_BACK : ColorScheme.DARKER_GRAY_COLOR);
 			if (setting == ColourSetting.EYES || setting == ColourSetting.WORLD_EYES)
 			{
 				// Only the right one while the left has its own.
@@ -739,6 +756,34 @@ class MakeoverPanel extends PluginPanel
 		}
 	}
 
+	/** Puts colours back to their defaults, and turns them off. Accessories stay on. */
+	private void reset(ColourSetting... settings)
+	{
+		for (ColourSetting setting : settings)
+		{
+			if (setting == selected)
+			{
+				unsaved = false;
+			}
+			colours.reset(setting);
+			if (!Tab.ACCESSORIES.colours.contains(setting))
+			{
+				reset(setting.getSwitchKey());
+			}
+		}
+	}
+
+	/** Puts settings back to their defaults. */
+	private void reset(String... keys)
+	{
+		// Saving a picked colour later would turn it on again.
+		save();
+		for (String key : keys)
+		{
+			configManager.unsetConfiguration(MakeoverApprenticeConfig.GROUP, key);
+		}
+	}
+
 	private void set(String key, Object value)
 	{
 		configManager.setConfiguration(MakeoverApprenticeConfig.GROUP, key, value);
@@ -771,11 +816,11 @@ class MakeoverPanel extends PluginPanel
 	}
 
 	/** The name of a section of the open tab, with a line above it. */
-	private void addSection(String name)
+	private void addSection(String name, String tip, Runnable reset)
 	{
-		JLabel label = label(name);
-		label.setBorder(DIVIDER);
-		content.add(label);
+		JPanel heading = heading(name, tip, reset);
+		heading.setBorder(DIVIDER);
+		content.add(heading);
 	}
 
 	/** A colour as it looks in the pictures. */
@@ -792,20 +837,37 @@ class MakeoverPanel extends PluginPanel
 		return label;
 	}
 
+	/** The name of a section, with a button that resets what's in it. */
+	private static JPanel heading(String text, String tip, Runnable reset)
+	{
+		JLabel label = label(text);
+		label.setFont(FontManager.getRunescapeBoldFont());
+		label.setForeground(Color.WHITE);
+		JButton button = bare(new ResetIcon());
+		button.setToolTipText(tip);
+		button.setPreferredSize(new Dimension(RESET, 0));
+		button.addActionListener(event -> reset.run());
+		JPanel heading = panel(new BorderLayout());
+		heading.add(label, BorderLayout.CENTER);
+		heading.add(button, BorderLayout.EAST);
+		return heading;
+	}
+
 	private static JPanel row(JLabel name)
 	{
-		JPanel row = new JPanel(new BorderLayout(BORDER, 0));
-		row.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+		JPanel row = new Rounded.Box(new BorderLayout(BORDER, 0), ColorScheme.DARKER_GRAY_COLOR);
 		// The layout shares out the width by the preferred ones, so it can't be 0.
 		row.setPreferredSize(new Dimension(HeadPreview.WIDTH, ROW));
 		row.add(name, BorderLayout.CENTER);
 		return row;
 	}
 
-	/** A button with an outline while it's the one chosen. */
-	private static JButton button(@Nullable String text, @Nullable Icon icon, BooleanSupplier chosen, Runnable action, List<Runnable> updates)
+	/** A button that looks different while it's the one chosen, by an outline unless it gets other borders. */
+	private static TipButton button(@Nullable String text, @Nullable Icon icon, BooleanSupplier chosen, Runnable action, List<Runnable> updates)
 	{
-		JButton button = new TipButton(text, icon);
+		TipButton button = new TipButton(text, icon);
+		button.setContentAreaFilled(false);
+		button.filled = true;
 		button.setFont(FontManager.getRunescapeFont());
 		button.setBackground(ColorScheme.DARKER_GRAY_COLOR);
 		button.setFocusPainted(false);
@@ -813,8 +875,10 @@ class MakeoverPanel extends PluginPanel
 		button.addActionListener(event -> action.run());
 		updates.add(() ->
 		{
-			button.setBorder(chosen.getAsBoolean() ? CHOSEN : PLAIN);
-			button.setForeground(chosen.getAsBoolean() ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR);
+			// These draw the button again only when they change.
+			button.chosen = chosen.getAsBoolean();
+			button.setBorder(button.chosen ? button.chosenBorder : button.plainBorder);
+			button.setForeground(button.chosen ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR);
 		});
 		return button;
 	}
@@ -870,6 +934,15 @@ class MakeoverPanel extends PluginPanel
 		// For each notch of the wheel.
 		private static final double ZOOM_STEP = 1.1;
 		private static final int BUTTON = 26;
+		// The light behind the head: how far down its middle is, how wide, and its colours from there out.
+		private static final float LIGHT_DOWN = 0.45f;
+		private static final float LIGHT_WIDE = 0.7f;
+		private static final float[] LIGHT = {0, 1};
+		private static final Color[] LIGHT_COLOURS = {new Color(72, 70, 66), new Color(26, 26, 26)};
+
+		// Drawn once, larger than it's shown for smooth corners.
+		private static final int LARGER = 2;
+		private BufferedImage behind;
 
 		private BufferedImage image;
 		private String reason = "";
@@ -944,11 +1017,14 @@ class MakeoverPanel extends PluginPanel
 		@Override
 		protected void paintComponent(Graphics graphics)
 		{
-			graphics.setColor(ColorScheme.DARKER_GRAY_COLOR);
-			graphics.fillRect(0, 0, getWidth(), getHeight());
+			((Graphics2D) graphics).setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+			if (behind == null || behind.getWidth() != getWidth() * LARGER || behind.getHeight() != getHeight() * LARGER)
+			{
+				behind = light(getWidth() * LARGER, getHeight() * LARGER);
+			}
+			graphics.drawImage(behind, 0, 0, getWidth(), getHeight(), null);
 			if (image != null)
 			{
-				((Graphics2D) graphics).setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
 				graphics.drawImage(image, (getWidth() - HeadPreview.WIDTH) / 2, 0, HeadPreview.WIDTH, HeadPreview.HEIGHT, null);
 				return;
 			}
@@ -958,15 +1034,86 @@ class MakeoverPanel extends PluginPanel
 		}
 	}
 
+	/** The light behind the head, with round corners. */
+	private static BufferedImage light(int width, int height)
+	{
+		BufferedImage light = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
+		Graphics2D graphics = light.createGraphics();
+		Rounded.fill(graphics, new RadialGradientPaint(width / 2f, height * Picture.LIGHT_DOWN, width * Picture.LIGHT_WIDE, Picture.LIGHT, Picture.LIGHT_COLOURS),
+			0, 0, width, height, 2 * Picture.LARGER * Rounded.CORNER);
+		graphics.dispose();
+		return light;
+	}
+
+	/** The line under a tab, coloured while it's the open one. */
+	@RequiredArgsConstructor
+	private static class Underline extends AbstractBorder
+	{
+		@Nullable
+		private final Color chosen;
+
+		@Override
+		public void paintBorder(Component on, Graphics graphics, int x, int y, int width, int height)
+		{
+			graphics.setColor(ColorScheme.DARKER_GRAY_COLOR);
+			graphics.fillRect(x, y + height - UNDERLINE, width, UNDERLINE);
+			boolean hovered = on instanceof JButton && ((JButton) on).getModel().isRollover();
+			if (chosen != null || hovered)
+			{
+				graphics.setColor(chosen != null ? chosen : ColorScheme.MEDIUM_GRAY_COLOR);
+				graphics.fillRect(x, y + height - UNDERLINE, width, UNDERLINE);
+			}
+		}
+
+		@Override
+		public Insets getBorderInsets(Component on, Insets insets)
+		{
+			insets.set(0, TAB_SIDE, UNDERLINE, TAB_SIDE);
+			return insets;
+		}
+	}
+
 	/** A button whose tooltip goes away when the mouse moves, so it isn't in the way of a click on the next button. */
 	private static class TipButton extends JButton
 	{
 		// How far the tooltip is below the mouse.
 		private static final int TIP_BELOW = 36;
 
+		// How much of its text a button that can't be used shows.
+		private static final float FADED = 0.4f;
+
+		private boolean filled;
+		private boolean chosen;
+		private Color chosenBack = CHOSEN_BACK;
+		private Border plainBorder = PLAIN;
+		private Border chosenBorder = CHOSEN;
+
 		private TipButton(@Nullable String text, @Nullable Icon icon)
 		{
 			super(text, icon);
+		}
+
+		private void setBorders(Border plain, Border chosen)
+		{
+			plainBorder = plain;
+			chosenBorder = chosen;
+		}
+
+		@Override
+		protected void paintComponent(Graphics graphics)
+		{
+			if (filled)
+			{
+				Color back = chosen ? chosenBack : getModel().isRollover() && isEnabled() ? ColorScheme.DARKER_GRAY_HOVER_COLOR : getBackground();
+				Rounded.fill(graphics, back, 0, 0, getWidth(), getHeight(), Rounded.CORNER);
+			}
+			Graphics2D copy = (Graphics2D) graphics.create();
+			if (!isEnabled())
+			{
+				copy.setComposite(AlphaComposite.SrcOver.derive(FADED));
+			}
+			super.paintComponent(copy);
+			copy.dispose();
 		}
 
 		@Override
@@ -999,111 +1146,130 @@ class MakeoverPanel extends PluginPanel
 		}
 	}
 
-	/** A small box, filled while its button is selected. */
-	private static class BoxIcon implements Icon
+	/** A box with a tick while its button is selected. */
+	private static class BoxIcon extends SmoothIcon
 	{
-		private static final int SIZE = 12;
-		private static final int INSIDE = 3;
+		private static final int SIZE = 14;
+		private static final int[] TICK_X = {3, 6, 11};
+		private static final int[] TICK_Y = {7, 10, 4};
+
+		private BoxIcon()
+		{
+			super(SIZE, SIZE);
+		}
+
+		@Override
+		void paint(JButton box, Graphics2D graphics)
+		{
+			graphics.setColor(box.isSelected() ? ColorScheme.BRAND_ORANGE : ColorScheme.MEDIUM_GRAY_COLOR);
+			graphics.fillRoundRect(0, 0, SIZE, SIZE, Rounded.CORNER / 2, Rounded.CORNER / 2);
+			if (box.isSelected())
+			{
+				graphics.setColor(Color.WHITE);
+				graphics.setStroke(new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+				graphics.drawPolyline(TICK_X, TICK_Y, TICK_X.length);
+			}
+			else
+			{
+				graphics.setColor(ColorScheme.DARKER_GRAY_COLOR);
+				graphics.fillRoundRect(1, 1, SIZE - 2, SIZE - 2, Rounded.CORNER / 2, Rounded.CORNER / 2);
+			}
+		}
+	}
+
+	/** A switch, to the right and coloured while its button is selected. */
+	private static class SwitchIcon extends SmoothIcon
+	{
+		private static final int WIDE = 32;
+		private static final int HIGH = 18;
+		private static final int EDGE = 2;
+
+		private SwitchIcon()
+		{
+			super(WIDE, HIGH);
+		}
+
+		@Override
+		void paint(JButton button, Graphics2D graphics)
+		{
+			boolean on = button.isSelected();
+			graphics.setColor(on ? ColorScheme.BRAND_ORANGE : ColorScheme.MEDIUM_GRAY_COLOR);
+			graphics.fillRoundRect(0, 0, WIDE, HIGH, HIGH, HIGH);
+			graphics.setColor(on || button.getModel().isRollover() ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR);
+			int knob = HIGH - 2 * EDGE;
+			graphics.fillOval(on ? WIDE - EDGE - knob : EDGE, EDGE, knob, knob);
+		}
+	}
+
+	/** An icon drawn with smooth edges from its own corner. */
+	@RequiredArgsConstructor
+	@Getter
+	private abstract static class SmoothIcon implements Icon
+	{
+		private final int iconWidth;
+		private final int iconHeight;
+
+		abstract void paint(JButton button, Graphics2D graphics);
 
 		@Override
 		public void paintIcon(Component on, Graphics graphics, int x, int y)
 		{
-			JButton box = (JButton) on;
-			graphics.setColor(ColorScheme.LIGHT_GRAY_COLOR);
-			graphics.drawRect(x, y, SIZE - 1, SIZE - 1);
-			if (box.isSelected())
-			{
-				graphics.setColor(ColorScheme.BRAND_ORANGE);
-				graphics.fillRect(x + INSIDE, y + INSIDE, SIZE - 2 * INSIDE, SIZE - 2 * INSIDE);
-			}
-		}
-
-		@Override
-		public int getIconWidth()
-		{
-			return SIZE;
-		}
-
-		@Override
-		public int getIconHeight()
-		{
-			return SIZE;
+			Graphics2D copy = Rounded.smooth(graphics);
+			copy.translate(x, y);
+			paint((JButton) on, copy);
+			copy.dispose();
 		}
 	}
 
 	/** Two bars, or a triangle while its button is selected, lighter under the mouse. */
-	private static class PauseIcon implements Icon
+	private static class PauseIcon extends SmoothIcon
 	{
 		private static final int SIZE = 12;
 		private static final int BAR = 4;
 
-		@Override
-		public void paintIcon(Component on, Graphics graphics, int x, int y)
+		private PauseIcon()
 		{
-			JButton button = (JButton) on;
+			super(SIZE, SIZE);
+		}
+
+		@Override
+		void paint(JButton button, Graphics2D graphics)
+		{
 			graphics.setColor(button.getModel().isRollover() ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR);
 			if (button.isSelected())
 			{
-				Graphics2D copy = (Graphics2D) graphics.create();
-				copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-				copy.fillPolygon(new int[]{x + 1, x + SIZE, x + 1}, new int[]{y, y + SIZE / 2, y + SIZE}, 3);
-				copy.dispose();
+				graphics.fillPolygon(new int[]{1, SIZE, 1}, new int[]{0, SIZE / 2, SIZE}, 3);
 				return;
 			}
-			graphics.fillRect(x, y, BAR, SIZE);
-			graphics.fillRect(x + SIZE - BAR, y, BAR, SIZE);
-		}
-
-		@Override
-		public int getIconWidth()
-		{
-			return SIZE;
-		}
-
-		@Override
-		public int getIconHeight()
-		{
-			return SIZE;
+			graphics.fillRect(0, 0, BAR, SIZE);
+			graphics.fillRect(SIZE - BAR, 0, BAR, SIZE);
 		}
 	}
 
-	/** Two arrows in a circle, lighter under the mouse. */
-	private static class ResetIcon implements Icon
+	/** An arrow that goes back round in a circle, lighter under the mouse. */
+	private static class ResetIcon extends SmoothIcon
 	{
 		private static final int SIZE = 14;
-		// How far each arrow goes round, in degrees, and the size of its point.
-		private static final int ROUND = 125;
+		// Where the arrow starts and how far it goes round, in degrees, and the size of its point.
+		private static final int START = 225;
+		private static final int ROUND = 270;
 		private static final int POINT = 4;
 
-		@Override
-		public void paintIcon(Component on, Graphics graphics, int x, int y)
+		private ResetIcon()
 		{
-			Graphics2D copy = (Graphics2D) graphics.create();
-			copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			copy.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-			copy.setColor(((JButton) on).getModel().isRollover() ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR);
-			copy.setStroke(new BasicStroke(2, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
-			copy.translate(x + SIZE / 2, y + SIZE / 2);
-			int radius = SIZE / 2 - 1;
-			for (int arrow = 0; arrow < 2; arrow++)
-			{
-				copy.drawArc(-radius, -radius, radius * 2, radius * 2, 0, ROUND);
-				copy.fillPolygon(new int[]{radius - POINT, radius + POINT, radius}, new int[]{0, 0, POINT}, 3);
-				copy.rotate(Math.PI);
-			}
-			copy.dispose();
+			super(SIZE, SIZE);
 		}
 
 		@Override
-		public int getIconWidth()
+		void paint(JButton button, Graphics2D graphics)
 		{
-			return SIZE;
-		}
-
-		@Override
-		public int getIconHeight()
-		{
-			return SIZE;
+			graphics.setColor(button.getModel().isRollover() ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR);
+			graphics.setStroke(new BasicStroke(2, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
+			graphics.translate(SIZE / 2, SIZE / 2);
+			int radius = SIZE / 2 - 2;
+			graphics.drawArc(-radius, -radius, radius * 2, radius * 2, START, ROUND);
+			graphics.rotate(-Math.toRadians(START + ROUND));
+			graphics.fillPolygon(new int[]{radius - POINT, radius + POINT, radius}, new int[]{0, 0, -POINT - 1}, 3);
 		}
 	}
 }

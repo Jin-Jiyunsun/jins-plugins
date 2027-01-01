@@ -2,6 +2,9 @@ package com.makeoverapprentice;
 
 import java.awt.Component;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.TexturePaint;
 import java.awt.image.BufferedImage;
 import java.util.function.Supplier;
 import javax.swing.Icon;
@@ -105,8 +108,12 @@ class StylePicture implements Icon
 					| (blue[pixel] * left + (top & OPAQUE) * much * OPAQUE) / all;
 			}
 		}
+		BufferedImage square = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
+		square.setRGB(0, 0, SIZE, SIZE, pixels, 0, SIZE);
 		image = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
-		image.setRGB(0, 0, SIZE, SIZE, pixels, 0, SIZE);
+		Graphics2D graphics = image.createGraphics();
+		Rounded.fill(graphics, new TexturePaint(square, new Rectangle(SIZE, SIZE)), 0, 0, SIZE, SIZE, Rounded.CORNER);
+		graphics.dispose();
 	}
 
 	@Override

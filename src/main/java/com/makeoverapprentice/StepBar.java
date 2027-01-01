@@ -14,8 +14,11 @@ class StepBar extends JComponent
 {
 	private static final int HEIGHT = 22;
 	// How far the colours stay from the top and bottom, and half the knob's width.
-	private static final int INSET = 4;
-	private static final int KNOB = 4;
+	private static final int INSET = 6;
+	private static final int KNOB = 8;
+	private static final int RING = 2;
+
+	private static final Color SHADOW = new Color(0, 0, 0, 120);
 
 	private final int steps;
 	private final IntFunction<Color> colours;
@@ -79,15 +82,20 @@ class StepBar extends JComponent
 	@Override
 	protected void paintComponent(Graphics graphics)
 	{
+		int high = getHeight() - 2 * INSET;
+		// The round ends have the outermost colours.
+		Rounded.fill(graphics, colours.apply(0), 0, INSET, getWidth() / 2, high, high);
+		Rounded.fill(graphics, colours.apply(steps - 1), getWidth() / 2, INSET, getWidth() / 2, high, high);
 		for (int step = 0; step < steps; step++)
 		{
 			graphics.setColor(colours.apply(step));
-			graphics.fillRect(left(step), INSET, left(step + 1) - left(step), getHeight() - 2 * INSET);
+			graphics.fillRect(left(step), INSET, left(step + 1) - left(step), high);
 		}
 		int middle = held == -1 ? (left(value) + left(value + 1)) / 2 : held;
-		graphics.setColor(Color.BLACK);
-		graphics.fillRect(middle - KNOB, 0, 2 * KNOB, getHeight());
-		graphics.setColor(Color.WHITE);
-		graphics.fillRect(middle - KNOB + 1, 1, 2 * KNOB - 2, getHeight() - 2);
+		int top = getHeight() / 2 - KNOB;
+		Rounded.fill(graphics, SHADOW, middle - KNOB - 1, top - 1, 2 * KNOB + 2, 2 * KNOB + 2, 2 * KNOB + 2);
+		Rounded.fill(graphics, Color.WHITE, middle - KNOB, top, 2 * KNOB, 2 * KNOB, 2 * KNOB);
+		int inside = 2 * (KNOB - RING);
+		Rounded.fill(graphics, colours.apply(value), middle - KNOB + RING, top + RING, inside, inside, inside);
 	}
 }

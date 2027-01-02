@@ -1,6 +1,9 @@
 package com.fallingtrees;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
@@ -50,6 +53,14 @@ final class FallingTree
 	// Its poses, each built the first time it is shown, so the work is spread over the fall.
 	private final Model[] tilt = new Model[TILT_FRAMES + 1];
 	private final Model[] bare = new Model[TILT_FRAMES + 1 - BARE_FROM];
+	// 117 HD's plugin API (null without it), the tree it draws the poses as, and the poses it knows of.
+	@Nullable
+	private final HdModels hd;
+	private final int treeId;
+	private final List<Model> known = new ArrayList<>();
+	// The upright tree and bare trunk 117 HD places the bark by, kept until it's gone. Each matches only its own poses.
+	private Model upright;
+	private Model uprightBare;
 	// Ground height under it, and how far the lying tree must go down to be out of sight (worked out as it starts
 	// sinking).
 	private final int groundZ;
@@ -84,10 +95,12 @@ final class FallingTree
 	/**
 	 * A copy shown standing as it is, until ready; (wayX, wayY) is the unit direction it will fall in.
 	 */
-	FallingTree(Client client, ModelData standing, TreeType type, LocalPoint at, int plane, double wayX, double wayY,
-		TreeShape shape, Frames[] leaves)
+	FallingTree(Client client, @Nullable HdModels hd, int treeId, ModelData standing, TreeType type, LocalPoint at,
+		int plane, double wayX, double wayY, TreeShape shape, Frames[] leaves)
 	{
 		this.client = client;
+		this.hd = hd;
+		this.treeId = treeId;
 		this.type = type;
 		this.at = at;
 		this.plane = plane;
@@ -97,7 +110,7 @@ final class FallingTree
 		this.leaves = leaves;
 		groundZ = Perspective.getTileHeight(client, at, plane);
 		object = client.createRuneLiteObject();
-		object.setModel(TreeModels.light(standing, type));
+		object.setModel(shown(TreeModels.light(standing, type), null));
 		object.setLocation(at, plane);
 		object.setZ(groundZ);
 		object.setActive(true);
@@ -381,13 +394,30 @@ final class FallingTree
 	}
 
 	/**
+	 * A pose about to be shown, made known to 117 HD with the upright model its bark is placed by.
+	 */
+	private Model shown(Model pose, @Nullable Model upright)
+	{
+		if (hd != null)
+		{
+			hd.drawAs(pose, treeId, upright);
+			known.add(pose);
+		}
+		return pose;
+	}
+
+	/**
 	 * The pose tipped k of TILT_FRAMES of the way to its landing angle.
 	 */
 	private Model tiltPose(int k)
 	{
 		if (tilt[k] == null)
 		{
-			tilt[k] = TreeModels.light(tipped(model, landing * k / TILT_FRAMES), type);
+			if (hd != null && upright == null)
+			{
+				upright = TreeModels.light(model, type);
+			}
+			tilt[k] = shown(TreeModels.light(tipped(model, landing * k / TILT_FRAMES), type), upright);
 		}
 		return tilt[k];
 	}
@@ -399,7 +429,11 @@ final class FallingTree
 	{
 		if (bare[k - BARE_FROM] == null)
 		{
-			bare[k - BARE_FROM] = TreeModels.light(tipped(landed, landing * k / TILT_FRAMES), type);
+			if (hd != null && uprightBare == null)
+			{
+				uprightBare = TreeModels.light(landed, type);
+			}
+			bare[k - BARE_FROM] = shown(TreeModels.light(tipped(landed, landing * k / TILT_FRAMES), type), uprightBare);
 		}
 		return bare[k - BARE_FROM];
 	}
@@ -436,6 +470,14 @@ final class FallingTree
 				landed = null;
 				Arrays.fill(tilt, null);
 				Arrays.fill(bare, 0, bare.length - 1, null);
+				upright = null;
+				if (hd != null)
+				{
+					known.remove(pose);
+					hd.forget(known);
+					known.clear();
+					known.add(pose);
+				}
 			}
 		}
 		else if (ticks <= FALL_TICKS + BOUNCE_TICKS + LIE_TICKS + SINK_TICKS)
@@ -475,5 +517,10 @@ final class FallingTree
 	void remove()
 	{
 		object.setActive(false);
+		if (hd != null)
+		{
+			hd.forget(known);
+			known.clear();
+		}
 	}
 }

@@ -35,6 +35,7 @@ import net.runelite.api.gameval.ObjectID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.callback.Hooks;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.PluginChanged;
 import net.runelite.client.plugins.Plugin;
@@ -151,6 +152,12 @@ public class FallingTreesPlugin extends Plugin
 	private PluginManager pluginManager;
 
 	@Inject
+	private EventBus eventBus;
+
+	@Inject
+	private HdModels hdModels;
+
+	@Inject
 	private FallingTreesConfig config;
 
 	@Inject
@@ -194,6 +201,7 @@ public class FallingTreesPlugin extends Plugin
 	protected void startUp() throws Exception
 	{
 		trees.load();
+		eventBus.register(hdModels);
 		hdRunning = false;
 		for (Plugin plugin : pluginManager.getPlugins())
 		{
@@ -207,6 +215,7 @@ public class FallingTreesPlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
+		eventBus.unregister(hdModels);
 		clientThread.invoke(() ->
 		{
 			clearEffects();
@@ -785,7 +794,7 @@ public class FallingTreesPlugin extends Plugin
 		double turn = -Math.PI / 2 + Math.toRadians(FALL_SPREAD) * (random.nextDouble() * 2 - 1);
 		double towardsX = wayX * Math.cos(turn) - wayY * Math.sin(turn);
 		double towardsY = wayX * Math.sin(turn) + wayY * Math.cos(turn);
-		setups.add(new FallSetup(model, type, shape, at, plane, towardsX, towardsY));
+		setups.add(new FallSetup(model, type, treeId, shape, at, plane, towardsX, towardsY));
 	}
 
 	/**
@@ -796,6 +805,7 @@ public class FallingTreesPlugin extends Plugin
 	{
 		private final ModelData model;
 		private final TreeType type;
+		private final int treeId;
 		private final TreeShape shape;
 		private final LocalPoint at;
 		private final int plane;
@@ -810,11 +820,12 @@ public class FallingTreesPlugin extends Plugin
 		// Shown standing from the first stage, and falling once set up.
 		private FallingTree tree;
 
-		FallSetup(ModelData model, TreeType type, TreeShape shape, LocalPoint at, int plane, double towardsX,
-			double towardsY)
+		FallSetup(ModelData model, TreeType type, int treeId, TreeShape shape, LocalPoint at, int plane,
+			double towardsX, double towardsY)
 		{
 			this.model = model;
 			this.type = type;
+			this.treeId = treeId;
 			this.shape = shape;
 			this.at = at;
 			this.plane = plane;
@@ -846,7 +857,10 @@ public class FallingTreesPlugin extends Plugin
 					{
 						snapLikeHd(cap, stumpObject, at, plane);
 					}
-					if (hdRunning)
+					// With its plugin API 117 HD gives the copy real bark; without, the trunk is darkened to match.
+					boolean hdBark = hdRunning && hdModels.available();
+					boolean darken = hdRunning && !hdBark;
+					if (darken)
 					{
 						TreeModels.darkenTrunk(model, HD_BARK_DARKNESS);
 						if (cap != null)
@@ -861,13 +875,14 @@ public class FallingTreesPlugin extends Plugin
 						// The stump's top is too jagged or sloping to make one: closed with a flat disc in its top's colour.
 						int colour = sloping ? -1 : TreeModels.topColour(stump);
 						cap = trees.capFromCut(model, cut, colour >= 0 ? colour : shape.barkColour);
-						if (cap != null && hdRunning)
+						if (cap != null && darken)
 						{
 							TreeModels.darkenTrunk(cap, HD_BARK_DARKNESS);
 						}
 						capFits = true;
 					}
-					tree = new FallingTree(client, model, type, at, plane, towardsX, towardsY, shape, leafSet);
+					tree = new FallingTree(client, hdBark ? hdModels : null, treeId, model, type, at, plane, towardsX,
+						towardsY, shape, leafSet);
 					warm(leafSet);
 					if (config.twigs())
 					{

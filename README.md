@@ -10,6 +10,7 @@ The plugin is in beta until version 1.0 (currently 0.4.0). If anything looks off
 
 - Over 60 hairstyles, with a separate list for each body type, and 16 beards for body type A!
 - Try out styles and colours in the new sidebar panel, with a live preview of your head!
+- Save your favourite looks and switch between them with one click, or have them show up with the gear you wear!
 - Add glasses, earrings, a pipe, a scarf, face paint, and elf or cat ears. They work with your own hair too!
 - Change the colour of your hair, highlights, eyes and any accessories.
 - Hats dynamically go over the new hair rather than hiding it, and glasses, pipes and beards also show in helmets that leave your face open.

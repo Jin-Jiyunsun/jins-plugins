@@ -222,19 +222,19 @@ class WidgetPainter
 				y[corner] = seen[1][point] + middleY;
 				near[corner] = 1 / seen[2][point];
 			}
-			float size = (x[0] - x[1]) * (y[2] - y[1]) - (y[0] - y[1]) * (x[2] - x[1]);
+			float size = Meshes.area(x, y);
 			if (size <= 0)
 			{
 				// It faces away.
 				continue;
 			}
 			// One divided by the distance changes evenly over the screen.
-			float perX = ((near[0] - near[1]) * (y[2] - y[1]) - (near[2] - near[1]) * (y[0] - y[1])) / size;
-			float perY = ((near[2] - near[1]) * (x[0] - x[1]) - (near[0] - near[1]) * (x[2] - x[1])) / size;
-			float least = Math.min(near[0], Math.min(near[1], near[2]));
-			float most = Math.max(near[0], Math.max(near[1], near[2]));
-			int first = (int) Math.max(0, Math.min(y[0], Math.min(y[1], y[2])));
-			int end = (int) Math.min(region.height, Math.max(y[0], Math.max(y[1], y[2])));
+			float perX = Meshes.slope(near, y, size);
+			float perY = -Meshes.slope(near, x, size);
+			float least = Meshes.least(near);
+			float most = Meshes.most(near);
+			int first = (int) Math.max(0, Meshes.least(y));
+			int end = (int) Math.min(region.height, Meshes.most(y));
 			for (int row = first; row < end; row++)
 			{
 				Meshes.cross(x, y, row, ends);

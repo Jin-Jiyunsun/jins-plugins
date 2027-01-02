@@ -73,7 +73,7 @@ class HeadCutout
 				// Points behind the camera have no place on the screen.
 				inView &= screenY[point] != Integer.MIN_VALUE;
 			}
-			if (inView && facesCamera())
+			if (inView && Meshes.area(cornersX, cornersY) > 0)
 			{
 				clearFace(overlays.getPixels(), overlays.getWidth(), left, top, right, bottom);
 			}
@@ -83,8 +83,8 @@ class HeadCutout
 	/** Clears the pixels whose middle is in the current face, within these bounds. */
 	private void clearFace(int[] pixels, int width, int left, int top, int right, int bottom)
 	{
-		int first = (int) Math.max(top, Math.min(cornersY[0], Math.min(cornersY[1], cornersY[2])));
-		int end = (int) Math.min(bottom, Math.max(cornersY[0], Math.max(cornersY[1], cornersY[2])));
+		int first = (int) Math.max(top, Meshes.least(cornersY));
+		int end = (int) Math.min(bottom, Meshes.most(cornersY));
 		for (int y = first; y < end; y++)
 		{
 			Meshes.cross(cornersX, cornersY, y + 0.5f, ends);
@@ -95,11 +95,5 @@ class HeadCutout
 				Arrays.fill(pixels, y * width + start, y * width + stop, 0);
 			}
 		}
-	}
-
-	private boolean facesCamera()
-	{
-		return (cornersX[1] - cornersX[0]) * (cornersY[2] - cornersY[0])
-			< (cornersY[1] - cornersY[0]) * (cornersX[2] - cornersX[0]);
 	}
 }

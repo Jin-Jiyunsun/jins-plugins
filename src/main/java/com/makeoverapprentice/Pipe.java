@@ -10,7 +10,7 @@ import net.runelite.api.gameval.NpcID;
  */
 @Getter
 @RequiredArgsConstructor
-public enum Pipe
+public enum Pipe implements Accessory
 {
 	NONE("None", -1, -1, -1, new short[0], 0, 0, 0, 0),
 	// Captain Campbell's, made for body type A
@@ -27,6 +27,16 @@ public enum Pipe
 	private final int backA;
 	private final int downB;
 	private final int backB;
+
+	int getDown(boolean bodyB)
+	{
+		return bodyB ? downB : downA;
+	}
+
+	int getBack(boolean bodyB)
+	{
+		return bodyB ? backB : backA;
+	}
 
 	/** The name shown in the settings. */
 	@Override

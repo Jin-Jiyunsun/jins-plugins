@@ -7,7 +7,7 @@ import javax.annotation.Nullable;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
-/** The game colours in the settings, with the setting that turns each on. */
+/** The game colours in the settings, with the setting that turns each on. Saved looks go by their names. */
 @Getter
 @AllArgsConstructor
 enum ColourSetting

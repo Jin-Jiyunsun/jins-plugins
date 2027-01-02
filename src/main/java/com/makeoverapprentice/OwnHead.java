@@ -20,6 +20,12 @@ class OwnHead implements Head
 		return new OwnHead(bodyTypeB, new int[]{worn[0], worn[1], 0}, colours, hair);
 	}
 
+	/** The same without headgear. */
+	OwnHead bare()
+	{
+		return new OwnHead(bodyTypeB, new int[]{0, worn[1], worn[2]}, colours, hair);
+	}
+
 	@Override
 	public int getNpcId()
 	{

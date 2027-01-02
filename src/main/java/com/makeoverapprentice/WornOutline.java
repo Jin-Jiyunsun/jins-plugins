@@ -2,6 +2,7 @@ package com.makeoverapprentice;
 
 import java.util.Arrays;
 import javax.inject.Inject;
+import lombok.RequiredArgsConstructor;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
 import net.runelite.api.Player;
@@ -9,6 +10,7 @@ import net.runelite.api.RuneLiteObject;
 import net.runelite.client.ui.overlay.outline.ModelOutlineRenderer;
 
 /** Draws one outline around the player's body and the worn head, which are separate objects. */
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 class WornOutline
 {
 	private final Client client;
@@ -23,15 +25,6 @@ class WornOutline
 	// Whether the player shows this frame, and the worn head or null.
 	private boolean shown;
 	private RuneLiteObject head;
-
-	@Inject
-	WornOutline(Client client, HeadBuilder headBuilder, ModelOutlineRenderer renderer, MakeoverApprenticeConfig config)
-	{
-		this.client = client;
-		this.headBuilder = headBuilder;
-		this.renderer = renderer;
-		this.config = config;
-	}
 
 	/** Starts a frame, without a worn head until follow. */
 	void start(boolean shown)

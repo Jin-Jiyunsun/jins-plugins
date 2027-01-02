@@ -1,10 +1,10 @@
 package com.makeoverapprentice;
 
 import java.awt.AlphaComposite;
-import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -25,6 +25,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
@@ -36,6 +37,8 @@ import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import javax.inject.Inject;
 import javax.swing.BorderFactory;
@@ -44,7 +47,10 @@ import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
@@ -54,19 +60,25 @@ import javax.swing.Timer;
 import javax.swing.ToolTipManager;
 import javax.swing.border.AbstractBorder;
 import javax.swing.border.Border;
+import javax.swing.border.CompoundBorder;
+import javax.swing.border.EmptyBorder;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import net.runelite.api.Constants;
 import net.runelite.api.JagexColor;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.SpriteID;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.ColorScheme;
-import net.runelite.client.ui.DynamicGridLayout;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
+import net.runelite.client.ui.components.colorpicker.ColorPickerManager;
+import net.runelite.client.ui.components.colorpicker.RuneliteColorPicker;
 import net.runelite.client.util.Text;
 
 /**
- * The sidebar panel: a picture of the worn head, tabs with the styles of each part, and all the colours. It only changes the
- * plugin's settings, and follows them. All on the Swing thread.
+ * The sidebar panel: a picture of the worn head, tabs with the saved looks and the styles of each part, and all the
+ * colours. It only changes the plugin's settings, and follows them. All on the Swing thread.
  */
 class MakeoverPanel extends PluginPanel
 {
@@ -77,6 +89,10 @@ class MakeoverPanel extends PluginPanel
 	// The larger pictures are 64 pixels.
 	private static final String LARGE = "large/";
 	private static final int TILE = 70;
+	// How high a saved look is in the list.
+	private static final int LIST_ROW = 60;
+	// Around a picture in a tile.
+	private static final int TILE_EDGE = 6;
 	// The least height for the styles. In a lower window everything scrolls.
 	private static final int LEAST = TILE * 3 / 2;
 	private static final int COLOURS_ACROSS = 2;
@@ -91,38 +107,89 @@ class MakeoverPanel extends PluginPanel
 	private static final int SWATCH = 16;
 	private static final int BUTTON = 30;
 	// The space on each side of a tab's name.
-	private static final int TAB_SIDE = 8;
+	private static final int TAB_SIDE = 5;
+	private static final int LONGEST_NAME = 30;
+	// The size of an item on a saved look, three quarters of its own, and of the buttons there.
+	private static final int ITEM_WIDE = 27;
+	private static final int ITEM_HIGH = 24;
+	// The same in a row of the list, and how much larger than in the game it can get.
+	private static final int LIST_ITEM = 42;
+	private static final float ITEM_LARGER = 2;
+	private static final int TOOL_ICON = 12;
+	// The same on the largest pictures and in the list, and the room around them.
+	private static final int LARGE_TOOL_ICON = 16;
+	private static final int LIST_TOOL_ICON = 18;
+	// On the smallest pictures.
+	private static final int SMALL_TOOL_ICON = 9;
+	// How many buttons are next to each other in the list, where all fit, and in the grid.
+	private static final int LIST_TOOLS = 6;
+	private static final int GRID_TOOLS = 3;
+	// How often to look whether the mouse has left, in milliseconds.
+	private static final int LEAVING = 100;
+	// How much shows of a look that's off.
+	private static final float OFF = 0.3f;
+	private static final int TOOL_EDGE = 3;
+	// The size of the tick on the look that's on the character, and of the eye on those that are off.
+	private static final int MARK = 13;
+	private static final Color TOOLS_BACK = new Color(14, 14, 14, 170);
 	private static final int ROW = 36;
 	private static final int COLOUR_GAP = 4;
 	private static final int SWATCH_ABOVE = 9;
 	private static final int SWATCH_BESIDE = 5;
 	private static final int VIEWS_INSIDE = 3;
 	private static final int UNDERLINE = 2;
+	// How far a tooltip is below the mouse.
+	private static final int TIP_BELOW = 36;
 	private static final int RESET = 24;
-	private static final Color CHOSEN_BACK = new Color(50, 42, 30);
+	static final Color CHOSEN_BACK = new Color(50, 42, 30);
 
 	// Shared, as a new border draws its button again even if it looks the same.
 	private static final Border PLAIN = new Rounded.Outline(null);
-	private static final Border CHOSEN = new Rounded.Outline(ColorScheme.BRAND_ORANGE);
+	static final Border CHOSEN = new Rounded.Outline(ColorScheme.BRAND_ORANGE);
+	// Around the look that another one shows over, for the worn gear.
+	private static final Border UNDER = new Rounded.Outline(ColorScheme.MEDIUM_GRAY_COLOR);
 	private static final Border PLAIN_TAB = new Underline(null);
 	private static final Border CHOSEN_TAB = new Underline(ColorScheme.BRAND_ORANGE);
 	// A line above a section.
-	private static final Border DIVIDER = BorderFactory.createCompoundBorder(BorderFactory.createEmptyBorder(GAP, 0, 0, 0),
-		BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, ColorScheme.MEDIUM_GRAY_COLOR),
-			BorderFactory.createEmptyBorder(GAP, 0, 0, 0)));
-	private static final Border ROW_INSIDE = BorderFactory.createEmptyBorder(GAP, BORDER, GAP, GAP);
-	private static final Border PLAIN_ROW = BorderFactory.createCompoundBorder(PLAIN, ROW_INSIDE);
-	private static final Border COLOUR_INSIDE = BorderFactory.createEmptyBorder(SWATCH_ABOVE, SWATCH_BESIDE, SWATCH_ABOVE, SWATCH_BESIDE);
+	private static final Border DIVIDER = new CompoundBorder(new EmptyBorder(GAP, 0, 0, 0),
+		new CompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, ColorScheme.MEDIUM_GRAY_COLOR),
+			new EmptyBorder(GAP, 0, 0, 0)));
+	private static final Border ROW_INSIDE = new EmptyBorder(GAP, BORDER, GAP, GAP);
+	private static final Border PLAIN_ROW = new CompoundBorder(PLAIN, ROW_INSIDE);
+	private static final Border COLOUR_INSIDE = new EmptyBorder(SWATCH_ABOVE, SWATCH_BESIDE, SWATCH_ABOVE, SWATCH_BESIDE);
 	private static final Border SWATCH_EDGE = new Rounded.Outline(ColorScheme.MEDIUM_GRAY_COLOR);
-	private static final Border PLAIN_COLOUR = BorderFactory.createCompoundBorder(PLAIN, COLOUR_INSIDE);
-	private static final Border CHOSEN_COLOUR = BorderFactory.createCompoundBorder(CHOSEN, COLOUR_INSIDE);
+	private static final Border PLAIN_COLOUR = new CompoundBorder(PLAIN, COLOUR_INSIDE);
+	private static final Border CHOSEN_COLOUR = new CompoundBorder(CHOSEN, COLOUR_INSIDE);
+
+	// How many saved looks are next to each other, where one is a list with names and the default, and the setting for it.
+	private static final int LIST = 1;
+	private static final int LARGEST = 2;
+	private static final int SMALLEST = 4;
+	private static final String LOOKS_ACROSS = "looksAcross";
+
+	// As far as the outline's settings go.
+	private static final int MOST_OUTLINE = 50;
+	private static final int MOST_FEATHER = 4;
+
+	// What can be done with a saved look.
+	private static final String GEAR = "Choose gear...";
+	private static final String TURN_OFF = "Disable";
+	private static final String TURN_ON = "Enable";
+	private static final String LOCK = "Lock (always show)";
+	private static final String UNLOCK = "Unlock";
+	private static final String IMPORT = "Add Gear Replacer set...";
+	private static final String RENAME = "Rename...";
+	private static final String REPLACE = "Save current look";
+	private static final String DELETE = "Delete...";
 
 	private enum Tab
 	{
+		// Its colours don't show.
+		LOOKS(ColourSetting.HAIR, ColourSetting.DECORATIONS),
 		HAIR(ColourSetting.HAIR, ColourSetting.DECORATIONS),
 		BEARD(ColourSetting.HAIR, ColourSetting.DECORATIONS),
 		EYES(ColourSetting.EYES, ColourSetting.WORLD_LEFT_EYE),
-		ACCESSORIES(ColourSetting.GLASSES, ColourSetting.FACE_PAINT);
+		EXTRAS(ColourSetting.GLASSES, ColourSetting.FACE_PAINT);
 
 		private final Set<ColourSetting> colours;
 
@@ -135,8 +202,24 @@ class MakeoverPanel extends PluginPanel
 	private final MakeoverApprenticeConfig config;
 	private final ConfigManager configManager;
 	private final ColourSettings colours;
+	private final SavedLooks looks;
+	private final GearItems gearItems;
+	private final GearLooks gearLooks;
+	private final GearSets gearSets;
+	// On the gear page, while there are any sets.
+	private final JButton addSet;
+	private final ColorPickerManager colourPickers;
 
-	private final Picture picture = new Picture();
+	private final Picture picture;
+	// Says which look shows for the worn gear, while there's one.
+	private final JLabel gearPicture = new JLabel();
+	private final JLabel gearText = label("");
+	private final JPanel gearLine = row(BORDER, gearText, PLAIN_ROW);
+	// Takes the place of everything else while it's open.
+	private final GearPage gearPage;
+	private volatile boolean gearOpen;
+	// On the client thread.
+	private int toldGear;
 	// The styles of the open tab.
 	private final JPanel content = column();
 	private final JScrollPane styles;
@@ -155,11 +238,15 @@ class MakeoverPanel extends PluginPanel
 	private volatile boolean inGame;
 	private boolean bodyB;
 	private Tab tab = Tab.HAIR;
+	// What the hair's tab has open: the hair or the beard.
+	private Tab hairTab = Tab.HAIR;
 	// The colour that the sliders change, and what they're at.
 	private ColourSetting selected = ColourSetting.HAIR;
 	private final Map<ColourSetting, JPanel> colourRows = new EnumMap<>(ColourSetting.class);
 	// Those of the open tab.
 	private final JPanel shownColours = column();
+	// Those and the sliders.
+	private final JPanel colourSection;
 	private int coloursHeight;
 	private int colour;
 	private boolean unsaved;
@@ -168,48 +255,101 @@ class MakeoverPanel extends PluginPanel
 	private int hair = PLAIN_HAIR;
 	private PictureColours pictureColours;
 	private Integer copied;
+	// The saved looks in the open tab, which version of them, and the look in the settings.
+	private volatile List<SavedLook> shownLooks = Collections.emptyList();
+	private int shownVersion;
+	// How many are next to each other.
+	private volatile int looksAcross = LIST;
+	private SavedLook worn;
+	// The saved one that's the same, and the one on the character, which can be another for the gear.
+	private SavedLook picked;
+	private SavedLook showing;
+	// The buttons on the saved look under the mouse, or null.
+	private JPanel shownTools;
+	// Those of every look, in order.
+	private final List<JPanel> lookTools = new ArrayList<>();
+	// Hides them once the mouse has left, as it doesn't tell a look that was made under it.
+	private final Timer leaving = new Timer(LEAVING, event -> checkMouse());
 
 	@Inject
-	MakeoverPanel(MakeoverApprenticeConfig config, ConfigManager configManager, ColourSettings colours)
+	MakeoverPanel(MakeoverApprenticeConfig config, ConfigManager configManager, ColourSettings colours, SavedLooks looks,
+		GearItems gearItems, GearLooks gearLooks, GearSets gearSets, ColorPickerManager colourPickers)
 	{
 		super(false);
 		this.config = config;
 		this.configManager = configManager;
 		this.colours = colours;
+		this.looks = looks;
+		this.gearItems = gearItems;
+		this.gearLooks = gearLooks;
+		this.gearSets = gearSets;
+		this.colourPickers = colourPickers;
+		// The same item as on that plugin's own button in the sidebar.
+		addSet = button(null, new GearIcon(() -> null, ITEM_WIDE, ITEM_HIGH)
+		{
+			@Override
+			int key(SavedLook of)
+			{
+				return ItemID.DRAGON_MACE;
+			}
+		}, () -> false, () -> pickSet(getGearLook(), gearSets.get()), updates);
+		addSet.setToolTipText(IMPORT);
+		gearPage = new GearPage(looks, gearItems, gearLooks, addSet, this::closeGear, this::refresh);
+		gearPicture.setPreferredSize(new Dimension(ITEM_WIDE, ITEM_HIGH));
+		gearPicture.setHorizontalAlignment(JLabel.CENTER);
+		gearLine.add(gearPicture, BorderLayout.WEST);
+		gearText.setForeground(Color.WHITE);
 		change.setRepeats(false);
 		setLayout(new BorderLayout());
 		setBackground(ColorScheme.DARK_GRAY_COLOR);
 
 		JPanel top = column();
-		top.setBorder(BorderFactory.createEmptyBorder(BORDER, BORDER, BORDER, BORDER));
-		JPanel heads = new Rounded.Box(new GridLayout(1, 0, VIEWS_INSIDE, 0), ColorScheme.DARKER_GRAY_COLOR);
-		heads.setBorder(BorderFactory.createEmptyBorder(VIEWS_INSIDE, VIEWS_INSIDE, VIEWS_INSIDE, VIEWS_INSIDE));
+		top.setBorder(new EmptyBorder(BORDER, BORDER, BORDER, BORDER));
+		JPanel heads = views();
 		for (boolean each : new boolean[]{false, true})
 		{
-			TipButton view = button(each ? "In game" : "Dialogue", null, () -> inGame == each, () ->
+			heads.add(view(each ? "In game" : "Dialogue", null, () -> inGame == each, () ->
 			{
 				inGame = each;
 				refresh();
-			}, updates);
-			view.setBorders(PLAIN, PLAIN);
-			view.chosenBack = ColorScheme.MEDIUM_GRAY_COLOR;
-			heads.add(view);
+			}, updates));
 		}
 		top.add(heads);
+		JButton undo = bare(Icons.undo(), "Revert to previous look", () ->
+		{
+			save();
+			looks.undo();
+			refresh();
+		});
+		updates.add(() -> undo.setVisible(looks.canUndo()));
+		picture = new Picture(undo);
 		top.add(picture);
+		top.add(gearLine);
+		updates.add(this::showGearLine);
 		JPanel tabs = panel(new GridBagLayout());
 		for (Tab each : Tab.values())
 		{
-			TipButton open = button(Text.titleCase(each), null, () -> tab == each, () -> openTab(each), updates);
+			if (each == Tab.BEARD)
+			{
+				// Shares the hair's tab.
+				continue;
+			}
+			boolean isHair = each == Tab.HAIR;
+			TipButton open = button(Text.titleCase(isHair ? Tab.BEARD : each), null, () -> tab == each || isHair && tab == Tab.BEARD,
+				() -> openTab(isHair ? hairTab : each), updates);
 			open.setBorders(PLAIN_TAB, CHOSEN_TAB);
 			open.filled = false;
 			// As wide as its name.
 			open.setBorder(PLAIN_TAB);
 			open.setPreferredSize(null);
 			open.setPreferredSize(new Dimension(open.getPreferredSize().width, BUTTON));
+			open.setMinimumSize(open.getPreferredSize());
 			tabs.add(open);
-			// Beards are for body type A.
-			updates.add(() -> open.setVisible(each != Tab.BEARD || !bodyB));
+			if (isHair)
+			{
+				// Wide enough for either name, so the other tabs stay in place.
+				updates.add(() -> open.setText(Text.titleCase(hairTab)));
+			}
 		}
 		// The line goes on to the edge.
 		JPanel rest = panel(null);
@@ -219,9 +359,17 @@ class MakeoverPanel extends PluginPanel
 		wide.fill = GridBagConstraints.BOTH;
 		tabs.add(rest, wide);
 		top.add(tabs);
+		// Beards are for body type A.
+		JPanel hairOrBeard = views();
+		for (Tab each : new Tab[]{Tab.HAIR, Tab.BEARD})
+		{
+			hairOrBeard.add(view(Text.titleCase(each), null, () -> tab == each, () -> openTab(each), updates));
+		}
+		updates.add(() -> hairOrBeard.setVisible(!bodyB && tab == hairTab));
+		top.add(hairOrBeard);
 		JPanel holder = new JPanel(new BorderLayout());
 		holder.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		holder.setBorder(BorderFactory.createEmptyBorder(0, BORDER, 0, BORDER));
+		holder.setBorder(new EmptyBorder(0, BORDER, 0, BORDER));
 		// Keeps the rows at the top.
 		holder.add(content, BorderLayout.NORTH);
 		styles = scroll(holder);
@@ -230,7 +378,8 @@ class MakeoverPanel extends PluginPanel
 		Whole whole = new Whole();
 		whole.add(top, BorderLayout.NORTH);
 		whole.add(styles, BorderLayout.CENTER);
-		whole.add(colours(), BorderLayout.SOUTH);
+		colourSection = colours();
+		whole.add(colourSection, BorderLayout.SOUTH);
 		all = scroll(whole);
 		styles.addMouseWheelListener(event ->
 		{
@@ -243,7 +392,7 @@ class MakeoverPanel extends PluginPanel
 			}
 		});
 		loggedOut.setHorizontalAlignment(JLabel.CENTER);
-		loggedOut.setBorder(BorderFactory.createEmptyBorder(LOGGED_OUT_BORDER, BORDER, LOGGED_OUT_BORDER, BORDER));
+		loggedOut.setBorder(new EmptyBorder(LOGGED_OUT_BORDER, BORDER, LOGGED_OUT_BORDER, BORDER));
 		add(loggedOut, BorderLayout.NORTH);
 		add(all, BorderLayout.CENTER);
 		all.setVisible(false);
@@ -268,9 +417,18 @@ class MakeoverPanel extends PluginPanel
 	public void onDeactivate()
 	{
 		save();
+		closeGear();
 		open = false;
 		picture.forget();
+		gearItems.forget();
 		pictures.forEach(StylePicture::forget);
+		looks.forgetPictures();
+	}
+
+	/** The saved looks whose pictures show. For any thread. */
+	List<SavedLook> getShownLooks()
+	{
+		return shownLooks;
 	}
 
 	/** Changes each time it's opened. For any thread. */
@@ -309,6 +467,9 @@ class MakeoverPanel extends PluginPanel
 		if (this.bodyB != bodyB)
 		{
 			this.bodyB = bodyB;
+			looks.forget();
+			closeGear();
+			hairTab = bodyB ? Tab.HAIR : hairTab;
 			openTab(bodyB && tab == Tab.BEARD ? Tab.HAIR : tab);
 		}
 		showAll(true);
@@ -318,6 +479,7 @@ class MakeoverPanel extends PluginPanel
 	void logOut()
 	{
 		save();
+		closeGear();
 		picture.forget();
 		showAll(false);
 	}
@@ -348,9 +510,105 @@ class MakeoverPanel extends PluginPanel
 		picture.repaint();
 	}
 
+	/** Runs before each frame while it's open, on the client thread. */
+	void load()
+	{
+		gearItems.load(this::showLoaded);
+		int version = gearLooks.getVersion();
+		if (version != toldGear)
+		{
+			toldGear = version;
+			SwingUtilities.invokeLater(this::refresh);
+		}
+	}
+
+	/** Whether the page to pick gear is open, which hides the picture. For any thread. */
+	boolean isGearOpen()
+	{
+		return gearOpen;
+	}
+
+	private void showLoaded()
+	{
+		if (gearOpen)
+		{
+			gearPage.refresh();
+		}
+		repaint();
+	}
+
+	private void openGear(SavedLook look)
+	{
+		gearOpen = true;
+		showTools(null);
+		remove(all);
+		addSet.setVisible(!gearSets.get().isEmpty());
+		gearPage.open(look);
+		add(gearPage, BorderLayout.CENTER);
+		revalidate();
+		repaint();
+	}
+
+	private void closeGear()
+	{
+		if (gearOpen)
+		{
+			gearOpen = false;
+			gearPage.close();
+			remove(gearPage);
+			add(all, BorderLayout.CENTER);
+			refresh();
+			revalidate();
+			repaint();
+		}
+	}
+
+	/** Says which look the player wears. It's always there, so what's below stays in place. */
+	private void showGearLine()
+	{
+		SavedLook shown = gearLooks.getLook();
+		if (shown == null)
+		{
+			SavedLook now = looks.getPicked(bodyB);
+			gearText.setText("Showing " + (now == null ? "an unsaved look" : now.name()));
+			gearPicture.setIcon(Icons.tick(LARGE_TOOL_ICON));
+			return;
+		}
+		gearText.setText(shown.locked() ? shown.name() + " is locked" : "Showing " + shown.name() + " for your gear");
+		gearPicture.setIcon(shown.locked() ? Icons.lock(LARGE_TOOL_ICON, true) : new GearIcon(gearLooks::getLook, ITEM_WIDE, ITEM_HIGH));
+	}
+
 	/** Shows the settings as they are now. */
 	void refresh()
 	{
+		if (gearOpen)
+		{
+			// It closes if the look is gone, as on another profile.
+			if (looks.get(bodyB).stream().anyMatch(look -> look == gearPage.getLook()))
+			{
+				gearPage.refresh();
+			}
+			else
+			{
+				closeGear();
+			}
+			return;
+		}
+		if (tab == Tab.LOOKS && (looks.getVersion() != shownVersion || readAcross() != looksAcross))
+		{
+			int down = styles.getVerticalScrollBar().getValue();
+			int hovered = lookTools.indexOf(shownTools);
+			// This also refreshes.
+			openTab(tab);
+			// The mouse is still on the same place.
+			showTools(hovered >= 0 && hovered < lookTools.size() ? lookTools.get(hovered) : null);
+			if (shownTools != null)
+			{
+				leaving.start();
+			}
+			SwingUtilities.invokeLater(() -> styles.getVerticalScrollBar().setValue(down));
+			return;
+		}
 		if (!isUsed(selected))
 		{
 			unsaved = false;
@@ -368,10 +626,13 @@ class MakeoverPanel extends PluginPanel
 	private void openTab(Tab to)
 	{
 		tab = to;
+		hairTab = to == Tab.HAIR || to == Tab.BEARD ? to : hairTab;
 		content.removeAll();
 		tabUpdates.clear();
 		pictures.clear();
+		shownLooks = Collections.emptyList();
 		shownColours.removeAll();
+		colourSection.setVisible(to != Tab.LOOKS);
 		// The eyes' colours are in their sections. The sliders stay in place.
 		shownColours.setVisible(to != Tab.EYES);
 		styles.setPreferredSize(new Dimension(0, to == Tab.EYES ? LEAST + coloursHeight + GAP : LEAST));
@@ -386,6 +647,9 @@ class MakeoverPanel extends PluginPanel
 		}
 		switch (to)
 		{
+			case LOOKS:
+				addLooks();
+				break;
 			case HAIR:
 				if (bodyB)
 				{
@@ -404,13 +668,13 @@ class MakeoverPanel extends PluginPanel
 				addSwitch("Recolour eyes", ColourSetting.EYES);
 				addEyes(ColourSetting.EYES);
 				addSection("In game", "Reset the eyes in game", () -> reset(ColourSetting.WORLD_EYES, ColourSetting.WORLD_LEFT_EYE));
-				addSwitch("Same as dialogue", config::matchEyes, on -> turn(ColourSetting.WORLD_EYES, !on));
+				addSwitch("Same as dialogue", "matchEyes", config::matchEyes, on -> turn(ColourSetting.WORLD_EYES, !on));
 				addEyes(ColourSetting.WORLD_EYES);
 				break;
 			default:
 				content.add(heading("Glasses", "Reset the glasses", () -> reset("glasses", "glassesWithHelms")));
 				addPictures("glasses", "glasses", Glasses.values(), Glasses::getName, config::glasses);
-				addSwitch("Keep glasses with helms", config::glassesWithHelms, on -> set("glassesWithHelms", on));
+				addSwitch("Keep glasses with helms", "glassesWithHelms", config::glassesWithHelms, on -> set("glassesWithHelms", on));
 				addSection("Earrings", "Reset the earrings", () -> reset("earring", "earringSide"));
 				addPictures("earring", "earring", Earring.values(), Earring::getName, config::earring);
 				addSides();
@@ -421,6 +685,7 @@ class MakeoverPanel extends PluginPanel
 				addSection("Other", "Take off the scarf and face paint", () -> reset(ColourSetting.SCARF.getSwitchKey(), ColourSetting.FACE_PAINT.getSwitchKey()));
 				addSwitch("Wear a scarf", ColourSetting.SCARF);
 				addSwitch("Wear face paint", ColourSetting.FACE_PAINT);
+				addOutline();
 		}
 		refresh();
 		styles.getVerticalScrollBar().setValue(0);
@@ -449,7 +714,7 @@ class MakeoverPanel extends PluginPanel
 		JPanel more = column();
 		JPanel pair = panel(new GridLayout(1, 0, GAP, GAP));
 		pair.add(colourRows.get(eyes));
-		addSwitch(more, "Heterochromia", () -> left.isOn(config), to -> turn(left, to));
+		more.add(switchRow("Heterochromia", () -> left.isOn(config), to -> turn(left, to), () -> reset(left.getSwitchKey()), tabUpdates));
 		more.add(pair);
 		content.add(more);
 		tabUpdates.add(() ->
@@ -457,13 +722,11 @@ class MakeoverPanel extends PluginPanel
 			more.setVisible(isUsed(eyes));
 			if (isUsed(left) != (pair.getComponentCount() > 1))
 			{
+				pair.removeAll();
+				pair.add(colourRows.get(eyes));
 				if (isUsed(left))
 				{
 					pair.add(colourRows.get(left));
-				}
-				else
-				{
-					pair.remove(colourRows.get(left));
 				}
 				pair.revalidate();
 				pair.repaint();
@@ -507,10 +770,351 @@ class MakeoverPanel extends PluginPanel
 			}
 			JButton tile = button(style == null ? text : null, style, () -> current.get() == value, () -> set(key, value), tabUpdates);
 			tile.setToolTipText(name.apply(value));
+			addReset(tile, () -> reset(key));
 			tile.setPreferredSize(new Dimension(TILE, TILE));
 			tiles.add(tile);
 		}
 		content.add(tiles);
+	}
+
+	/** Adds the saved looks, after a button that saves the one in the settings. */
+	private void addLooks()
+	{
+		shownVersion = looks.getVersion();
+		List<SavedLook> saved = looks.get(bodyB);
+		looksAcross = readAcross();
+		JPanel sizes = panel(new FlowLayout(FlowLayout.RIGHT, GAP * 2, 0));
+		sizes.add(sizeButton(true));
+		sizes.add(sizeButton(false));
+		JPanel heading = panel(new BorderLayout());
+		heading.add(title("Your looks"), BorderLayout.CENTER);
+		heading.add(sizes, BorderLayout.EAST);
+		content.add(heading);
+		lookTools.clear();
+		JPanel tiles = grid(looksAcross);
+		int size = lookHigh();
+		SavedLook main = looks.getMain(bodyB);
+		List<SavedLook> all = new ArrayList<>(saved);
+		all.add(main);
+		shownLooks = all;
+		tabUpdates.add(() ->
+		{
+			worn = looks.worn(bodyB);
+			picked = looks.getPicked(bodyB);
+			SavedLook forGear = gearLooks.getLook();
+			// That one is a copy.
+			showing = forGear == null ? picked : shownLooks.stream().filter(look -> forGear.locked() ? look.locked() : look.hasGear() && !look.off()
+				&& look.name().equals(forGear.name()) && look.equals(forGear)).findFirst().orElse(null);
+		});
+		tiles.add(lookTile(main, size));
+		JButton add = button(null, Icons.plus(), () -> false, () -> looks.add(looks.worn(bodyB)), tabUpdates);
+		add.setPreferredSize(new Dimension(size, size));
+		tabUpdates.add(() ->
+		{
+			boolean isSaved = saved.contains(worn);
+			add.setEnabled(!isSaved && !looks.isFull(bodyB));
+			add.setToolTipText(isSaved ? "This look is saved"
+				: looks.isFull(bodyB) ? "You can save up to " + SavedLooks.MOST + " looks" : "Save your look");
+		});
+		tiles.add(add);
+		saved.forEach(look -> tiles.add(lookTile(look, size)));
+		content.add(tiles);
+	}
+
+	private JButton lookTile(SavedLook look, int size)
+	{
+		boolean isList = looksAcross == LIST;
+		JButton tile = button(null, isList ? null : new LookIcon(look), () -> look == showing, () ->
+		{
+			looks.putOn(look);
+			refresh();
+		}, tabUpdates);
+		String tip = look.main() ? "Main look: what you wear without another look" : look.off() ? look.name() + " (disabled)" : look.name();
+		tabUpdates.add(() ->
+		{
+			boolean under = look == picked && look != showing;
+			tile.setToolTipText(!under ? tip : look.name() + (showing != null && showing.locked() ? ": back when you unlock " + showing.name()
+				: ": back when you change your gear"));
+			if (under)
+			{
+				tile.setBorder(UNDER);
+			}
+		});
+		tile.setPreferredSize(new Dimension(size, size));
+		addMenu(tile, () -> menu(look));
+		JLabel item = new JLabel(look.hasGear() ? new GearIcon(() -> look, LIST_ITEM, LIST_ITEM) : null);
+		JPanel tools = tools(tile, look, item);
+		if (isList)
+		{
+			fillRow(tile, look, item, tools);
+		}
+		else
+		{
+			tile.setLayout(new BorderLayout());
+			tile.add(tools, BorderLayout.SOUTH);
+		}
+		return tile;
+	}
+
+	private JButton sizeButton(boolean larger)
+	{
+		String tip = larger ? looksAcross > LARGEST ? "Larger pictures" : "Show as a list"
+			: looksAcross == LIST ? "Show as a grid" : "Smaller pictures";
+		JButton button = bare(Icons.size(larger), tip, () -> set(LOOKS_ACROSS, looksAcross + (larger ? -1 : 1)));
+		button.setEnabled(looksAcross != (larger ? LIST : SMALLEST));
+		return button;
+	}
+
+	private int readAcross()
+	{
+		Integer across = configManager.getConfiguration(MakeoverApprenticeConfig.GROUP, LOOKS_ACROSS, Integer.class);
+		return across == null ? LIST : Math.max(LIST, Math.min(SMALLEST, across));
+	}
+
+	/** How high a saved look's tile is: as wide as it is, or a row of the list. */
+	private int lookHigh()
+	{
+		return looksAcross == LIST ? LIST_ROW : ((TILE + GAP) * PICTURES_ACROSS - GAP * looksAcross) / looksAcross;
+	}
+
+	/** The size of the picture in it. For any thread. */
+	int getLookSize()
+	{
+		return lookHigh() - TILE_EDGE;
+	}
+
+	/** What a right click on a saved look offers. */
+	private JPopupMenu menu(SavedLook look)
+	{
+		JPopupMenu menu = new JPopupMenu();
+		menu.add(look.locked() ? UNLOCK : LOCK).addActionListener(event -> looks.lock(look, !look.locked()));
+		if (look.main())
+		{
+			addReplace(menu, look);
+			return menu;
+		}
+		menu.add(GEAR).addActionListener(event -> openGear(look));
+		List<GearSets.GearSet> sets = gearSets.get();
+		if (!sets.isEmpty())
+		{
+			menu.add(IMPORT).addActionListener(event -> pickSet(look, sets));
+		}
+		menu.add(look.off() ? TURN_ON : TURN_OFF).addActionListener(event -> looks.turn(look, look.off()));
+		menu.add(RENAME).addActionListener(event -> rename(look));
+		addReplace(menu, look);
+		menu.add(DELETE).addActionListener(event -> delete(look));
+		return menu;
+	}
+
+	private void addReplace(JPopupMenu menu, SavedLook look)
+	{
+		JMenuItem replace = menu.add(REPLACE);
+		replace.setEnabled(!look.equals(worn));
+		replace.addActionListener(event -> replace(look));
+	}
+
+	/** Puts a saved look's picture, name and gear in its row of the list. */
+	private void fillRow(JButton tile, SavedLook look, JLabel item, JPanel tools)
+	{
+		JLabel name = label(look.name());
+		name.setForeground(look.off() ? ColorScheme.MEDIUM_GRAY_COLOR.brighter() : Color.WHITE);
+		item.setBorder(new EmptyBorder(0, 0, 0, BORDER));
+		// The buttons go under the name, which is high enough to stay in place when they show.
+		name.setVerticalAlignment(JLabel.TOP);
+		name.setBorder(new EmptyBorder(BORDER, 0, 0, 0));
+		JPanel rest = new JPanel(new BorderLayout());
+		rest.setOpaque(false);
+		rest.add(name, BorderLayout.CENTER);
+		rest.add(item, BorderLayout.EAST);
+		rest.add(tools, BorderLayout.SOUTH);
+		tile.setLayout(new BorderLayout(BORDER, 0));
+		tile.add(new JLabel(new LookIcon(look)), BorderLayout.WEST);
+		tile.add(rest, BorderLayout.CENTER);
+	}
+
+	/**
+	 * Buttons for the same, which show while the mouse is on a saved look.
+	 *
+	 * @param item makes way for them, in the same frame
+	 */
+	private JPanel tools(JButton tile, SavedLook look, JLabel item)
+	{
+		int across = looksAcross == LIST ? LIST_TOOLS : GRID_TOOLS;
+		JPanel tools = new Rounded.Box(new GridLayout(0, across), TOOLS_BACK)
+		{
+			@Override
+			public void setVisible(boolean visible)
+			{
+				item.setVisible(!visible);
+				super.setVisible(visible);
+			}
+		};
+		int size = looksAcross == LIST ? LIST_TOOL_ICON : looksAcross == LARGEST ? LARGE_TOOL_ICON
+			: looksAcross == SMALLEST ? SMALL_TOOL_ICON : TOOL_ICON;
+		tools.setVisible(false);
+		tools.add(bare(Icons.lock(size, look.locked()), look.locked() ? UNLOCK : LOCK, () -> looks.lock(look, !look.locked())));
+		if (!look.main())
+		{
+			tools.add(bare(new GearIcon(() -> null, size, size), GEAR, () -> openGear(look)));
+			tools.add(bare(Icons.eye(size, look.off()), look.off() ? TURN_ON : TURN_OFF, () -> looks.turn(look, look.off())));
+			tools.add(bare(Icons.rename(size), RENAME, () -> rename(look)));
+		}
+		JButton replace = bare(Icons.replace(size), REPLACE, () -> replace(look));
+		tabUpdates.add(() ->
+		{
+			boolean matches = look.equals(worn);
+			replace.setEnabled(!matches);
+			replace.setToolTipText(matches ? "Already matches your current look" : REPLACE);
+		});
+		tools.add(replace);
+		if (!look.main())
+		{
+			tools.add(bare(Icons.delete(size), DELETE, () -> delete(look)));
+		}
+		int rows = (tools.getComponentCount() + across - 1) / across;
+		tools.setPreferredSize(new Dimension(0, rows * (size + TOOL_EDGE * 2)));
+		MouseAdapter hover = new MouseAdapter()
+		{
+			@Override
+			public void mouseEntered(MouseEvent event)
+			{
+				show(event);
+			}
+
+			@Override
+			public void mouseExited(MouseEvent event)
+			{
+				show(event);
+			}
+
+			private void show(MouseEvent event)
+			{
+				// Going from the picture to a button leaves one of them, but not the look.
+				boolean on = tile.contains(SwingUtilities.convertPoint(event.getComponent(), event.getPoint(), tile));
+				if (on || shownTools == tools)
+				{
+					showTools(on ? tools : null);
+				}
+			}
+		};
+		lookTools.add(tools);
+		tile.addMouseListener(hover);
+		for (Component tool : tools.getComponents())
+		{
+			tool.addMouseListener(hover);
+		}
+		return tools;
+	}
+
+	/** Shows the buttons of only this look, or of none. */
+	private void showTools(@Nullable JPanel tools)
+	{
+		leaving.stop();
+		if (shownTools != null && shownTools != tools)
+		{
+			setShown(shownTools, false);
+		}
+		shownTools = tools;
+		if (tools != null)
+		{
+			setShown(tools, true);
+		}
+	}
+
+	/** The look stays lit while the mouse is on one of its buttons. */
+	private static void setShown(JPanel tools, boolean shown)
+	{
+		tools.setVisible(shown);
+		tileOf(tools).getModel().setRollover(shown);
+	}
+
+	private static JButton tileOf(JPanel tools)
+	{
+		return (JButton) SwingUtilities.getAncestorOfClass(JButton.class, tools);
+	}
+
+	private void checkMouse()
+	{
+		leaving.stop();
+		if (tileOf(shownTools).getMousePosition(true) != null)
+		{
+			leaving.start();
+		}
+		else
+		{
+			showTools(null);
+		}
+	}
+
+	private SavedLook getGearLook()
+	{
+		return gearPage.getLook();
+	}
+
+	private void pickSet(SavedLook look, List<GearSets.GearSet> sets)
+	{
+		if (sets.isEmpty())
+		{
+			return;
+		}
+		Object set = JOptionPane.showInputDialog(this, "Show " + look.name() + " with this set:", "Add Gear Replacer set",
+			JOptionPane.PLAIN_MESSAGE, null, sets.toArray(), sets.get(0));
+		if (set != null)
+		{
+			importSet(look, (GearSets.GearSet) set);
+		}
+	}
+
+	/** Adds a set's items to a look's gear, and shows that. */
+	private void importSet(SavedLook look, GearSets.GearSet set)
+	{
+		gearSets.read(set, items ->
+		{
+			// The look or the panel may be gone by now.
+			if (!open || looks.get(bodyB).stream().noneMatch(each -> each == look))
+			{
+				return;
+			}
+			looks.changeGear(() ->
+			{
+				// All of it, so a piece that other sets share isn't enough. Not if it never all shows at once.
+				look.everySlot(look.hasGear() ? look.everySlot() : !set.isPartial());
+				items.stream().filter(item -> !look.hasItem(item)).limit(Math.max(0, SavedLooks.MOST_GEAR - look.gearCount()))
+					.collect(Collectors.toList()).forEach(look::toggle);
+			});
+			openGear(look);
+		});
+	}
+
+	private void rename(SavedLook look)
+	{
+		Object name = JOptionPane.showInputDialog(this, "New name:", "Rename " + look.name(), JOptionPane.PLAIN_MESSAGE, null, null, look.name());
+		String text = name == null ? "" : name.toString().trim();
+		if (!text.isEmpty())
+		{
+			looks.rename(look, text.substring(0, Math.min(LONGEST_NAME, text.length())));
+		}
+	}
+
+	private void replace(SavedLook look)
+	{
+		if (isSure("Save your current look over " + look.name() + "?"))
+		{
+			looks.replace(look, looks.worn(bodyB));
+		}
+	}
+
+	private void delete(SavedLook look)
+	{
+		if (isSure("Delete " + look.name() + "?"))
+		{
+			looks.delete(look);
+		}
+	}
+
+	private boolean isSure(String question)
+	{
+		return JOptionPane.showConfirmDialog(this, question, "Saved looks", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
 	}
 
 	private void addSides()
@@ -518,52 +1122,55 @@ class MakeoverPanel extends PluginPanel
 		JPanel sides = grid(EarringSide.values().length);
 		for (EarringSide side : EarringSide.values())
 		{
-			sides.add(button(Text.titleCase(side), null, () -> config.earringSide() == side, () -> set("earringSide", side), tabUpdates));
+			JButton button = button(Text.titleCase(side), null, () -> config.earringSide() == side, () -> set("earringSide", side), tabUpdates);
+			addReset(button, () -> reset("earringSide"));
+			sides.add(button);
 		}
 		content.add(sides);
 	}
 
 	private void addSwitch(String name, ColourSetting setting)
 	{
-		addSwitch(name, () -> setting.isOn(config), to -> turn(setting, to));
+		addSwitch(name, setting.getSwitchKey(), () -> setting.isOn(config), to -> turn(setting, to));
 	}
 
-	private void addSwitch(String name, BooleanSupplier on, Consumer<Boolean> action)
+	private void addSwitch(String name, String key, BooleanSupplier on, Consumer<Boolean> action)
 	{
-		addSwitch(content, name, on, action);
+		content.add(switchRow(name, on, action, () -> reset(key), tabUpdates));
 	}
 
-	private void addSwitch(JPanel to, String name, BooleanSupplier on, Consumer<Boolean> action)
+	/** A row with a switch, and a menu to reset it if it can be. */
+	static JPanel switchRow(String name, BooleanSupplier on, Consumer<Boolean> action, @Nullable Runnable reset, List<Runnable> updates)
 	{
-		JPanel row = new Rounded.Box(new BorderLayout(BORDER, 0), ColorScheme.DARKER_GRAY_COLOR);
-		// The layout shares out the width by the preferred ones, so it can't be 0.
-		row.setPreferredSize(new Dimension(HeadPreview.WIDTH, ROW));
-		row.setBorder(PLAIN_ROW);
-		row.add(label(name), BorderLayout.CENTER);
-		JButton toggle = bare(new SwitchIcon());
-		toggle.addActionListener(event -> action.accept(!on.getAsBoolean()));
-		tabUpdates.add(() -> toggle.setSelected(on.getAsBoolean()));
+		JPanel row = row(BORDER, label(name), PLAIN_ROW);
+		JButton toggle = bare(Icons.toggle(), null, () -> action.accept(!on.getAsBoolean()));
+		updates.add(() -> toggle.setSelected(on.getAsBoolean()));
 		row.add(toggle, BorderLayout.EAST);
 		onPress(row, () -> toggle.doClick(0));
-		to.add(row);
+		if (reset != null)
+		{
+			addReset(row, reset);
+			addReset(toggle, reset);
+		}
+		return row;
 	}
 
 	/** The colours of the open tab's parts, and the sliders and buttons that change the chosen one. */
 	private JPanel colours()
 	{
 		JPanel section = column();
-		section.setBorder(BorderFactory.createEmptyBorder(GAP, BORDER, BORDER, BORDER));
+		section.setBorder(new EmptyBorder(GAP, BORDER, BORDER, BORDER));
 		shownColours.setBorder(DIVIDER);
 		for (ColourSetting setting : ColourSetting.values())
 		{
 			colourRows.put(setting, colour(setting));
 		}
 		section.add(shownColours);
-		section.add(slider("Hue", JagexColor.HUE_MAX, this::hue,
+		section.add(slider("Hue", JagexColor.HUE_MAX, JagexColor::unpackHue,
 			this::hueShown, step -> lightness() == 0 ? hueShown(step) : pack(step, saturation(), lightness())));
-		section.add(slider("Saturation", JagexColor.SATURATION_MAX, this::saturation,
+		section.add(slider("Saturation", JagexColor.SATURATION_MAX, JagexColor::unpackSaturation,
 			step -> pack(hue(), step, lightness()), step -> pack(hue(), step, lightness())));
-		section.add(slider("Lightness", JagexColor.LUMINANCE_MAX, this::lightness,
+		section.add(slider("Lightness", JagexColor.LUMINANCE_MAX, JagexColor::unpackLuminance,
 			step -> pack(hue(), saturation(), step), step -> pack(hue(), saturation(), step)));
 
 		JPanel buttons = grid(3);
@@ -584,24 +1191,44 @@ class MakeoverPanel extends PluginPanel
 		return section;
 	}
 
+	/** A row with a colour in front of its name. */
+	private static JPanel colourRow(JPanel swatch, JLabel name)
+	{
+		swatch.setBorder(SWATCH_EDGE);
+		swatch.setPreferredSize(new Dimension(SWATCH, 0));
+		JPanel row = row(COLOUR_GAP, name, PLAIN_COLOUR);
+		row.add(swatch, BorderLayout.WEST);
+		return row;
+	}
+
+	/** A row with something in the middle. */
+	private static JPanel row(int gap, JLabel middle, Border border)
+	{
+		JPanel row = new Rounded.Box(new BorderLayout(gap, 0), ColorScheme.DARKER_GRAY_COLOR);
+		// It gets its share of the width, but 0 would have none.
+		row.setPreferredSize(new Dimension(1, ROW));
+		row.setBorder(border);
+		row.add(middle, BorderLayout.CENTER);
+		return row;
+	}
+
 	/** A colour to choose, with a box to turn it on. */
 	private JPanel colour(ColourSetting setting)
 	{
 		JLabel name = label(setting.getName());
-		JPanel row = new Rounded.Box(new BorderLayout(COLOUR_GAP, 0), ColorScheme.DARKER_GRAY_COLOR);
-		// It gets its share of the width, but 0 would have none.
-		row.setPreferredSize(new Dimension(1, ROW));
 		JPanel swatch = new Rounded.Box(null, null);
-		swatch.setBorder(SWATCH_EDGE);
-		swatch.setPreferredSize(new Dimension(SWATCH, 0));
-		row.add(swatch, BorderLayout.WEST);
-		row.add(name, BorderLayout.CENTER);
+		JPanel row = colourRow(swatch, name);
 		// The eyes have switches above them.
-		if (!Tab.EYES.colours.contains(setting))
+		boolean isEyes = Tab.EYES.colours.contains(setting);
+		Runnable reset = isEyes ? () -> resetColour(setting) : () -> reset(setting);
+		if (!isEyes)
 		{
-			row.add(box(setting), BorderLayout.EAST);
+			JButton box = box(setting);
+			addReset(box, reset);
+			row.add(box, BorderLayout.EAST);
 		}
 		onPress(row, () -> choose(setting));
+		addReset(row, reset);
 		updates.add(() ->
 		{
 			boolean chosen = selected == setting;
@@ -618,13 +1245,21 @@ class MakeoverPanel extends PluginPanel
 	/**
 	 * A slider for one part of the colour.
 	 *
+	 * @param part gives this part of a colour
 	 * @param shown the colour to show for each step
 	 * @param picked the colour that each step picks
 	 */
-	private JPanel slider(String name, int most, IntSupplier value, IntUnaryOperator shown, IntUnaryOperator picked)
+	private JPanel slider(String name, int most, ToIntFunction<Short> part, IntUnaryOperator shown, IntUnaryOperator picked)
+	{
+		StepBar bar = new StepBar(most + 1, step -> bright(shown.applyAsInt(step)), step -> pick(picked.applyAsInt(step)));
+		return slider(name, bar, () -> part.applyAsInt((short) colour), 0,
+			() -> pick(picked.applyAsInt(part.applyAsInt((short) ColourSettings.getDefault(selected)))), updates);
+	}
+
+	/** Puts a name and the number above a slider, which starts at the least. */
+	private static JPanel slider(String name, StepBar bar, IntSupplier value, int least, Runnable reset, List<Runnable> updates)
 	{
 		JLabel number = label("");
-		StepBar bar = new StepBar(most + 1, step -> bright(shown.applyAsInt(step)), step -> pick(picked.applyAsInt(step)));
 		JPanel slider = new JPanel(new BorderLayout());
 		slider.setOpaque(false);
 		slider.add(label(name), BorderLayout.WEST);
@@ -633,8 +1268,10 @@ class MakeoverPanel extends PluginPanel
 		updates.add(() ->
 		{
 			number.setText(String.valueOf(value.getAsInt()));
-			bar.setValue(value.getAsInt());
+			bar.setValue(value.getAsInt() - least);
 		});
+		addReset(slider, reset);
+		addReset(bar, reset);
 		return slider;
 	}
 
@@ -669,21 +1306,19 @@ class MakeoverPanel extends PluginPanel
 	/** A box that turns a colour on or off. */
 	private JButton box(ColourSetting setting)
 	{
-		JButton box = bare(new BoxIcon());
-		box.addActionListener(event -> turn(setting, !setting.isOn(config)));
-		if (setting == ColourSetting.HAIR)
-		{
-			box.setToolTipText("Off is your own hair colour");
-		}
+		JButton box = bare(Icons.box(), setting == ColourSetting.HAIR ? "Off is your own hair colour" : null,
+			() -> turn(setting, !setting.isOn(config)));
 		updates.add(() -> box.setSelected(setting.isOn(config)));
 		return box;
 	}
 
 	/** A button that's only a picture. */
-	private static JButton bare(Icon icon)
+	private static JButton bare(Icon icon, @Nullable String tip, Runnable action)
 	{
 		JButton button = new TipButton(null, icon);
 		button.setBorder(null);
+		button.setToolTipText(tip);
+		button.addActionListener(event -> action.run());
 		return button;
 	}
 
@@ -760,16 +1395,21 @@ class MakeoverPanel extends PluginPanel
 	{
 		for (ColourSetting setting : settings)
 		{
-			if (setting == selected)
-			{
-				unsaved = false;
-			}
-			colours.reset(setting);
-			if (!Tab.ACCESSORIES.colours.contains(setting))
+			resetColour(setting);
+			if (!Tab.EXTRAS.colours.contains(setting))
 			{
 				reset(setting.getSwitchKey());
 			}
 		}
+	}
+
+	private void resetColour(ColourSetting setting)
+	{
+		if (setting == selected)
+		{
+			unsaved = false;
+		}
+		colours.reset(setting);
 	}
 
 	/** Puts settings back to their defaults. */
@@ -788,9 +1428,58 @@ class MakeoverPanel extends PluginPanel
 		configManager.setConfiguration(MakeoverApprenticeConfig.GROUP, key, value);
 	}
 
-	private static JPanel column()
+	static JPanel column()
 	{
-		return panel(new DynamicGridLayout(0, 1, 0, GAP));
+		return panel(new Column());
+	}
+
+	/** Rows below each other, without any space for hidden ones. */
+	private static class Column extends GridLayout
+	{
+		private Column()
+		{
+			super(0, 1, 0, GAP);
+		}
+
+		@Override
+		public Dimension preferredLayoutSize(Container of)
+		{
+			Insets edge = of.getInsets();
+			int width = 0;
+			int height = 0;
+			for (Component row : of.getComponents())
+			{
+				if (row.isVisible())
+				{
+					Dimension size = row.getPreferredSize();
+					width = Math.max(width, size.width);
+					height += size.height + (height == 0 ? 0 : GAP);
+				}
+			}
+			return new Dimension(width + edge.left + edge.right, height + edge.top + edge.bottom);
+		}
+
+		@Override
+		public Dimension minimumLayoutSize(Container of)
+		{
+			return preferredLayoutSize(of);
+		}
+
+		@Override
+		public void layoutContainer(Container of)
+		{
+			Insets edge = of.getInsets();
+			int y = edge.top;
+			for (Component row : of.getComponents())
+			{
+				if (row.isVisible())
+				{
+					int height = row.getPreferredSize().height;
+					row.setBounds(edge.left, y, of.getWidth() - edge.left - edge.right, height);
+					y += height + GAP;
+				}
+			}
+		}
 	}
 
 	private static JPanel grid(int across)
@@ -805,13 +1494,60 @@ class MakeoverPanel extends PluginPanel
 		return panel;
 	}
 
-	private static JScrollPane scroll(JComponent inside)
+	static JScrollPane scroll(JComponent inside)
 	{
 		JScrollPane scroll = new JScrollPane(inside, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-		scroll.setBorder(BorderFactory.createEmptyBorder());
+		scroll.setBorder(new EmptyBorder(0, 0, 0, 0));
 		scroll.getViewport().setBackground(ColorScheme.DARK_GRAY_COLOR);
 		scroll.getVerticalScrollBar().setUnitIncrement(SCROLL);
 		return scroll;
+	}
+
+	/** The outline around the player. The rest of it shows while it's on. */
+	private void addOutline()
+	{
+		addSection("Outline", "Reset the outline", () -> reset("outline", "outlineColour", "outlineWidth", "outlineFeather"));
+		JPanel toggle = switchRow("Draw an outline", config::outline, on -> set("outline", on), () -> reset("outline"), tabUpdates);
+		toggle.setToolTipText("<html>Turn off the Player Outline plugin<br>if you use this</html>");
+		content.add(toggle);
+		JPanel more = column();
+		more.add(outlineColour());
+		more.add(numberSlider("Width", "outlineWidth", 1, MOST_OUTLINE, config::outlineWidth));
+		more.add(numberSlider("Feather", "outlineFeather", 0, MOST_FEATHER, config::outlineFeather));
+		tabUpdates.add(() -> more.setVisible(config.outline()));
+		content.add(more);
+	}
+
+	/** A row that opens RuneLite's colour picker, as this colour can be see-through. */
+	private JPanel outlineColour()
+	{
+		JPanel swatch = new Rounded.Box(null, null);
+		JPanel row = colourRow(swatch, label("Colour"));
+		tabUpdates.add(() -> swatch.setBackground(config.outlineColour()));
+		onPress(row, () ->
+		{
+			RuneliteColorPicker picker = colourPickers.create(this, config.outlineColour(), "Outline colour", false);
+			picker.setLocationRelativeTo(row);
+			picker.setOnColorChange(colour -> set("outlineColour", colour));
+			picker.setVisible(true);
+		});
+		addReset(row, () -> reset("outlineColour"));
+		return row;
+	}
+
+	/** A slider for a setting that's a number. */
+	private JPanel numberSlider(String name, String key, int least, int most, IntSupplier value)
+	{
+		StepBar bar = new StepBar(most - least + 1, step -> ColorScheme.BRAND_ORANGE, step -> set(key, least + step))
+		{
+			@Override
+			void paintBar(Graphics graphics, int top, int high, int middle)
+			{
+				Rounded.fill(graphics, ColorScheme.MEDIUM_GRAY_COLOR, 0, top, getWidth(), high, high);
+				Rounded.fill(graphics, ColorScheme.BRAND_ORANGE, 0, top, middle, high, high);
+			}
+		};
+		return slider(name, bar, value, least, () -> reset(key), tabUpdates);
 	}
 
 	/** The name of a section of the open tab, with a line above it. */
@@ -836,20 +1572,67 @@ class MakeoverPanel extends PluginPanel
 		return label;
 	}
 
+	static JLabel title(String text)
+	{
+		JLabel title = label(text);
+		title.setFont(FontManager.getRunescapeBoldFont());
+		title.setForeground(Color.WHITE);
+		return title;
+	}
+
 	/** The name of a section, with a button that resets what's in it. */
 	private static JPanel heading(String text, String tip, Runnable reset)
 	{
-		JLabel label = label(text);
-		label.setFont(FontManager.getRunescapeBoldFont());
-		label.setForeground(Color.WHITE);
-		JButton button = bare(new ResetIcon());
-		button.setToolTipText(tip);
+		JButton button = bare(Icons.reset(), tip, reset);
 		button.setPreferredSize(new Dimension(RESET, 0));
-		button.addActionListener(event -> reset.run());
 		JPanel heading = panel(new BorderLayout());
-		heading.add(label, BorderLayout.CENTER);
+		heading.add(title(text), BorderLayout.CENTER);
 		heading.add(button, BorderLayout.EAST);
 		return heading;
+	}
+
+	/** Buttons side by side of which one is chosen. */
+	static JPanel views()
+	{
+		JPanel views = new Rounded.Box(new GridLayout(1, 0, VIEWS_INSIDE, 0), ColorScheme.DARKER_GRAY_COLOR);
+		views.setBorder(new EmptyBorder(VIEWS_INSIDE, VIEWS_INSIDE, VIEWS_INSIDE, VIEWS_INSIDE));
+		return views;
+	}
+
+	/** One of those. */
+	static JButton view(String text, @Nullable String tip, BooleanSupplier chosen, Runnable action, List<Runnable> updates)
+	{
+		TipButton view = button(text, null, chosen, action, updates);
+		view.setToolTipText(tip);
+		view.setBorders(PLAIN, PLAIN);
+		view.chosenBack = ColorScheme.MEDIUM_GRAY_COLOR;
+		return view;
+	}
+
+	/** Gives a part a menu for the right mouse button. */
+	private static void addMenu(JComponent to, Supplier<JPopupMenu> menu)
+	{
+		to.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mouseReleased(MouseEvent event)
+			{
+				if (SwingUtilities.isRightMouseButton(event))
+				{
+					menu.get().show(to, event.getX(), event.getY());
+				}
+			}
+		});
+	}
+
+	private static void addReset(JComponent to, Runnable reset)
+	{
+		addMenu(to, () ->
+		{
+			JPopupMenu menu = new JPopupMenu();
+			menu.add("Reset").addActionListener(event -> reset.run());
+			return menu;
+		});
 	}
 
 	/** Runs something when a row is clicked. */
@@ -869,7 +1652,7 @@ class MakeoverPanel extends PluginPanel
 	}
 
 	/** A button that looks different while it's the one chosen, by an outline unless it gets other borders. */
-	private static TipButton button(@Nullable String text, @Nullable Icon icon, BooleanSupplier chosen, Runnable action, List<Runnable> updates)
+	static TipButton button(@Nullable String text, @Nullable Icon icon, BooleanSupplier chosen, Runnable action, List<Runnable> updates)
 	{
 		TipButton button = new TipButton(text, icon);
 		button.filled = true;
@@ -929,7 +1712,8 @@ class MakeoverPanel extends PluginPanel
 
 	/**
 	 * The picture of the head, or why there's none. Dragging turns it, the mouse wheel zooms, and a double click or
-	 * the button in the corner puts both back. The one beside it stops and starts its animation.
+	 * the button in the corner puts both back. The one beside it stops and starts its animation, and the one in the other
+	 * corner goes back a look.
 	 */
 	private static class Picture extends JComponent
 	{
@@ -951,11 +1735,11 @@ class MakeoverPanel extends PluginPanel
 		private volatile int turn = HeadPreview.TURN;
 		private volatile float closer = 1;
 		private volatile boolean paused = true;
-		private final JButton pause = bare(new PauseIcon());
+		private final JButton pause = bare(Icons.pause(), "Play", this::pause);
 		// Where the mouse was.
 		private int mouseX;
 
-		private Picture()
+		private Picture(JButton undo)
 		{
 			setPreferredSize(new Dimension(HeadPreview.WIDTH, HeadPreview.HEIGHT));
 			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -989,24 +1773,21 @@ class MakeoverPanel extends PluginPanel
 			addMouseMotionListener(mouse);
 			addMouseWheelListener(mouse);
 
-			JButton back = bare(new ResetIcon());
-			back.setToolTipText("Reset the angle and zoom");
-			back.setPreferredSize(new Dimension(BUTTON, BUTTON));
-			back.addActionListener(event -> reset());
-			pause.setToolTipText("Play");
-			pause.setSelected(true);
-			pause.setPreferredSize(new Dimension(BUTTON, BUTTON));
-			pause.addActionListener(event ->
+			JButton back = bare(Icons.reset(), "Reset the angle and zoom", this::reset);
+			for (JButton button : new JButton[]{back, pause, undo})
 			{
-				paused = !paused;
-				pause.setSelected(paused);
-				pause.setToolTipText(paused ? "Play" : "Pause");
-			});
+				button.setPreferredSize(new Dimension(BUTTON, BUTTON));
+			}
+			pause.setSelected(true);
 			setLayout(new BorderLayout());
-			JPanel bottom = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+			JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+			right.setOpaque(false);
+			right.add(pause);
+			right.add(back);
+			JPanel bottom = new JPanel(new BorderLayout());
 			bottom.setOpaque(false);
-			bottom.add(pause);
-			bottom.add(back);
+			bottom.add(undo, BorderLayout.WEST);
+			bottom.add(right, BorderLayout.EAST);
 			add(bottom, BorderLayout.SOUTH);
 		}
 
@@ -1022,6 +1803,13 @@ class MakeoverPanel extends PluginPanel
 		{
 			turn = HeadPreview.TURN;
 			closer = 1;
+		}
+
+		private void pause()
+		{
+			paused = !paused;
+			pause.setSelected(paused);
+			pause.setToolTipText(paused ? "Play" : "Pause");
 		}
 
 		/** The light behind the head. */
@@ -1078,12 +1866,15 @@ class MakeoverPanel extends PluginPanel
 		}
 	}
 
-	/** A button whose tooltip goes away when the mouse moves, so it isn't in the way of a click on the next button. */
-	private static class TipButton extends JButton
+	/** Where tooltips go: below the mouse, so they don't cover what it's on. */
+	static Point tipPlace(MouseEvent event)
 	{
-		// How far the tooltip is below the mouse.
-		private static final int TIP_BELOW = 36;
+		return new Point(event.getX(), event.getY() + TIP_BELOW);
+	}
 
+	/** A button whose tooltip goes away when the mouse moves, so it isn't in the way of a click on the next button. */
+	static class TipButton extends JButton
+	{
 		// How much of its text a button that can't be used shows.
 		private static final float FADED = 0.4f;
 
@@ -1144,7 +1935,7 @@ class MakeoverPanel extends PluginPanel
 		@Override
 		public Point getToolTipLocation(MouseEvent event)
 		{
-			return new Point(event.getX(), event.getY() + TIP_BELOW);
+			return tipPlace(event);
 		}
 
 		/** Hides the tooltip as a click does. It shows again once the mouse is still. */
@@ -1154,131 +1945,108 @@ class MakeoverPanel extends PluginPanel
 		}
 	}
 
-	/** A box with a tick while its button is selected. */
-	private static class BoxIcon extends SmoothIcon
-	{
-		private static final int SIZE = 14;
-		private static final int[] TICK_X = {3, 6, 11};
-		private static final int[] TICK_Y = {7, 10, 4};
-
-		private BoxIcon()
-		{
-			super(SIZE, SIZE);
-		}
-
-		@Override
-		void paint(JButton box, Graphics2D graphics)
-		{
-			graphics.setColor(box.isSelected() ? ColorScheme.BRAND_ORANGE : ColorScheme.MEDIUM_GRAY_COLOR);
-			graphics.fillRoundRect(0, 0, SIZE, SIZE, Rounded.CORNER / 2, Rounded.CORNER / 2);
-			if (box.isSelected())
-			{
-				graphics.setColor(Color.WHITE);
-				graphics.setStroke(new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-				graphics.drawPolyline(TICK_X, TICK_Y, TICK_X.length);
-			}
-			else
-			{
-				graphics.setColor(ColorScheme.DARKER_GRAY_COLOR);
-				graphics.fillRoundRect(1, 1, SIZE - 2, SIZE - 2, Rounded.CORNER / 2, Rounded.CORNER / 2);
-			}
-		}
-	}
-
-	/** A switch, to the right and coloured while its button is selected. */
-	private static class SwitchIcon extends SmoothIcon
-	{
-		private static final int WIDE = 32;
-		private static final int HIGH = 18;
-		private static final int EDGE = 2;
-
-		private SwitchIcon()
-		{
-			super(WIDE, HIGH);
-		}
-
-		@Override
-		void paint(JButton button, Graphics2D graphics)
-		{
-			boolean on = button.isSelected();
-			graphics.setColor(on ? ColorScheme.BRAND_ORANGE : ColorScheme.MEDIUM_GRAY_COLOR);
-			graphics.fillRoundRect(0, 0, WIDE, HIGH, HIGH, HIGH);
-			graphics.setColor(on || button.getModel().isRollover() ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR);
-			int knob = HIGH - 2 * EDGE;
-			graphics.fillOval(on ? WIDE - EDGE - knob : EDGE, EDGE, knob, knob);
-		}
-	}
-
-	/** An icon drawn with smooth edges from its own corner. */
+	/** The first item of a saved look's gear, or the icon of the head slot if it has none. */
 	@RequiredArgsConstructor
-	@Getter
-	private abstract static class SmoothIcon implements Icon
+	private class GearIcon implements Icon
 	{
+		private final Supplier<SavedLook> look;
+		@Getter
 		private final int iconWidth;
+		@Getter
 		private final int iconHeight;
 
-		/** Draws it, in a lighter colour under the mouse unless it sets its own. */
-		abstract void paint(JButton button, Graphics2D graphics);
+		/** The picture, by item id or by sprite id below 0. */
+		int key(@Nullable SavedLook of)
+		{
+			return of == null || !of.hasGear() ? -SpriteID.Wornicons.HEAD
+				: of.gear().isEmpty() ? -GearPage.icon(of.slots().iterator().next())
+				: of.gear().values().iterator().next().values().iterator().next();
+		}
 
 		@Override
 		public void paintIcon(Component on, Graphics graphics, int x, int y)
 		{
-			Graphics2D copy = Rounded.smooth(graphics);
-			copy.translate(x, y);
-			JButton button = (JButton) on;
-			copy.setColor(button.getModel().isRollover() ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR);
-			paint(button, copy);
+			SavedLook of = look.get();
+			int key = key(of);
+			BufferedImage picture = gearItems.picture(key);
+			if (picture == null)
+			{
+				return;
+			}
+			if (of == null && key < 0 && on instanceof JButton && ((JButton) on).getModel().isRollover())
+			{
+				picture = GearItems.inColour(picture, Color.WHITE);
+			}
+			Graphics2D copy = (Graphics2D) graphics.create();
+			copy.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+			if (of != null && of.off())
+			{
+				copy.setComposite(AlphaComposite.SrcOver.derive(OFF));
+			}
+			float scale = Math.min(ITEM_LARGER, Math.min((float) iconWidth / picture.getWidth(), (float) iconHeight / picture.getHeight()));
+			int width = Math.round(picture.getWidth() * scale);
+			int height = Math.round(picture.getHeight() * scale);
+			copy.drawImage(picture, x + (iconWidth - width) / 2, y + (iconHeight - height) / 2, width, height, null);
 			copy.dispose();
 		}
 	}
 
-	/** Two bars, or a triangle while its button is selected, lighter under the mouse. */
-	private static class PauseIcon extends SmoothIcon
+	/** A saved look's picture, or its name while it can't be drawn. */
+	@RequiredArgsConstructor
+	private class LookIcon implements Icon
 	{
-		private static final int SIZE = 12;
-		private static final int BAR = 4;
-
-		private PauseIcon()
-		{
-			super(SIZE, SIZE);
-		}
+		private final SavedLook look;
 
 		@Override
-		void paint(JButton button, Graphics2D graphics)
+		public void paintIcon(Component on, Graphics graphics, int x, int y)
 		{
-			if (button.isSelected())
+			BufferedImage picture = look.picture();
+			if (picture != null)
 			{
-				graphics.fillPolygon(new int[]{1, SIZE, 1}, new int[]{0, SIZE / 2, SIZE}, 3);
+				Graphics2D copy = (Graphics2D) graphics.create();
+				if (look.off())
+				{
+					copy.setComposite(AlphaComposite.SrcOver.derive(OFF));
+				}
+				copy.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+				Rounded.fill(copy, new TexturePaint(picture, new Rectangle(x, y, getIconWidth(), getIconHeight())),
+					x, y, getIconWidth(), getIconHeight(), Rounded.CORNER);
+				copy.dispose();
+			}
+			if (look == showing || look.off())
+			{
+				(look.off() ? Icons.eye(MARK, true) : look.locked() ? Icons.lock(MARK, true) : Icons.tick(MARK)).paintIcon(null, graphics, x + TOOL_EDGE, y + TOOL_EDGE);
+			}
+			if (looksAcross == LIST)
+			{
+				// The name and gear are next to it.
 				return;
 			}
-			graphics.fillRect(0, 0, BAR, SIZE);
-			graphics.fillRect(SIZE - BAR, 0, BAR, SIZE);
-		}
-	}
-
-	/** An arrow that goes back round in a circle, lighter under the mouse. */
-	private static class ResetIcon extends SmoothIcon
-	{
-		private static final int SIZE = 14;
-		// Where the arrow starts and how far it goes round, in degrees, and the size of its point.
-		private static final int START = 225;
-		private static final int ROUND = 270;
-		private static final int POINT = 4;
-
-		private ResetIcon()
-		{
-			super(SIZE, SIZE);
+			if (picture == null && look.unseen())
+			{
+				graphics.setFont(FontManager.getRunescapeSmallFont());
+				graphics.setColor(ColorScheme.LIGHT_GRAY_COLOR);
+				int wide = graphics.getFontMetrics().stringWidth(look.name());
+				graphics.drawString(look.name(), x + Math.max(0, (getIconWidth() - wide) / 2), y + getIconHeight() / 2);
+			}
+			if (look.hasGear())
+			{
+				// Up to the item's own size.
+				int wide = Math.min(Constants.ITEM_SPRITE_WIDTH, getIconWidth() * ITEM_WIDE / HeadPreview.SMALL);
+				new GearIcon(() -> look, wide, wide * ITEM_HIGH / ITEM_WIDE).paintIcon(on, graphics, x + getIconWidth() - wide, y);
+			}
 		}
 
 		@Override
-		void paint(JButton button, Graphics2D graphics)
+		public int getIconWidth()
 		{
-			graphics.setStroke(new BasicStroke(2, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
-			graphics.translate(SIZE / 2, SIZE / 2);
-			int radius = SIZE / 2 - 2;
-			graphics.drawArc(-radius, -radius, radius * 2, radius * 2, START, ROUND);
-			graphics.rotate(-Math.toRadians(START + ROUND));
-			graphics.fillPolygon(new int[]{radius - POINT, radius + POINT, radius}, new int[]{0, 0, -POINT - 1}, 3);
+			return getLookSize();
+		}
+
+		@Override
+		public int getIconHeight()
+		{
+			return getLookSize();
 		}
 	}
 }

@@ -10,7 +10,7 @@ import net.runelite.api.gameval.NpcID;
  */
 @Getter
 @RequiredArgsConstructor
-public enum Glasses
+public enum Glasses implements Accessory
 {
 	NONE("None", -1, -1, -1, 0, 0, 0, 0, 0),
 	// Ros's, made for body type B
@@ -29,6 +29,16 @@ public enum Glasses
 	private final int backA;
 	private final int downB;
 	private final int backB;
+
+	int getDown(boolean bodyB)
+	{
+		return bodyB ? downB : downA;
+	}
+
+	int getBack(boolean bodyB)
+	{
+		return bodyB ? backB : backA;
+	}
 
 	/** The name shown in the settings. */
 	@Override

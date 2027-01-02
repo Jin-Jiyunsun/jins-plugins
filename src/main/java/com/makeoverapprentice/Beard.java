@@ -10,7 +10,7 @@ import net.runelite.api.gameval.NpcID;
  */
 @Getter
 @RequiredArgsConstructor
-public enum Beard
+public enum Beard implements Accessory
 {
 	OWN("Your own", -1, -1, -1),
 	NONE("None", -1, -1, -1),

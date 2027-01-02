@@ -8,6 +8,7 @@ import java.awt.event.MouseEvent;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import javax.swing.JComponent;
+import javax.swing.SwingUtilities;
 
 /** A slider over the colours it picks from, one for each step. */
 class StepBar extends JComponent
@@ -46,6 +47,10 @@ class StepBar extends JComponent
 			@Override
 			public void mouseDragged(MouseEvent event)
 			{
+				if (!SwingUtilities.isLeftMouseButton(event))
+				{
+					return;
+				}
 				// The knob goes with the mouse, and to the middle of its step once it's let go.
 				held = Math.max(KNOB, Math.min(getWidth() - KNOB, event.getX()));
 				repaint();
@@ -82,21 +87,26 @@ class StepBar extends JComponent
 	@Override
 	protected void paintComponent(Graphics graphics)
 	{
-		int high = getHeight() - 2 * INSET;
-		// The round ends have the outermost colours.
-		int half = getWidth() / 2;
-		Rounded.fill(graphics, colours.apply(0), 0, INSET, half, high, high);
-		Rounded.fill(graphics, colours.apply(steps - 1), half, INSET, getWidth() - half, high, high);
-		for (int step = 0; step < steps; step++)
-		{
-			graphics.setColor(colours.apply(step));
-			graphics.fillRect(left(step), INSET, left(step + 1) - left(step), high);
-		}
 		int middle = held == -1 ? (left(value) + left(value + 1)) / 2 : held;
+		paintBar(graphics, INSET, getHeight() - 2 * INSET, middle);
 		int top = getHeight() / 2 - KNOB;
 		Rounded.fill(graphics, SHADOW, middle - KNOB - 1, top - 1, 2 * KNOB + 2, 2 * KNOB + 2, 2 * KNOB + 2);
 		Rounded.fill(graphics, Color.WHITE, middle - KNOB, top, 2 * KNOB, 2 * KNOB, 2 * KNOB);
 		int inside = 2 * (KNOB - RING);
 		Rounded.fill(graphics, colours.apply(value), middle - KNOB + RING, top + RING, inside, inside, inside);
+	}
+
+	/** Draws what's behind the knob, which has its middle there. */
+	void paintBar(Graphics graphics, int top, int high, int middle)
+	{
+		// The round ends have the outermost colours.
+		int half = getWidth() / 2;
+		Rounded.fill(graphics, colours.apply(0), 0, top, half, high, high);
+		Rounded.fill(graphics, colours.apply(steps - 1), half, top, getWidth() - half, high, high);
+		for (int step = 0; step < steps; step++)
+		{
+			graphics.setColor(colours.apply(step));
+			graphics.fillRect(left(step), top, left(step + 1) - left(step), high);
+		}
 	}
 }

@@ -2,9 +2,11 @@ package com.makeoverapprentice;
 
 import java.awt.Color;
 import java.util.Arrays;
+import java.util.Map;
 import javax.annotation.Nullable;
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import lombok.RequiredArgsConstructor;
 import net.runelite.api.JagexColor;
 import net.runelite.client.config.ConfigManager;
 
@@ -13,6 +15,7 @@ import net.runelite.client.config.ConfigManager;
  * colour is saved next to it with the RGB it belongs to, and only counts while the setting is still that.
  */
 @Singleton
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 class ColourSettings
 {
 	private static final String EXACT = "Exact";
@@ -28,12 +31,16 @@ class ColourSettings
 
 	// For each setting, the exact colour and its RGB, or null.
 	private volatile int[][] exact = new int[ColourSetting.values().length][];
+	// The colours in a saved look, or null for those in the settings.
+	@Nullable
+	private Map<ColourSetting, Integer> saved;
 
-	@Inject
-	ColourSettings(MakeoverApprenticeConfig config, ConfigManager configManager)
+	/** The colours of a saved look, only to be read. */
+	static ColourSettings of(SavedLook look)
 	{
-		this.config = config;
-		this.configManager = configManager;
+		ColourSettings colours = new ColourSettings(look, null);
+		colours.saved = look.colours();
+		return colours;
 	}
 
 	/** Reads the exact colours again. */
@@ -60,6 +67,10 @@ class ColourSettings
 		if (!setting.isOn(config) && setting.compareTo(ColourSetting.EYES) > 0)
 		{
 			return setting == ColourSetting.WORLD_LEFT_EYE ? get(ColourSetting.WORLD_EYES) : getEyes();
+		}
+		if (saved != null)
+		{
+			return saved.getOrDefault(setting, 0);
 		}
 		Color colour = setting.getColour().apply(config);
 		int[] pair = exact[setting.ordinal()];
@@ -89,6 +100,11 @@ class ColourSettings
 		{
 			set(setting, get(setting));
 		}
+	}
+
+	static int getDefault(ColourSetting setting)
+	{
+		return gameColour(setting.getColour().apply(DEFAULTS));
 	}
 
 	void set(ColourSetting setting, int colour)

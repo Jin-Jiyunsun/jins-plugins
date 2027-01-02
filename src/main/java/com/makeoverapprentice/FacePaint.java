@@ -437,8 +437,7 @@ final class FacePaint
 		for (int i = 0; i < point.from.length; i++)
 		{
 			int corner = point.from[i];
-			double length = Math.sqrt((double) facing[0][corner] * facing[0][corner] + (double) facing[1][corner] * facing[1][corner]
-				+ (double) facing[2][corner] * facing[2][corner]);
+			double length = Meshes.length(facing, corner);
 			sum += length == 0 ? 0 : point.weights[i] * facing[axis][corner] * 256 / length;
 		}
 		return (int) Math.round(sum);

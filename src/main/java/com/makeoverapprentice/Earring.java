@@ -10,7 +10,7 @@ import net.runelite.api.gameval.NpcID;
  */
 @Getter
 @RequiredArgsConstructor
-public enum Earring
+public enum Earring implements Accessory
 {
 	NONE("None", -1, -1, -1, new short[0], false, false, 1),
 	// Adventurer Ada's

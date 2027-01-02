@@ -27,6 +27,7 @@ import net.runelite.api.kit.KitType;
  * The player's own model and where their head is in it. It's only changed while a frame is drawn, and models are asked
  * for as little as possible, as the game takes a while to make them.
  */
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 final class PlayerBody
 {
 	// The Demonic hoods.
@@ -299,13 +300,6 @@ final class PlayerBody
 	private Model model;
 	private Found found;
 
-	@Inject
-	PlayerBody(Client client, HeadBuilder headBuilder)
-	{
-		this.client = client;
-		this.headBuilder = headBuilder;
-	}
-
 	/**
 	 * Finds the player's own head in the model for the frame about to be drawn. Headgear stays on, to be hidden with
 	 * it, as interfaces and other plugins use the same model after the scene.
@@ -469,8 +463,7 @@ final class PlayerBody
 		look = 0;
 		bare = 0;
 		failedTick = -1;
-		Player player = client.getLocalPlayer();
-		PlayerComposition composition = player == null ? null : player.getPlayerComposition();
+		PlayerComposition composition = composition(client);
 		if (told && composition != null)
 		{
 			composition.setHash();
@@ -607,6 +600,14 @@ final class PlayerBody
 			player.setPoseAnimation(pose);
 			player.setPoseAnimationFrame(poseFrame);
 		}
+	}
+
+	/** What the player looks like, or null if they aren't there. */
+	@Nullable
+	static PlayerComposition composition(Client client)
+	{
+		Player player = client.getLocalPlayer();
+		return player == null ? null : player.getPlayerComposition();
 	}
 
 	/** Whether the player wears headgear that hides their hair, which leaves the hair slot empty. */

@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.inject.Inject;
+import lombok.RequiredArgsConstructor;
 import net.runelite.api.AnimationController;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
@@ -13,6 +14,7 @@ import net.runelite.api.Perspective;
 import net.runelite.api.gameval.AnimationID;
 
 /** Makes pictures of the worn head, as it is in dialogue or on the character. */
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 class HeadPreview
 {
 	static final int WIDTH = 226;
@@ -23,7 +25,7 @@ class HeadPreview
 	static final int FULL_TURN = 2048;
 	private static final int TILT = 40;
 	// Drawn larger than it's shown, for smooth edges.
-	private static final int LARGER = 2;
+	static final int LARGER = 2;
 	private static final int DRAWN_WIDTH = WIDTH * LARGER;
 	private static final int DRAWN_HEIGHT = HEIGHT * LARGER;
 
@@ -61,7 +63,12 @@ class HeadPreview
 	private final Client client;
 	private final HeadBuilder headBuilder;
 
+	// The usual size of a saved look's picture, which has less around the head.
+	static final int SMALL = 64;
+	private static final float SMALL_SIZE = 0.32f;
+
 	private HeadPainter painter;
+	private int painterWidth;
 	// The last head, to turn it without building it again, with its size.
 	private Look built;
 	private boolean builtInGame;
@@ -84,13 +91,6 @@ class HeadPreview
 	private int[][] lip = new int[0][];
 	// How many frames it has waited for the animation.
 	private int waited;
-
-	@Inject
-	HeadPreview(Client client, HeadBuilder headBuilder)
-	{
-		this.client = client;
-		this.headBuilder = headBuilder;
-	}
 
 	/** Frees the memory for the pixels and the head. */
 	void forget()
@@ -138,20 +138,33 @@ class HeadPreview
 	@Nullable
 	BufferedImage draw(Look look, int turn, float closer, boolean inGame)
 	{
+		return draw(look, turn, (inGame ? ZOOM_IN_GAME : ZOOM) * closer, inGame, DRAWN_WIDTH, DRAWN_HEIGHT);
+	}
+
+	/** A picture of the head in dialogue for a saved look, or null while its models are loading. */
+	@Nullable
+	BufferedImage drawSmall(Look look, int size)
+	{
+		return draw(look, TURN, ZOOM * SMALL_SIZE * size / SMALL, false, size * LARGER, size * LARGER);
+	}
+
+	@Nullable
+	private BufferedImage draw(Look look, int turn, float zoom, boolean inGame, int width, int height)
+	{
 		if ((!look.equals(built) || inGame != builtInGame) && !build(look, inGame))
 		{
 			return null;
 		}
-		if (painter == null)
+		if (painter == null || width != painterWidth)
 		{
-			painter = new HeadPainter(DRAWN_WIDTH, DRAWN_HEIGHT);
+			painterWidth = width;
+			painter = new HeadPainter(width, height);
 		}
-		float zoom = (inGame ? ZOOM_IN_GAME : ZOOM) * closer;
 		float[][] at = seen(turn);
 		for (int point = 0; point < at[0].length; point++)
 		{
-			at[0][point] = DRAWN_WIDTH / 2f + at[0][point] * zoom / at[2][point];
-			at[1][point] = DRAWN_HEIGHT / 2f + at[1][point] * zoom / at[2][point];
+			at[0][point] = width / 2f + at[0][point] * zoom / at[2][point];
+			at[1][point] = height / 2f + at[1][point] * zoom / at[2][point];
 		}
 		if (hat != null)
 		{

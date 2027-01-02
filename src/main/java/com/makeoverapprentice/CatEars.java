@@ -92,17 +92,10 @@ final class CatEars
 		BitSet filled = new BitSet();
 		for (int side : new int[]{-1, 1})
 		{
-			BitSet moved = new BitSet();
-			BitSet patch = new BitSet();
-			Arrays.stream(Meshes.points(corners, IntStream.range(0, skin.length).filter(face -> skin[face])))
-				.filter(point -> before[point] * side > 0 && before[point] != places[0][point]).forEach(moved::set);
-			for (int face = 0; face < skin.length; face++)
-			{
-				if (skin[face] && Meshes.points(corners, face).anyMatch(moved::get))
-				{
-					Meshes.points(corners, face).forEach(patch::set);
-				}
-			}
+			BitSet moved = Meshes.set(Arrays.stream(Meshes.points(corners, IntStream.range(0, skin.length).filter(face -> skin[face])))
+				.filter(point -> before[point] * side > 0 && before[point] != places[0][point]));
+			BitSet patch = Meshes.set(IntStream.range(0, skin.length).filter(face -> skin[face] && Meshes.points(corners, face).anyMatch(moved::get))
+				.flatMap(face -> Meshes.points(corners, face)));
 			if (moved.isEmpty())
 			{
 				continue;
@@ -143,8 +136,7 @@ final class CatEars
 				}
 			}
 			// Skin left in a corner between that and the hair. Below the ear it would stick out on the cheek.
-			BitSet edge = new BitSet();
-			Arrays.stream(Meshes.points(corners, filled.stream())).filter(point -> places[0][point] * side > 0).forEach(edge::set);
+			BitSet edge = Meshes.set(Arrays.stream(Meshes.points(corners, filled.stream())).filter(point -> places[0][point] * side > 0));
 			for (int face = 0; face < skin.length; face++)
 			{
 				int[] open = Meshes.points(corners, face).filter(point -> !edge.get(point)).toArray();
@@ -353,7 +345,7 @@ final class CatEars
 		for (int other : hair)
 		{
 			double near = 1 / Math.pow(1 + Meshes.away(places, point, places, other), 2);
-			double length = facing[0] == null ? 0 : length(facing, other);
+			double length = facing[0] == null ? 0 : Meshes.length(facing, other);
 			all += near;
 			shade += near * shades[other];
 			for (int axis = 0; axis < normal.length && length > 0; axis++)
@@ -361,17 +353,11 @@ final class CatEars
 				normal[axis] += near * facing[axis][other] / length;
 			}
 		}
-		double length = facing[0] == null ? 0 : length(facing, point);
+		double length = facing[0] == null ? 0 : Meshes.length(facing, point);
 		for (int axis = 0; axis < normal.length && length > 0; axis++)
 		{
 			facing[axis][point] = (int) Math.round(facing[axis][point] * (1 - part) + normal[axis] / all * length * part);
 		}
 		return (int) Math.round(shade / all);
-	}
-
-	private static double length(int[][] facing, int point)
-	{
-		return Math.sqrt((double) facing[0][point] * facing[0][point] + (double) facing[1][point] * facing[1][point]
-			+ (double) facing[2][point] * facing[2][point]);
 	}
 }

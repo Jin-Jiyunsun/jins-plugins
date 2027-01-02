@@ -41,6 +41,12 @@ final class Meshes
 		return new int[][]{model.getVertexNormalsX(), model.getVertexNormalsY(), model.getVertexNormalsZ()};
 	}
 
+	static double length(int[][] facing, int point)
+	{
+		return Math.sqrt((double) facing[0][point] * facing[0][point] + (double) facing[1][point] * facing[1][point]
+			+ (double) facing[2][point] * facing[2][point]);
+	}
+
 	/** The points at the corners of a face. */
 	static IntStream points(int[][] corners, int face)
 	{
@@ -50,15 +56,7 @@ final class Meshes
 	/** The points at the corners of some faces, each once. */
 	static int[] points(int[][] corners, IntStream faces)
 	{
-		BitSet points = new BitSet();
-		faces.forEach(face ->
-		{
-			for (int[] corner : corners)
-			{
-				points.set(corner[face]);
-			}
-		});
-		return points.stream().toArray();
+		return set(faces.flatMap(face -> points(corners, face))).stream().toArray();
 	}
 
 	/** The points of a model's shown faces. */
@@ -96,6 +94,34 @@ final class Meshes
 	static float most(float[] along, int[][] corners, int face)
 	{
 		return Math.max(along[corners[0][face]], Math.max(along[corners[1][face]], along[corners[2][face]]));
+	}
+
+	static float least(float[] three)
+	{
+		return Math.min(three[0], Math.min(three[1], three[2]));
+	}
+
+	static float most(float[] three)
+	{
+		return Math.max(three[0], Math.max(three[1], three[2]));
+	}
+
+	/** Twice the area of a triangle in view, above 0 if it faces the camera. */
+	static float area(float[] x, float[] y)
+	{
+		return (x[0] - x[1]) * (y[2] - y[1]) - (y[0] - y[1]) * (x[2] - x[1]);
+	}
+
+	/** How much a value at a triangle's corners changes along one axis, by their places along the other. */
+	static float slope(float[] value, float[] other, float area)
+	{
+		return area(value, other) / area;
+	}
+
+	/** Some numbers as a set. */
+	static BitSet set(IntStream numbers)
+	{
+		return numbers.collect(BitSet::new, BitSet::set, BitSet::or);
 	}
 
 	/** A copy of the first so many of each list, as a model's own can be longer than its points. */

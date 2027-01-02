@@ -164,21 +164,7 @@ final class HatFit
 		/** Whether there's no face straight up from the middle. */
 		private boolean isOpen()
 		{
-			for (int face = 0; face < count; face++)
-			{
-				double besideY = c[2][face] * b[0][face] - c[0][face] * b[2][face];
-				double ofA = -besideY;
-				double ofB = -(a[2][face] * c[0][face] - a[0][face] * c[2][face]);
-				double ofC = -(b[2][face] * a[0][face] - b[0][face] * a[2][face]);
-				double all = ofA + ofB + ofC;
-				double out = a[0][face] * (c[1][face] * b[2][face] - c[2][face] * b[1][face]) + a[1][face] * besideY
-					+ a[2][face] * (c[0][face] * b[1][face] - c[1][face] * b[0][face]);
-				if (all != 0 && (ofA >= 0 && ofB >= 0 && ofC >= 0 || ofA <= 0 && ofB <= 0 && ofC <= 0) && out / all > 0)
-				{
-					return false;
-				}
-			}
-			return true;
+			return nearest(0, -1, 0, 0) == Double.MAX_VALUE;
 		}
 
 		/** Whether a place is inside these faces, seen from its own height. */

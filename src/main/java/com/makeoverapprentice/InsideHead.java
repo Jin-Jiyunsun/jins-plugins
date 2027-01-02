@@ -11,7 +11,7 @@ class InsideHead
 	// Heights to look from, in degrees, all around the head. One more side is from above.
 	private static final int[] TILTS = {-10, 20, 50};
 	private static final int TURNS = 8;
-	// For each side: the direction to it, and right and up as seen from there.
+	// For each side: right and up as seen from there, and the direction to it.
 	private static final double[][][] SIDES = new double[TILTS.length * TURNS + 1][][];
 	// The most sides a corner can be seen from, and the most if that leaves too few corners.
 	private static final int MOST_SEEN = 2;
@@ -39,9 +39,9 @@ class InsideHead
 			double tilt = Math.toRadians(i / TURNS < TILTS.length ? TILTS[i / TURNS] : 90);
 			double turn = 2 * Math.PI * (i % TURNS + (i / TURNS % 2) / 2.0) / TURNS;
 			SIDES[i] = new double[][]{
-				{Math.cos(tilt) * Math.sin(turn), -Math.sin(tilt), Math.cos(tilt) * Math.cos(turn)},
 				{Math.cos(turn), 0, -Math.sin(turn)},
-				{Math.sin(tilt) * Math.sin(turn), Math.cos(tilt), Math.sin(tilt) * Math.cos(turn)}};
+				{Math.sin(tilt) * Math.sin(turn), Math.cos(tilt), Math.sin(tilt) * Math.cos(turn)},
+				{Math.cos(tilt) * Math.sin(turn), -Math.sin(tilt), Math.cos(tilt) * Math.cos(turn)}};
 		}
 	}
 
@@ -154,7 +154,7 @@ class InsideHead
 			int count = flatten(side);
 			for (int i = 0; i < places.length; i++)
 			{
-				if (seen[i] <= most && !isCovered(Viewpoint.dot(places[i], side[1]), Viewpoint.dot(places[i], side[2]), Viewpoint.dot(places[i], side[0]), count))
+				if (seen[i] <= most && !isCovered(Viewpoint.dot(places[i], side[0]), Viewpoint.dot(places[i], side[1]), Viewpoint.dot(places[i], side[2]), count))
 				{
 					seen[i]++;
 				}
@@ -166,17 +166,10 @@ class InsideHead
 	/** Lays out the faces as seen from a side. Returns how many face it. */
 	private int flatten(double[][] side)
 	{
-		double[] near = side[0];
-		double[] right = side[1];
-		double[] up = side[2];
-		float[] x = rest[0];
-		float[] y = rest[1];
-		float[] z = rest[2];
-		for (int i = 0; i < x.length; i++)
+		for (int i = 0; i < seenAt.length; i++)
 		{
-			seenAt[i * 3] = (float) (x[i] * right[0] + y[i] * right[1] + z[i] * right[2]);
-			seenAt[i * 3 + 1] = (float) (x[i] * up[0] + y[i] * up[1] + z[i] * up[2]);
-			seenAt[i * 3 + 2] = (float) (x[i] * near[0] + y[i] * near[1] + z[i] * near[2]);
+			double[] way = side[i % 3];
+			seenAt[i] = (float) (rest[0][i / 3] * way[0] + rest[1][i / 3] * way[1] + rest[2][i / 3] * way[2]);
 		}
 		int count = 0;
 		for (int face : faces)

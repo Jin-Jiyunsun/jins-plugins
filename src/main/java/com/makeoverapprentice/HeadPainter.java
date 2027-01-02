@@ -91,19 +91,19 @@ class HeadPainter
 		float[] x = triangle[0];
 		float[] y = triangle[1];
 		float[] z = triangle[2];
-		float area = (x[0] - x[1]) * (y[2] - y[1]) - (y[0] - y[1]) * (x[2] - x[1]);
+		float area = Meshes.area(x, y);
 		if (area <= 0)
 		{
 			return;
 		}
 		// How the nearness and shade change to the side and down.
-		float nearSide = side(z, y, area);
-		float nearDown = -side(z, x, area);
-		float shadeSide = side(shades, y, area);
-		float shadeDown = -side(shades, x, area);
+		float nearSide = Meshes.slope(z, y, area);
+		float nearDown = -Meshes.slope(z, x, area);
+		float shadeSide = Meshes.slope(shades, y, area);
+		float shadeDown = -Meshes.slope(shades, x, area);
 		float[] ends = new float[2];
-		int last = Math.min(height, (int) Math.ceil(Math.max(y[0], Math.max(y[1], y[2]))));
-		for (int row = Math.max(0, (int) Math.floor(Math.min(y[0], Math.min(y[1], y[2])))); row < last; row++)
+		int last = Math.min(height, (int) Math.ceil(Meshes.most(y)));
+		for (int row = Math.max(0, (int) Math.floor(Meshes.least(y))); row < last; row++)
 		{
 			Meshes.cross(x, y, row + 0.5f, ends);
 			// The pixels with their middle inside.
@@ -132,12 +132,6 @@ class HeadPainter
 				}
 			}
 		}
-	}
-
-	/** How much a value at a triangle's corners changes along one axis, by their places along the other. */
-	private static float side(float[] value, float[] other, float area)
-	{
-		return ((value[0] - value[1]) * (other[2] - other[1]) - (other[0] - other[1]) * (value[2] - value[1])) / area;
 	}
 
 	/** A game colour as the game draws it, by the brightness in its settings. */

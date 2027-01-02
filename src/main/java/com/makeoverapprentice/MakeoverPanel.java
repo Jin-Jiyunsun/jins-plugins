@@ -20,11 +20,16 @@ import java.awt.RadialGradientPaint;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.TexturePaint;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.StringSelection;
+import java.awt.datatransfer.UnsupportedFlavorException;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -39,6 +44,7 @@ import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.inject.Inject;
 import javax.swing.BorderFactory;
@@ -108,7 +114,6 @@ class MakeoverPanel extends PluginPanel
 	private static final int BUTTON = 30;
 	// The space on each side of a tab's name.
 	private static final int TAB_SIDE = 5;
-	private static final int LONGEST_NAME = 30;
 	// The size of an item on a saved look, three quarters of its own, and of the buttons there.
 	private static final int ITEM_WIDE = 27;
 	private static final int ITEM_HIGH = 24;
@@ -116,6 +121,7 @@ class MakeoverPanel extends PluginPanel
 	private static final int LIST_ITEM = 42;
 	private static final float ITEM_LARGER = 2;
 	private static final int TOOL_ICON = 12;
+	private static final int PLUS = 20;
 	// The same on the largest pictures and in the list, and the room around them.
 	private static final int LARGE_TOOL_ICON = 16;
 	private static final int LIST_TOOL_ICON = 18;
@@ -165,6 +171,9 @@ class MakeoverPanel extends PluginPanel
 	private static final int LIST = 1;
 	private static final int LARGEST = 2;
 	private static final int SMALLEST = 4;
+	// The main look and the one that isn't saved, which can't be dragged, and how far the mouse goes before others are.
+	private static final int FIXED_LOOKS = 2;
+	private static final int DRAG = 5;
 	private static final String LOOKS_ACROSS = "looksAcross";
 
 	// As far as the outline's settings go.
@@ -179,8 +188,10 @@ class MakeoverPanel extends PluginPanel
 	private static final String UNLOCK = "Unlock";
 	private static final String IMPORT = "Add Gear Replacer set...";
 	private static final String RENAME = "Rename...";
-	private static final String REPLACE = "Save current look";
+	private static final String REPLACE = "Overwrite with current look";
 	private static final String DELETE = "Delete...";
+	private static final String COPY = "Copy look to clipboard";
+	private static final String PASTE = "Import look from clipboard";
 
 	private enum Tab
 	{
@@ -261,6 +272,8 @@ class MakeoverPanel extends PluginPanel
 	// How many are next to each other.
 	private volatile int looksAcross = LIST;
 	private SavedLook worn;
+	// The one that isn't saved, or null.
+	private SavedLook unsavedLook;
 	// The saved one that's the same, and the one on the character, which can be another for the gear.
 	private SavedLook picked;
 	private SavedLook showing;
@@ -315,14 +328,7 @@ class MakeoverPanel extends PluginPanel
 			}, updates));
 		}
 		top.add(heads);
-		JButton undo = bare(Icons.undo(), "Revert to previous look", () ->
-		{
-			save();
-			looks.undo();
-			refresh();
-		});
-		updates.add(() -> undo.setVisible(looks.canUndo()));
-		picture = new Picture(undo);
+		picture = new Picture();
 		top.add(picture);
 		top.add(gearLine);
 		updates.add(this::showGearLine);
@@ -372,6 +378,7 @@ class MakeoverPanel extends PluginPanel
 		holder.setBorder(new EmptyBorder(0, BORDER, 0, BORDER));
 		// Keeps the rows at the top.
 		holder.add(content, BorderLayout.NORTH);
+		addMenu(holder, () -> tab == Tab.LOOKS ? otherMenu(null) : null);
 		styles = scroll(holder);
 		styles.setPreferredSize(new Dimension(0, LEAST));
 
@@ -467,7 +474,6 @@ class MakeoverPanel extends PluginPanel
 		if (this.bodyB != bodyB)
 		{
 			this.bodyB = bodyB;
-			looks.forget();
 			closeGear();
 			hairTab = bodyB ? Tab.HAIR : hairTab;
 			openTab(bodyB && tab == Tab.BEARD ? Tab.HAIR : tab);
@@ -653,11 +659,11 @@ class MakeoverPanel extends PluginPanel
 			case HAIR:
 				if (bodyB)
 				{
-					addPictures("hair_b", "headBodyTypeB", BodyTypeBHead.values(), BodyTypeBHead::getName, config::headBodyTypeB);
+					addHair("hair_b", "headBodyTypeB", BodyTypeBHead.values(), BodyTypeBHead::getName, config::headBodyTypeB);
 				}
 				else
 				{
-					addPictures("hair_a", "headBodyTypeA", BodyTypeAHead.values(), BodyTypeAHead::getName, config::headBodyTypeA);
+					addHair("hair_a", "headBodyTypeA", BodyTypeAHead.values(), BodyTypeAHead::getName, config::headBodyTypeA);
 				}
 				break;
 			case BEARD:
@@ -755,6 +761,15 @@ class MakeoverPanel extends PluginPanel
 		return setting.isOn(config) ? colours.get(setting) : -1;
 	}
 
+	/** Adds the hairstyles, with the game's own in a section below the others. */
+	private <T extends Enum<T> & Head> void addHair(String folder, String key, T[] values, Function<T, String> name, Supplier<T> current)
+	{
+		int vanilla = (int) Stream.of(values).filter(head -> !head.isVanilla()).count();
+		addPictures(folder, key, Arrays.copyOf(values, vanilla), name, current);
+		addSection("Vanilla", "Reset the hairstyle", () -> reset(key));
+		addPictures(folder, key, Arrays.copyOfRange(values, vanilla, values.length), name, current);
+	}
+
 	/** Adds a grid of pictures to pick a setting's value from. */
 	private <T extends Enum<T>> void addPictures(String folder, String key, T[] values, Function<T, String> name, Supplier<T> current)
 	{
@@ -777,13 +792,14 @@ class MakeoverPanel extends PluginPanel
 		content.add(tiles);
 	}
 
-	/** Adds the saved looks, after a button that saves the one in the settings. */
+	/** Adds the saved looks, after the main one and the one that isn't saved. */
 	private void addLooks()
 	{
 		shownVersion = looks.getVersion();
 		List<SavedLook> saved = looks.get(bodyB);
 		looksAcross = readAcross();
 		JPanel sizes = panel(new FlowLayout(FlowLayout.RIGHT, GAP * 2, 0));
+		sizes.add(bare(Icons.clipboard(), PASTE, this::paste));
 		sizes.add(sizeButton(true));
 		sizes.add(sizeButton(false));
 		JPanel heading = panel(new BorderLayout());
@@ -796,50 +812,132 @@ class MakeoverPanel extends PluginPanel
 		SavedLook main = looks.getMain(bodyB);
 		List<SavedLook> all = new ArrayList<>(saved);
 		all.add(main);
-		shownLooks = all;
 		tabUpdates.add(() ->
 		{
 			worn = looks.worn(bodyB);
-			picked = looks.getPicked(bodyB);
+			unsavedLook = looks.getUnsaved(bodyB);
+			List<SavedLook> shown = new ArrayList<>(all);
+			if (unsavedLook != null)
+			{
+				shown.add(unsavedLook);
+			}
+			shownLooks = shown;
+			picked = worn.equals(unsavedLook) ? unsavedLook : looks.getPicked(bodyB);
 			SavedLook forGear = gearLooks.getLook();
 			// That one is a copy.
 			showing = forGear == null ? picked : shownLooks.stream().filter(look -> forGear.locked() ? look.locked() : look.hasGear() && !look.off()
 				&& look.name().equals(forGear.name()) && look.equals(forGear)).findFirst().orElse(null);
 		});
 		tiles.add(lookTile(main, size));
-		JButton add = button(null, Icons.plus(), () -> false, () -> looks.add(looks.worn(bodyB)), tabUpdates);
-		add.setPreferredSize(new Dimension(size, size));
+		tiles.add(unsavedTile(size));
+		saved.forEach(look ->
+		{
+			JButton tile = lookTile(look, size);
+			addDrag(tile, look);
+			tiles.add(tile);
+		});
+		content.add(tiles);
+	}
+
+	/** The look that isn't saved, with a button to do so, or only a plus while there's none, which can copy the main look. */
+	private JButton unsavedTile(int size)
+	{
+		boolean isList = looksAcross == LIST;
+		Icon plus = Icons.plus(PLUS);
+		Icon icon = new LookIcon(() -> unsavedLook);
+		JButton tile = button(null, plus, () -> unsavedLook != null && unsavedLook == showing, () ->
+		{
+			if (unsavedLook != null)
+			{
+				putOn(unsavedLook);
+			}
+			else
+			{
+				looks.add(looks.worn(bodyB));
+			}
+		}, tabUpdates);
+		tile.setPreferredSize(new Dimension(size, size));
+		JButton add = bare(isList ? plus : Icons.plus(looksAcross == SMALLEST ? TOOL_ICON : LARGE_TOOL_ICON), null, () -> looks.add(unsavedLook));
+		add.addMouseListener(new MouseAdapter()
+		{
+			// The look stays lit under its button.
+			@Override
+			public void mouseEntered(MouseEvent event)
+			{
+				tile.getModel().setRollover(true);
+			}
+
+			@Override
+			public void mouseExited(MouseEvent event)
+			{
+				tile.getModel().setRollover(false);
+			}
+		});
+		addMenu(tile, () -> otherMenu(unsavedLook));
+		addMenu(add, () -> otherMenu(unsavedLook));
+		JPanel over = new JPanel(new BorderLayout());
+		over.setOpaque(false);
+		tile.setLayout(new BorderLayout(BORDER, 0));
+		if (isList)
+		{
+			JLabel name = label("Unsaved look");
+			name.setForeground(Color.WHITE);
+			name.setVerticalAlignment(JLabel.TOP);
+			name.setBorder(new EmptyBorder(BORDER, 0, 0, 0));
+			add.setPreferredSize(new Dimension(LIST_ITEM + BORDER, 0));
+			over.add(new JLabel(icon), BorderLayout.WEST);
+			over.add(name, BorderLayout.CENTER);
+			over.add(add, BorderLayout.EAST);
+			((BorderLayout) over.getLayout()).setHgap(BORDER);
+			tile.add(over, BorderLayout.CENTER);
+		}
+		else
+		{
+			add.setBorder(new EmptyBorder(TOOL_EDGE, TOOL_EDGE, TOOL_EDGE, TOOL_EDGE));
+			over.add(add, BorderLayout.EAST);
+			((TipButton) tile).pill = add;
+			tile.add(over, BorderLayout.NORTH);
+		}
 		tabUpdates.add(() ->
 		{
-			boolean isSaved = saved.contains(worn);
-			add.setEnabled(!isSaved && !looks.isFull(bodyB));
-			add.setToolTipText(isSaved ? "This look is saved"
-				: looks.isFull(bodyB) ? "You can save up to " + SavedLooks.MOST + " looks" : "Save your look");
+			boolean there = unsavedLook != null;
+			boolean full = looks.isFull(bodyB);
+			boolean isCopy = !there && looks.get(bodyB).contains(worn);
+			String save = full ? "You can save up to " + SavedLooks.MOST + " looks" : "Save your look";
+			over.setVisible(there);
+			tile.setEnabled(there || !isCopy && !full);
+			tile.setIcon(!there ? plus : isList ? null : icon);
+			add.setEnabled(!full);
+			add.setToolTipText(save);
+			showPicked(tile, unsavedLook, there ? "Unsaved look" : isCopy ? "This look is saved" : save);
 		});
-		tiles.add(add);
-		saved.forEach(look -> tiles.add(lookTile(look, size)));
-		content.add(tiles);
+		return tile;
+	}
+
+	private void putOn(SavedLook look)
+	{
+		looks.putOn(look);
+		refresh();
+	}
+
+	/** Gives a look its tooltip, and an outline if another one shows over it. */
+	private void showPicked(JButton tile, @Nullable SavedLook look, String tip)
+	{
+		boolean under = look != null && look == picked && look != showing;
+		tile.setToolTipText(!under ? tip : look.name() + (showing != null && showing.locked() ? ": back when you unlock " + showing.name()
+			: ": back when you change your gear"));
+		if (under)
+		{
+			tile.setBorder(UNDER);
+		}
 	}
 
 	private JButton lookTile(SavedLook look, int size)
 	{
 		boolean isList = looksAcross == LIST;
-		JButton tile = button(null, isList ? null : new LookIcon(look), () -> look == showing, () ->
-		{
-			looks.putOn(look);
-			refresh();
-		}, tabUpdates);
+		JButton tile = button(null, isList ? null : new LookIcon(() -> look), () -> look == showing, () -> putOn(look), tabUpdates);
 		String tip = look.main() ? "Main look: what you wear without another look" : look.off() ? look.name() + " (disabled)" : look.name();
-		tabUpdates.add(() ->
-		{
-			boolean under = look == picked && look != showing;
-			tile.setToolTipText(!under ? tip : look.name() + (showing != null && showing.locked() ? ": back when you unlock " + showing.name()
-				: ": back when you change your gear"));
-			if (under)
-			{
-				tile.setBorder(UNDER);
-			}
-		});
+		tabUpdates.add(() -> showPicked(tile, look, tip));
 		tile.setPreferredSize(new Dimension(size, size));
 		addMenu(tile, () -> menu(look));
 		JLabel item = new JLabel(look.hasGear() ? new GearIcon(() -> look, LIST_ITEM, LIST_ITEM) : null);
@@ -854,6 +952,64 @@ class MakeoverPanel extends PluginPanel
 			tile.add(tools, BorderLayout.SOUTH);
 		}
 		return tile;
+	}
+
+	/** Lets the mouse drag a saved look to another place. The main and the unsaved one stay first. */
+	private void addDrag(JButton tile, SavedLook look)
+	{
+		tile.setAutoscrolls(true);
+		MouseAdapter drag = new MouseAdapter()
+		{
+			private Point start;
+			private int from;
+			private boolean dragging;
+
+			@Override
+			public void mousePressed(MouseEvent event)
+			{
+				start = SwingUtilities.isLeftMouseButton(event) ? event.getPoint() : null;
+				from = tile.getParent().getComponentZOrder(tile);
+				dragging = false;
+			}
+
+			@Override
+			public void mouseDragged(MouseEvent event)
+			{
+				if (start == null || !dragging && start.distance(event.getPoint()) < DRAG)
+				{
+					return;
+				}
+				dragging = true;
+				showTools(null);
+				// Lit, but letting go isn't a click.
+				tile.getModel().setArmed(false);
+				tile.getModel().setPressed(false);
+				tile.getModel().setRollover(true);
+				Container tiles = tile.getParent();
+				Point at = SwingUtilities.convertPoint(tile, event.getPoint(), tiles);
+				int to = tiles.getComponentZOrder(tiles.getComponentAt(at));
+				if (to >= 0)
+				{
+					tiles.setComponentZOrder(tile, Math.max(FIXED_LOOKS, to));
+					tiles.doLayout();
+					tiles.repaint();
+				}
+				((JComponent) tiles).scrollRectToVisible(new Rectangle(at.x, at.y, 1, 1));
+			}
+
+			@Override
+			public void mouseReleased(MouseEvent event)
+			{
+				int to = tile.getParent().getComponentZOrder(tile);
+				if (dragging && to != from)
+				{
+					looks.move(look, to - FIXED_LOOKS);
+				}
+				dragging = false;
+			}
+		};
+		tile.addMouseListener(drag);
+		tile.addMouseMotionListener(drag);
 	}
 
 	private JButton sizeButton(boolean larger)
@@ -891,6 +1047,8 @@ class MakeoverPanel extends PluginPanel
 		if (look.main())
 		{
 			addReplace(menu, look);
+			addCopy(menu, look);
+			addImport(menu);
 			return menu;
 		}
 		menu.add(GEAR).addActionListener(event -> openGear(look));
@@ -902,8 +1060,80 @@ class MakeoverPanel extends PluginPanel
 		menu.add(look.off() ? TURN_ON : TURN_OFF).addActionListener(event -> looks.turn(look, look.off()));
 		menu.add(RENAME).addActionListener(event -> rename(look));
 		addReplace(menu, look);
+		addCopy(menu, look);
 		menu.add(DELETE).addActionListener(event -> delete(look));
+		addImport(menu);
 		return menu;
+	}
+
+	/** What a right click on the unsaved look, the plus or the space around the looks offers. */
+	private JPopupMenu otherMenu(@Nullable SavedLook look)
+	{
+		JPopupMenu menu = new JPopupMenu();
+		if (look != null)
+		{
+			addCopy(menu, look);
+		}
+		addImport(menu);
+		return menu;
+	}
+
+	/** What doesn't go by the look that was clicked. */
+	private void addImport(JPopupMenu menu)
+	{
+		if (menu.getComponentCount() > 0)
+		{
+			menu.addSeparator();
+		}
+		menu.add(PASTE).addActionListener(event -> paste());
+		menu.add("Copy all looks to clipboard").addActionListener(event -> copy(looks.copyAll()));
+	}
+
+	private void addCopy(JPopupMenu menu, SavedLook look)
+	{
+		menu.add(COPY).addActionListener(event -> copy(looks.copy(look)));
+	}
+
+	private void copy(String text)
+	{
+		try
+		{
+			getToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+		}
+		catch (IllegalStateException e)
+		{
+			tell("Another program is using your clipboard. Try again.");
+		}
+	}
+
+	private void paste()
+	{
+		String text;
+		try
+		{
+			text = (String) getToolkit().getSystemClipboard().getData(DataFlavor.stringFlavor);
+		}
+		catch (UnsupportedFlavorException | IOException | IllegalStateException e)
+		{
+			// There's no text, which is told like any other that isn't a look.
+			text = "";
+		}
+		String told = looks.paste(text, bodyB);
+		if (looks.getVersion() != shownVersion)
+		{
+			refresh();
+			// They're at the top.
+			SwingUtilities.invokeLater(() -> styles.getVerticalScrollBar().setValue(0));
+		}
+		if (told != null)
+		{
+			tell(told);
+		}
+	}
+
+	private void tell(String text)
+	{
+		JOptionPane.showMessageDialog(this, text, "Saved looks", JOptionPane.PLAIN_MESSAGE);
 	}
 
 	private void addReplace(JPopupMenu menu, SavedLook look)
@@ -928,7 +1158,7 @@ class MakeoverPanel extends PluginPanel
 		rest.add(item, BorderLayout.EAST);
 		rest.add(tools, BorderLayout.SOUTH);
 		tile.setLayout(new BorderLayout(BORDER, 0));
-		tile.add(new JLabel(new LookIcon(look)), BorderLayout.WEST);
+		tile.add(new JLabel(new LookIcon(() -> look)), BorderLayout.WEST);
 		tile.add(rest, BorderLayout.CENTER);
 	}
 
@@ -940,7 +1170,7 @@ class MakeoverPanel extends PluginPanel
 	private JPanel tools(JButton tile, SavedLook look, JLabel item)
 	{
 		int across = looksAcross == LIST ? LIST_TOOLS : GRID_TOOLS;
-		JPanel tools = new Rounded.Box(new GridLayout(0, across), TOOLS_BACK)
+		JPanel tools = new JPanel(new GridLayout(0, across))
 		{
 			@Override
 			public void setVisible(boolean visible)
@@ -951,7 +1181,9 @@ class MakeoverPanel extends PluginPanel
 		};
 		int size = looksAcross == LIST ? LIST_TOOL_ICON : looksAcross == LARGEST ? LARGE_TOOL_ICON
 			: looksAcross == SMALLEST ? SMALL_TOOL_ICON : TOOL_ICON;
+		tools.setOpaque(false);
 		tools.setVisible(false);
+		((TipButton) tile).pill = tools;
 		tools.add(bare(Icons.lock(size, look.locked()), look.locked() ? UNLOCK : LOCK, () -> looks.lock(look, !look.locked())));
 		if (!look.main())
 		{
@@ -1026,6 +1258,7 @@ class MakeoverPanel extends PluginPanel
 	{
 		tools.setVisible(shown);
 		tileOf(tools).getModel().setRollover(shown);
+		tileOf(tools).repaint();
 	}
 
 	private static JButton tileOf(JPanel tools)
@@ -1092,13 +1325,13 @@ class MakeoverPanel extends PluginPanel
 		String text = name == null ? "" : name.toString().trim();
 		if (!text.isEmpty())
 		{
-			looks.rename(look, text.substring(0, Math.min(LONGEST_NAME, text.length())));
+			looks.rename(look, text.substring(0, Math.min(SavedLooks.LONGEST_NAME, text.length())));
 		}
 	}
 
 	private void replace(SavedLook look)
 	{
-		if (isSure("Save your current look over " + look.name() + "?"))
+		if (isSure("Overwrite " + look.name() + " with your current look?"))
 		{
 			looks.replace(look, looks.worn(bodyB));
 		}
@@ -1421,6 +1654,8 @@ class MakeoverPanel extends PluginPanel
 		{
 			configManager.unsetConfiguration(MakeoverApprenticeConfig.GROUP, key);
 		}
+		// RuneLite's settings page can't show one without a value.
+		configManager.setDefaultConfiguration(config, false);
 	}
 
 	private void set(String key, Object value)
@@ -1617,9 +1852,10 @@ class MakeoverPanel extends PluginPanel
 			@Override
 			public void mouseReleased(MouseEvent event)
 			{
-				if (SwingUtilities.isRightMouseButton(event))
+				JPopupMenu shown = SwingUtilities.isRightMouseButton(event) ? menu.get() : null;
+				if (shown != null)
 				{
-					menu.get().show(to, event.getX(), event.getY());
+					shown.show(to, event.getX(), event.getY());
 				}
 			}
 		});
@@ -1739,7 +1975,7 @@ class MakeoverPanel extends PluginPanel
 		// Where the mouse was.
 		private int mouseX;
 
-		private Picture(JButton undo)
+		private Picture()
 		{
 			setPreferredSize(new Dimension(HeadPreview.WIDTH, HeadPreview.HEIGHT));
 			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -1774,7 +2010,7 @@ class MakeoverPanel extends PluginPanel
 			addMouseWheelListener(mouse);
 
 			JButton back = bare(Icons.reset(), "Reset the angle and zoom", this::reset);
-			for (JButton button : new JButton[]{back, pause, undo})
+			for (JButton button : new JButton[]{back, pause})
 			{
 				button.setPreferredSize(new Dimension(BUTTON, BUTTON));
 			}
@@ -1784,11 +2020,7 @@ class MakeoverPanel extends PluginPanel
 			right.setOpaque(false);
 			right.add(pause);
 			right.add(back);
-			JPanel bottom = new JPanel(new BorderLayout());
-			bottom.setOpaque(false);
-			bottom.add(undo, BorderLayout.WEST);
-			bottom.add(right, BorderLayout.EAST);
-			add(bottom, BorderLayout.SOUTH);
+			add(right, BorderLayout.SOUTH);
 		}
 
 		/** Frees the memory for its pictures. */
@@ -1883,6 +2115,8 @@ class MakeoverPanel extends PluginPanel
 		private Color chosenBack = CHOSEN_BACK;
 		private Border plainBorder = PLAIN;
 		private Border chosenBorder = CHOSEN;
+		// What's in it that gets a dark background, up to this button's own edge.
+		private JComponent pill;
 
 		private TipButton(@Nullable String text, @Nullable Icon icon)
 		{
@@ -1913,6 +2147,12 @@ class MakeoverPanel extends PluginPanel
 			}
 			super.paintComponent(copy);
 			copy.dispose();
+			if (pill != null && pill.isVisible() && pill.getParent().isVisible())
+			{
+				Rectangle back = SwingUtilities.convertRectangle(pill.getParent(), pill.getBounds(), this);
+				back.grow(getInsets().right, getInsets().bottom);
+				Rounded.fill(graphics, TOOLS_BACK, back.x, back.y, back.width, back.height, Rounded.CORNER);
+			}
 		}
 
 		@Override
@@ -1995,11 +2235,16 @@ class MakeoverPanel extends PluginPanel
 	@RequiredArgsConstructor
 	private class LookIcon implements Icon
 	{
-		private final SavedLook look;
+		private final Supplier<SavedLook> shown;
 
 		@Override
 		public void paintIcon(Component on, Graphics graphics, int x, int y)
 		{
+			SavedLook look = shown.get();
+			if (look == null)
+			{
+				return;
+			}
 			BufferedImage picture = look.picture();
 			if (picture != null)
 			{

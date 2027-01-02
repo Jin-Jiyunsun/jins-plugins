@@ -870,14 +870,11 @@ public class MakeoverApprenticePlugin extends Plugin
 			// Headgear that hides the hair, and players without a body, stay as the game shows them.
 			return null;
 		}
-		if (head.isNone())
+		if (head.isNone() && !hasOwnHair(composition))
 		{
-			if (!hasOwnHair(composition))
-			{
-				return null;
-			}
-			head = ownHead(composition);
+			return null;
 		}
+		head = copied(head, ownHead(composition));
 		Hat hat = hat(composition);
 		if (hat == null && loadingHat != null && client.getGameCycle() - loadingSince >= HAT_LOADING)
 		{
@@ -901,7 +898,7 @@ public class MakeoverApprenticePlugin extends Plugin
 		}
 		Look worn = gearLooks.getLook() == null || built == null ? built : wantedLook(composition, config, colours);
 		Head head = chosenHead(composition, config);
-		return worn != null || head.isNone() ? worn : look(composition, head, null, false, config, colours);
+		return worn != null || head.isNone() ? worn : look(composition, copied(head, ownHead(composition).bare()), null, false, config, colours);
 	}
 
 	/** A saved look as it would be on the player without headgear, or null if it can't be shown right now. */
@@ -914,15 +911,17 @@ public class MakeoverApprenticePlugin extends Plugin
 			return null;
 		}
 		Head head = saved.bodyB() ? saved.headBodyTypeB() : saved.headBodyTypeA();
-		if (head.isNone())
+		if (head.isNone() && !hasOwnHair(composition))
 		{
-			if (!hasOwnHair(composition))
-			{
-				return null;
-			}
-			head = ownHead(composition).bare();
+			return null;
 		}
-		return look(composition, head, null, false, saved, ColourSettings.of(saved));
+		return look(composition, copied(head, ownHead(composition).bare()), null, false, saved, ColourSettings.of(saved));
+	}
+
+	/** A chosen head, as a copy of the player's own if it's that one or a vanilla hairstyle. */
+	private static Head copied(Head head, OwnHead own)
+	{
+		return head.isNone() ? own : head.isVanilla() ? own.with(head) : head;
 	}
 
 	/** Whether the player's own hair and its colours are known. A transmogged helmet can leave the hair slot empty. */
@@ -1730,6 +1729,7 @@ public class MakeoverApprenticePlugin extends Plugin
 			{
 				ready &= loaded(head.getNpcId(), piece);
 			}
+			ready &= !head.isVanilla() || headBuilder.loadHat(new Hat(PlayerComposition.KIT_OFFSET + head.getKit(), null), head.isBodyTypeB());
 		}
 		for (Accessory worn : new Accessory[]{config.beardBodyTypeA(), config.glasses(), config.earring(), config.pipe()})
 		{

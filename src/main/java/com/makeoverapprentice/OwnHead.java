@@ -1,8 +1,9 @@
 package com.makeoverapprentice;
 
 import lombok.Value;
+import net.runelite.api.PlayerComposition;
 
-/** The player's own head, to make a copy of. */
+/** The player's own head, to make a copy of, or the same with another of the game's hairstyles. */
 @Value
 class OwnHead implements Head
 {
@@ -13,6 +14,13 @@ class OwnHead implements Head
 	short[][] colours;
 	/** The colours of the hair, as in Look. */
 	int hair;
+
+	/** The same with a vanilla hairstyle. No look has these colours, so it never counts as unchanged. */
+	OwnHead with(Head vanilla)
+	{
+		int kit = worn[0] == 0 ? vanilla.getKit() : vanilla.getKitUnderHats();
+		return new OwnHead(bodyTypeB, new int[]{worn[0], PlayerComposition.KIT_OFFSET + kit, worn[2]}, new short[][]{colours[0], null, colours[2]}, 0);
+	}
 
 	/** The same without the beard. */
 	OwnHead shaven()

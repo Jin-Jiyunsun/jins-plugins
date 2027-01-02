@@ -9,6 +9,7 @@ import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.geom.Area;
 import java.awt.geom.QuadCurve2D;
+import java.awt.geom.RoundRectangle2D;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.Icon;
@@ -112,19 +113,6 @@ final class Icons implements Icon
 		});
 	}
 
-	/** An arrow that turns back to the left. */
-	static Icon undo()
-	{
-		return new Icons(14, 14, (button, graphics) ->
-		{
-			line(graphics, 2, false);
-			graphics.drawLine(4, 4, 9, 4);
-			graphics.drawArc(5, 4, 8, 8, -90, 180);
-			graphics.drawLine(4, 12, 9, 12);
-			triangle(graphics, 0, 4, 5, 0, 5, 8);
-		});
-	}
-
 	/** An arrow that goes back round in a circle. */
 	static Icon reset()
 	{
@@ -139,13 +127,30 @@ final class Icons implements Icon
 		});
 	}
 
-	static Icon plus()
+	static Icon plus(int size)
 	{
-		return new Icons(20, 20, (button, graphics) ->
+		return new Icons(size, size, (button, graphics) ->
 		{
+			graphics.scale(size / 20.0, size / 20.0);
 			line(graphics, 3, true);
 			graphics.drawLine(10, 3, 10, 17);
 			graphics.drawLine(3, 10, 17, 10);
+		});
+	}
+
+	/** A clipboard with a few lines of text. */
+	static Icon clipboard()
+	{
+		return new Icons(12, 14, (button, graphics) ->
+		{
+			Area board = new Area(new RoundRectangle2D.Float(0, 2, 12, 12, 3, 3));
+			board.subtract(new Area(new Rectangle(2, 5, 8, 7)));
+			for (int row = 6; row < 12; row += 2)
+			{
+				board.add(new Area(new Rectangle(3, row, 6, 1)));
+			}
+			graphics.fill(board);
+			graphics.fillRoundRect(3, 0, 6, 5, 2, 2);
 		});
 	}
 

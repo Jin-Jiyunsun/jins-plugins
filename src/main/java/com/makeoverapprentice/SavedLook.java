@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -155,7 +156,7 @@ class SavedLook implements MakeoverApprenticeConfig
 	/** Fills in default colours, and what couldn't be read, such as a style that no longer exists. */
 	SavedLook repaired()
 	{
-		name = or(name, "");
+		name = name == null || isHtml(name) ? "" : name;
 		headBodyTypeA = or(headBodyTypeA, BodyTypeAHead.NONE);
 		beardBodyTypeA = or(beardBodyTypeA, Beard.OWN);
 		headBodyTypeB = or(headBodyTypeB, BodyTypeBHead.NONE);
@@ -168,9 +169,12 @@ class SavedLook implements MakeoverApprenticeConfig
 		colours = or(colours, new LinkedHashMap<>());
 		colours.keySet().removeIf(Objects::isNull);
 		colours.values().removeIf(Objects::isNull);
+		colours.replaceAll((setting, colour) -> colour & 0xFFFF);
 		gear = or(gear, new LinkedHashMap<>());
 		gear.values().removeIf(Objects::isNull);
-		gear.values().forEach(items -> items.values().removeIf(Objects::isNull));
+		// Names from others mustn't be read as HTML, which can load things.
+		gear.values().forEach(items -> items.entrySet().removeIf(item -> item.getKey() == null || isHtml(item.getKey())
+			|| item.getValue() == null || item.getValue() <= 0 || item.getValue() > 0xFFFF));
 		gear.entrySet().removeIf(slot -> slot.getKey() == null || slot.getValue().isEmpty());
 		any = or(any, new LinkedHashSet<>());
 		any.removeIf(Objects::isNull);
@@ -184,6 +188,36 @@ class SavedLook implements MakeoverApprenticeConfig
 			}
 		}
 		return this;
+	}
+
+	private static boolean isHtml(String text)
+	{
+		return text.toLowerCase(Locale.ROOT).startsWith("<html");
+	}
+
+	/** Makes it one to give to others, which can't show by itself for being locked. */
+	SavedLook toShared(boolean withGear)
+	{
+		// The main look's name is only for that one.
+		name = main ? "" : name;
+		main = false;
+		off = false;
+		locked = false;
+		if (!withGear)
+		{
+			gear.clear();
+			any.clear();
+			empty.clear();
+			everySlot = false;
+		}
+		return this;
+	}
+
+	/** Whether another looks the same for the same gear, and has the same name if this has one. */
+	boolean isSame(SavedLook other)
+	{
+		return equals(other) && (name.isEmpty() || name.equals(other.name)) && gear.equals(other.gear)
+			&& any.equals(other.any) && empty.equals(other.empty) && everySlot == other.everySlot;
 	}
 
 	/** Takes over the name and gear of another. */

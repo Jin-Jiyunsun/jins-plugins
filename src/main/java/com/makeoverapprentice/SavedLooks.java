@@ -5,11 +5,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -38,8 +36,12 @@ class SavedLooks
 	/** How much gear each can have, so the setting stays small enough. */
 	static final int MOST_GEAR = 50;
 	private static final String NAME = "Look ";
-	// How many looks can be gone back to.
-	private static final int MOST_UNDONE = 20;
+	private static final String UNSAVED_NAME = "Unsaved look";
+	static final int LONGEST_NAME = 30;
+	// What copied looks start with, so nothing else is taken for one.
+	private static final String SHARED = "Makeover Apprentice: ";
+	// The last look of each body type that another replaced before it was saved.
+	private static final String UNSAVED = "unsavedLooks";
 
 	private final MakeoverApprenticeConfig config;
 	private final ColourSettings colours;
@@ -52,7 +54,8 @@ class SavedLooks
 	private List<SavedLook> looks;
 	// Goes up with every change to them.
 	private int version;
-	private final Deque<SavedLook> before = new ArrayDeque<>();
+	// The one that was last asked for, with its picture.
+	private SavedLook unsaved;
 	// The last one that was put on or saved, as others can look the same.
 	private SavedLook picked;
 
@@ -165,12 +168,55 @@ class SavedLooks
 	/** Changes the list and saves it. */
 	private void change(Consumer<List<SavedLook>> how)
 	{
+		List<SavedLook> kept = readUnsaved();
+		// The one in the settings has replaced it.
+		boolean older = kept.removeIf(look -> !isSaved(worn(look.bodyB())));
 		List<SavedLook> changed = new ArrayList<>(all());
 		how.accept(changed);
 		looks = changed;
 		version++;
 		saved = write(changed);
 		configManager.setConfiguration(MakeoverApprenticeConfig.GROUP, KEY, saved);
+		if (kept.removeIf(this::isSaved) || older)
+		{
+			writeUnsaved(kept);
+		}
+	}
+
+	private List<SavedLook> readUnsaved()
+	{
+		return new ArrayList<>(read(configManager.getConfiguration(MakeoverApprenticeConfig.GROUP, UNSAVED)));
+	}
+
+	private void writeUnsaved(List<SavedLook> list)
+	{
+		configManager.setConfiguration(MakeoverApprenticeConfig.GROUP, UNSAVED, write(list));
+	}
+
+	private boolean isSaved(SavedLook look)
+	{
+		return all().contains(look);
+	}
+
+	/** The look in the settings if it isn't saved, or else the last one that wasn't. Null if there's none. */
+	@Nullable
+	SavedLook getUnsaved(boolean bodyB)
+	{
+		SavedLook worn = worn(bodyB);
+		SavedLook now = !isSaved(worn) ? worn
+			: readUnsaved().stream().filter(look -> look.bodyB() == bodyB && !isSaved(look)).findFirst().orElse(null);
+		if (now == null)
+		{
+			unsaved = null;
+		}
+		else if (!now.equals(unsaved))
+		{
+			now.name(UNSAVED_NAME);
+			// Until the new picture is drawn.
+			now.picture(unsaved == null || unsaved.bodyB() != bodyB ? null : unsaved.picture());
+			unsaved = now;
+		}
+		return unsaved;
 	}
 
 	/** A number that's different once the looks have changed. */
@@ -184,6 +230,7 @@ class SavedLooks
 	void forgetPictures()
 	{
 		all().forEach(look -> look.picture(null));
+		unsaved = null;
 	}
 
 	/** The look in the settings. */
@@ -212,15 +259,112 @@ class SavedLooks
 		{
 			return;
 		}
-		List<String> names = all().stream().map(SavedLook::name).collect(Collectors.toList());
+		picked = look;
+		change(list ->
+		{
+			number(look, list);
+			list.add(look);
+		});
+	}
+
+	private static void number(SavedLook look, List<SavedLook> others)
+	{
+		List<String> names = others.stream().map(SavedLook::name).collect(Collectors.toList());
 		int number = 1;
 		while (names.contains(NAME + number))
 		{
 			number++;
 		}
 		look.name(NAME + number);
-		picked = look;
-		change(list -> list.add(look));
+	}
+
+	/** A look as text, without its gear as others wear something else. */
+	String copy(SavedLook look)
+	{
+		SavedLook copy = read(write(List.of(look))).get(0).toShared(false);
+		copy.name(copy.name().equals(UNSAVED_NAME) ? "" : copy.name());
+		return SHARED + write(List.of(copy));
+	}
+
+	/** All looks of both body types as text, with their gear. */
+	String copyAll()
+	{
+		return SHARED + write(read(write(all())).stream().filter(look -> !look.main() || !look.isPlain())
+			.map(look -> look.toShared(true)).collect(Collectors.toList()));
+	}
+
+	/**
+	 * Adds the looks in a text before the others, but not those that are there already.
+	 *
+	 * @return what to tell the player, or null if they can all be seen
+	 */
+	@Nullable
+	String paste(String text, boolean bodyB)
+	{
+		String trimmed = text.trim();
+		List<SavedLook> pasted = trimmed.startsWith(SHARED) ? read(trimmed.substring(SHARED.length())) : Collections.emptyList();
+		if (pasted.isEmpty())
+		{
+			return "There's no look on your clipboard. Right-click a look and copy it first.";
+		}
+		List<SavedLook> changed = new ArrayList<>(all());
+		int added = 0;
+		int there = 0;
+		String same = "";
+		int full = 0;
+		int others = 0;
+		for (SavedLook look : pasted)
+		{
+			look.toShared(look.gearCount() <= MOST_GEAR);
+			String name = look.name().replaceAll("\\p{Cntrl}", "").trim();
+			look.name(name.substring(0, Math.min(LONGEST_NAME, name.length())));
+			SavedLook known = changed.stream().filter(look::isSame).findFirst().orElse(null);
+			if (known != null)
+			{
+				same = known.name();
+				there++;
+			}
+			else if (changed.stream().filter(each -> !each.main() && each.bodyB() == look.bodyB()).count() >= MOST)
+			{
+				full++;
+			}
+			else
+			{
+				if (look.name().isEmpty())
+				{
+					number(look, changed);
+				}
+				changed.add(added++, look);
+				others += look.bodyB() == bodyB ? 0 : 1;
+			}
+		}
+		if (added > 0)
+		{
+			change(list ->
+			{
+				list.clear();
+				list.addAll(changed);
+			});
+		}
+		List<String> told = new ArrayList<>();
+		if (others > 0)
+		{
+			told.add("Added " + howMany(others, pasted) + " to your looks for body type " + (bodyB ? "A." : "B."));
+		}
+		if (there > 0)
+		{
+			told.add("You already have " + howMany(there, pasted) + (pasted.size() == 1 ? ": " + same : "."));
+		}
+		if (full > 0)
+		{
+			told.add("There's no room for " + howMany(full, pasted) + ". You can save up to " + MOST + " for each body type.");
+		}
+		return told.isEmpty() ? null : String.join("\n", told);
+	}
+
+	private static String howMany(int count, List<SavedLook> of)
+	{
+		return of.size() == 1 ? "this look" : count == of.size() ? "all of these looks" : count + " of these looks";
 	}
 
 	void rename(SavedLook look, String name)
@@ -239,6 +383,19 @@ class SavedLooks
 	void changeGear(Runnable how)
 	{
 		change(list -> how.run());
+	}
+
+	/** Moves a look to a place among the others for its body type. */
+	void move(SavedLook look, int to)
+	{
+		List<SavedLook> others = get(look.bodyB());
+		others.removeIf(each -> each == look);
+		others.add(to, look);
+		change(list ->
+		{
+			list.removeIf(each -> each.bodyB() == look.bodyB() && !each.main());
+			list.addAll(others);
+		});
 	}
 
 	void delete(SavedLook look)
@@ -291,7 +448,7 @@ class SavedLooks
 		}
 	}
 
-	/** Puts a look on, and remembers the one before it. */
+	/** Puts a look on, and keeps the one before it if it isn't saved. */
 	void putOn(SavedLook look)
 	{
 		if (look.off())
@@ -304,32 +461,14 @@ class SavedLooks
 		{
 			return;
 		}
-		before.push(worn);
-		if (before.size() > MOST_UNDONE)
+		if (!isSaved(worn))
 		{
-			before.removeLast();
+			List<SavedLook> kept = readUnsaved();
+			kept.removeIf(each -> each.bodyB() == worn.bodyB());
+			kept.add(worn);
+			writeUnsaved(kept);
 		}
 		apply(look);
-	}
-
-	boolean canUndo()
-	{
-		return !before.isEmpty();
-	}
-
-	/** Puts the look back on that the last one replaced. */
-	void undo()
-	{
-		if (canUndo())
-		{
-			apply(before.pop());
-		}
-	}
-
-	/** Forgets the looks to go back to. */
-	void forget()
-	{
-		before.clear();
 	}
 
 	/** Changes the settings between two frames, so none shows half a look. */
